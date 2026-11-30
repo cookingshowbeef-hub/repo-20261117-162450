@@ -22,6 +22,7 @@
 | Kho nhạc BGM (244 bài Kevin MacLeod) và kho tiếng động | Nên có | Nhạc nối, tiếng động; không có thì dùng Suno + Freesound |
 | GPU NVIDIA | Không | Mốc thời gian giọng nhanh hơn; không có thì chạy CPU |
 | `davinci-resolve-mcp` (GitHub) | Không | `push`/`pull` tự động vào Resolve |
+| Muse-Chat-MCP + bản vá (`tools/muse-mcp/`) | Không | Tạo clip AI bằng Meta Muse (dưới 1080p) |
 
 Repo **không** chứa key, phim, b-roll, giọng đọc hay kho nhạc (quá nặng và có bản quyền riêng). Những thứ đó người dùng chép từ máy cũ nếu cần.
 
@@ -122,6 +123,7 @@ xcopy /E /I "<ENGINE>\claude\skills\doc-pipeline" "%USERPROFILE%\.claude\skills\
 ## 8. Connector
 
 - **vidIQ (tùy chọn):** người dùng bật connector vidIQ trong claude.ai (Settings › Connectors). Chỉ dùng để tìm thêm b-roll; nhạc tạo bằng `doc.py <prj> music make` (Suno qua AI33).
+- **Muse-Chat-MCP (tùy chọn):** tạo clip AI bằng Meta Muse qua Chrome. Chỉ cài theo `tools/muse-mcp/README.md`, phải áp bản vá bảo mật. Clip dưới 1080p.
 
 ## 9. Kiểm tra
 
