@@ -3,7 +3,7 @@
 A project is a folder with 01_Voice .. 07_Audio and 04_Scripts_Code/film.json. Steps read and write only inside it.
 DOC_OUT (env) redirects the 05_Renders outputs (timeline, overlays, edit, renders) to another folder, for dry runs.
 """
-import importlib.util, json, os, re, sys
+import glob, importlib.util, json, os, re, sys
 
 ENGINE_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOLS = os.path.join(os.path.dirname(ENGINE_ROOT), "02. Công cụ Авто & Engine - Python Tools")
@@ -134,10 +134,27 @@ class Project:
             sys.exit(f"lk:{ref} is not in 02_B-Roll/local/index.json")
         return v["path"] if isinstance(v, dict) else v
 
+    def line_stem(self, line_id):
+        """file name (no extension) of a voice line already in 01_Voice/lines: "<id>" (films up to 19), or "<id>_<first words>"
+        (voice.file_words, newer films). None if the line has no file yet."""
+        d = self.p("01_Voice", "lines")
+        if any(os.path.exists(os.path.join(d, line_id + e)) for e in LINE_EXT):
+            return line_id
+        for e in LINE_EXT:
+            hit = sorted(glob.glob(os.path.join(glob.escape(d), f"{line_id}_*{e}")))
+            if hit:
+                return os.path.basename(hit[0])[:-len(e)]
+        return None
+
+    def line(self, line_id, ext=".wav"):
+        """path of a voice line file (.wav, .mp3, .words.json), whichever naming the film uses."""
+        return self.p("01_Voice", "lines", (self.line_stem(line_id) or line_id) + ext)
+
     def words(self, line_id):
-        return json.load(open(self.p("01_Voice", "lines", f"{line_id}.words.json"), encoding="utf-8"))
+        return json.load(open(self.line(line_id, ".words.json"), encoding="utf-8"))
 
 
+LINE_EXT = (".wav", ".mp3", ".words.json")              # the files of one voice line in 01_Voice/lines
 VO = re.compile(r"\{\{((?:[a-z]\d+_\d\d ?)+)\}\}")         # {{c0_01 c0_02}} = one V.O. block
 
 

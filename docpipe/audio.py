@@ -144,7 +144,7 @@ def mix(P, plan, sr=48000, final=False, stems=None):
     n = int((TL["end"] + 2) * sr)
     voice, music, sfx = (np.zeros((n, 2), np.float32) for _ in range(3))
     for l in TL["lines"]:
-        place(voice, load(P.p("01_Voice", "lines", f"{l['id']}.wav")), l["start"], None, 0, 0, 0.02, 0)
+        place(voice, load(P.line(l["id"])), l["start"], None, 0, 0, 0.02, 0)
     for m in plan["music"]:
         x = load(os.path.join(OUT, m["file"]))
         off = m["offset"] if m["offset"] is not None else max(0, len(x) / sr - (m["t_out"] - m["t_in"]))

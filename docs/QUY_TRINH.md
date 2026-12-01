@@ -53,6 +53,7 @@ python doc.py 12 timeline         # xếp các câu lên trục thời gian củ
 python doc.py 12 script           # xuất kịch bản đọc được, có lời thoại và GFX đã đánh số
 ```
 
+- Tên file mỗi câu là mã câu kèm 3 từ đầu: `01_Voice/lines/a10_01_venice_floats_on.wav` (`.mp3`, `.words.json`), đặt bằng `"voice": {"file_words": 3}` trong `film.json` của phim mới. Phim đến số 19 không có khóa này nên giữ tên `a10_01.wav`; engine đọc được cả hai kiểu. Câu đã có file thì giữ tên cũ; `voice <id>` làm lại thì đặt tên theo chữ mới trong `Narration.md`.
 - Giọng mặc định là người đọc của Amazon, Pagpag và Oymyakon (AI33/ElevenLabs), tốc độ 0.95.
 - Nghe lại cả bài. Câu nào đọc sai tên riêng thì sửa chữ trong `Narration.md` cho dễ đọc rồi chạy `voice <id>` để làm lại câu đó.
 - Khoảng nghỉ: 0,75 s giữa các câu, 1,8 s giữa các khối, 5,5 s cho thẻ phần.

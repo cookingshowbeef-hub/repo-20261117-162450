@@ -272,7 +272,7 @@ def voice_activity(P, R, rate=1000):
     act = np.zeros(n, np.float32)
     hop = 48000 // rate
     for l in R.TL["lines"]:
-        x = np.abs(load(P.p("01_Voice", "lines", f"{l['id']}.wav"))[:, 0]) > 0.01
+        x = np.abs(load(P.line(l["id"]))[:, 0]) > 0.01
         m = len(x) // hop
         b = x[:m * hop].reshape(m, hop).mean(1)
         s0 = int(l["start"] * rate)
@@ -295,7 +295,7 @@ def bake_audio(P, R, D, A):
     out = os.path.join(D, "audio")
     os.makedirs(out, exist_ok=True)
     act = voice_activity(P, R, RATE)
-    vs = [load(P.p("01_Voice", "lines", f"{l['id']}.wav")) for l in R.TL["lines"]]
+    vs = [load(P.line(l["id"])) for l in R.TL["lines"]]
     allv = np.concatenate(vs)
     k = 10 ** (A["voice_rms"] / 20) / np.sqrt(np.mean(allv[np.abs(allv[:, 0]) > 0.01] ** 2))
     items, jobs = [], []
@@ -327,10 +327,11 @@ def bake_audio(P, R, D, A):
         subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", "-", "-c:a", "pcm_s24le", dst],
                        input=seg.tobytes(), check=True)
     for l, x in zip(R.TL["lines"], vs):
-        p = P.p("01_Voice", "lines", f"{l['id']}.wav")
+        p = P.line(l["id"])
+        nm = os.path.basename(p)[:-4]              # "a10_01", or "a10_01_venice_floats_on" (voice.file_words)
         d = len(x) / SR
-        items.append(dict(path=job(p, l["start"], 0, d, 0, 0, 0.02, 0, l["id"]), frame=fr(l["start"], FPS), frames=max(1, int(d * FPS)),
-                          track=1, lane=-1, name=l["id"], role="dialogue"))
+        items.append(dict(path=job(p, l["start"], 0, d, 0, 0, 0.02, 0, nm), frame=fr(l["start"], FPS), frames=max(1, int(d * FPS)),
+                          track=1, lane=-1, name=nm, role="dialogue"))
     ml = Lanes(2, 1)
     for m in plan["music"]:
         p = P.p("07_Audio", m["file"])

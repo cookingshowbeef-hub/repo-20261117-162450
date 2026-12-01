@@ -8,7 +8,7 @@
  "sections": ["c0", "a1", "a2", "a3", "c9"],
  "acts_regex": "COLD OPEN|ACT \\w+|CLOSING",
  "no_card_acts": ["COLD OPEN"],
- "voice": {"id": "elevenlabs_lnieQLGTodpbhjpZtg1k", "speed": 0.95, "language": "en"},
+ "voice": {"id": "elevenlabs_lnieQLGTodpbhjpZtg1k", "speed": 0.95, "language": "en", "file_words": 3},
  "timing": {
   "hold_before": {"c0_01": 6.0},
   "hold_after": {"c0_10": 7.9}
