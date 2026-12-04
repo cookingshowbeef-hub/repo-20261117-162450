@@ -1,0 +1,73 @@
+# Mở timeline, góp ý, và bài học Premiere / Resolve / engine
+
+Đọc file này khi cuối chặng 3 hướng dẫn người dùng mở timeline, ở chặng 4 (góp ý), hoặc khi gặp lỗi import hay lỗi engine.
+
+## Phim mới (từ 11/2026): Adobe Premiere Pro
+
+`film.json` của phim mới có `"editor": "premiere"`, nên lệnh `review` chạy `premiere`:
+```
+python doc.py <prj> premiere       # -> 05_Renders/premiere/timeline.xml (XML FCP7: đủ shot, vignette, đồ họa, HUD, âm thanh, marker)
+```
+1. Trong Premiere: **File › Import…**, chọn `timeline.xml`. Sequence nằm trong một bin mới.
+2. Grade, làm một lần cho cả phim:
+   - **File › New › Adjustment Layer**, đặt lên **V2** phủ cả phim (V2 được để trống sẵn cho việc này).
+   - **Lumetri Color › Creative › Look**, chọn `docpipe_<TITLE>_grade`.
+   - LUT đã được chép vào `%APPDATA%\Adobe\Common\LUTs\Creative`. Nếu không thấy, chọn Browse tới `05_Renders/premiere/grade.cube`.
+3. Khi xuất, bật **Effects › Loudness Normalization** (true peak −1) nếu engine báo peak vượt −1 dBTP.
+
+Vòng góp ý trên Premiere (đọc marker) chưa làm: người dùng tự chỉnh trên timeline.
+
+## Phim cũ (đến phim 15): DaVinci Resolve
+
+Phim cũ vẫn ở Resolve và không xuất lại.
+
+**Mở timeline:**
+1. **File › Import › Timeline…**, chọn `timeline.fcpxml`.
+2. Tick **Automatically import source clips into media pool** và **Use sizing information**.
+3. Ở trang Color, gắn LUT `docpipe › <TITLE>_grade` cho các clip hình, ở track hình thấp nhất có clip. Track đó thường là V2, vì Resolve để V1 trống.
+
+**Góp ý:**
+1. Người dùng xuất góp ý bằng **File › Export › Timeline Markers to EDL**.
+2. Claude chạy `python doc.py <prj> notes <file.edl>` để ra `REVIEW_NOTES.md`, sửa kế hoạch, rồi chạy lại `review`.
+
+`push` / `pull` chỉ là tùy chọn và cần bridge `resolve_bridge` đang chạy trong Resolve. Import bằng script trên Resolve 21 beta hay bị hủy, nên mở tay là cách chính.
+
+**Bản cuối:** khi người dùng gửi file đã xuất, chạy `python doc.py <prj> qc "<file>"` rồi `credits`.
+
+## Bài học Premiere (engine đã xử lý, nhớ khi gặp lại)
+
+| Triệu chứng | Nguyên nhân | Cách engine xử lý |
+|---|---|---|
+| Import xong không có track âm thanh nào (phim 12) | Track stereo thiếu `currentExplodedTrackIndex`/`totalExplodedTrackCount`, nên Premiere bỏ cả phần audio | `premiere.py` ghi đủ thuộc tính như khi Premiere tự xuất |
+| Premiere không mở được FCPXML | Premiere chỉ đọc XML FCP7 (xmeml) | `premiere.py` ghi xmeml riêng, dùng chung tính toán với `resolve.py` |
+| Người dùng dán đường dẫn rút gọn (`12. ...born_in_north_korea\...`) | Premiere báo "Path does not exist" | Luôn đưa đường dẫn đầy đủ |
+
+Premiere không tự fit clip khi import:
+- Scale tính theo kích thước gốc: cover = max(W/w, H/h)·100.
+- Center là phần của khung tính từ giữa; x tăng sang phải, y tăng xuống dưới.
+
+## Bài học Resolve (engine đã xử lý, nhớ khi gặp lại)
+
+| Triệu chứng | Nguyên nhân | Cách engine xử lý |
+|---|---|---|
+| "N clips were not yet found" | File ảnh tên toàn số (`000000.png`) bị đọc thành chuỗi ảnh | Đặt tên plate là `plate_<n>_solid.png` |
+| Một cảnh Media Offline giữa timeline | Timecode drop-frame (`;`) bị tính lệch | Remux không timecode thành `links/*_notc.mp4` |
+| Resolve không nhận clip 25/29.97 fps hoặc clip có TC | Khai format sai | Mỗi asset một `<format>` theo file gốc (`src_info`) |
+| Ảnh tĩnh bị viền đen | Resolve bỏ qua `adjust-conform`, luôn fit | Nhân thêm Scale theo tỉ lệ cover/fit |
+| Marker trên clip bị mất | Resolve bỏ marker gắn vào clip | Gắn marker vào gap (marker timeline) |
+| Ghi PNG thất bại không báo lỗi trên đường dẫn tiếng Việt | `cv2.imwrite` không ghi được đường dẫn Unicode | `cv2.imencode(...)[1].tofile(path)` |
+| Tên file có chữ Nga hoặc dấu, đường dẫn ≥ 240 byte | Resolve có thể không tìm thấy file | Hardlink tên ASCII trong `review/links` |
+| "DOM parser error. Line N" khi import | Câu thoại có dấu `"` ghi thẳng vào `note=` của marker | `escape()` trong `resolve.py` escape cả `"` (sửa ở phim 12) |
+
+**Muốn biết Resolve không tìm thấy file nào:** quét các `src=` trong FCPXML, rồi so với file thật và quy tắc đặt tên. Đừng thử từng clip một trong Resolve. Không dò lỗi bằng cách đẩy hàng loạt file thử: parse FCPXML bằng Python (`xml.dom.minidom`) trước khi giao.
+
+## Bài học engine khác (phim 12)
+
+| Triệu chứng | Nguyên nhân | Đã sửa |
+|---|---|---|
+| `audio final` lỗi `'NoneType' has no attribute 'rindex'` | stderr của ffmpeg có đường dẫn tiếng Việt; Python giải mã bằng cp1258 làm luồng đọc chết | `subprocess.run(..., encoding="utf-8", errors="replace")` trong audio/qc/render/resolve/voice |
+| `commons` chờ "throttled 615s" liên tục | Xin ảnh thu nhỏ 2560 px, không phải cỡ chuẩn của Wikimedia | `iiurlwidth=1920`; giữ số ảnh mỗi chủ đề ≤ 30 |
+| `geo_build.py` báo không thấy file Natural Earth | Đường dẫn `..\..\..` vượt MAX_PATH | `os.path.normpath` (đã sửa trong template) |
+| Suno (AI33) trả lỗi bộ lọc nội dung | Prompt nhắc chủ đề nhạy cảm | Không gửi lại nguyên prompt; tả cảm xúc trung tính hơn, hoặc lấy bài trong kho (`music lib`) |
+| Tải nhạc Suno bị 403 | CDN Suno chặn trình tải mặc định | `music.py` đã gửi header trình duyệt; tự tải thì thêm `User-Agent` |
+| Nhạc chỉ thấp hơn giọng 10–13 dB | Gain đặt theo LUFS của file | Đo bằng stems (`audio.mix(..., stems=dir)`), chỉnh gain từng đoạn cho chênh ≈ 15 dB |

@@ -2,6 +2,9 @@
 
   python doc.py new "<folder name>" "<FILM TITLE>" [--script <file>] [--style <preset | style.json | brief>]
                                                        new project (from templates/); no --style = netflix-cold
+  python doc.py new --intake phieu.json                new project from an answered film card (folder, title, script, style, voice)
+  python doc.py intake <script> [--save phieu.json]    the film card for a script: what Claude asks before a new film (read-only)
+  python doc.py voices [vi|en] [words] | check <id>    AI33 voices (ElevenLabs + Vbee), voices used before first
   python doc.py styles                                 the edit styles in styles/ (docs/STYLES.md)
   python doc.py <project> <step> [args]
 
@@ -116,6 +119,12 @@ def gfx(P, args):
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
+    if sys.argv[1:2] == ["intake"]:
+        from docpipe.intake import run as intake
+        return intake(sys.argv[2:])
+    if sys.argv[1:2] == ["voices"]:
+        from docpipe.intake import voices
+        return voices(None, sys.argv[2:])
     if len(sys.argv) < 3 and sys.argv[1:] != ["styles"]:
         sys.exit(__doc__)
     if sys.argv[1] == "styles":

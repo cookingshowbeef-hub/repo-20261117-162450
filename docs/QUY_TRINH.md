@@ -11,9 +11,23 @@ python doc.py <dự án> <bước> [tham số]
 
 `<dự án>` có thể là số thư mục (`11`), một phần tên (`Oymyakon`) hoặc đường dẫn đầy đủ. Gõ `python doc.py` không kèm gì để xem danh sách bước.
 
+**Chạy đêm (nhiều kịch bản, lần lượt):** điền `D:\4. bot\documentary\08. Chạy đêm - Overnight\queue.json` (chạy lệnh dưới lần đầu là có file mẫu), kiểm tra bằng `python tools/overnight.py --dry-run`, rồi chạy `python tools/overnight.py` trước khi ngủ.
+- Mỗi phim đi qua chặng 1 → 2 → 3, mỗi chặng một session `claude -p`, không hỏi gì. Hết hạn mức thì script chờ rồi chạy tiếp. Phim bị chặn thì script sang phim kế.
+- Sáng đọc `overnight_report.md` cạnh hàng đợi: phim đến chặng nào, việc chờ bạn. Mỗi session có log trong `logs/`.
+- Chặng 4 (góp ý) vẫn làm cùng bạn.
+- Cần đăng nhập Claude CLI một lần: `claude auth login`.
+
 ---
 
 ## 0. Tạo dự án
+
+**Cách chuẩn: phiếu phim.** Nhận kịch bản thì Claude chưa tạo dự án. Claude chạy `python doc.py intake "<kịch bản>" --save phieu.json` (chỉ đọc), cho bạn xem phiếu, rồi hỏi 2 lượt:
+- **Lượt 1:** ngôn ngữ, style, lời dẫn giữ nguyên hay sửa nhẹ, cách chạy (ngay / tự chuyển chặng / qua đêm).
+- **Lượt 2:** giọng (id AI33), tựa và thư mục, stock trả phí, ngân sách nhạc.
+
+Sau đó Claude chạy `python doc.py new --intake phieu.json`. Lệnh này ghi giọng, tốc độ, ngôn ngữ và ngân sách vào `film.json`, tạo `04_Scripts_Code/PHIEU_PHIM.md`, và mở `05_Renders/HANDOVER.md` với các quyết định. Sau phiếu phim, không chặng nào hỏi lại.
+- Xem giọng: `python doc.py voices vi` (hoặc `en`, thêm từ khóa). Giọng phim trước đã dùng có dấu `*`.
+- Nghe thử một giọng: `python doc.py voices check <id>`.
 
 ```
 python doc.py new "12. Tên phim (20 Phút) - slug" "FILM TITLE" --script kich_ban.md --style <preset | style.json | brief>
@@ -154,6 +168,7 @@ python doc.py 12 music get a5_famine <task_id>                   # lấy bài kh
 ```
 
 - `music make` tạo nhạc **không lời** (engine tự thêm câu "no vocals…" vào cuối prompt, tổng tối đa 500 ký tự). Mỗi lần ra **2 bản**: `07_Audio/music/suno_<cue>_1.mp3` và `_2.mp3`, dài khoảng 3 phút, kèm `suno_manifest.json` ghi prompt, task và credit. Giá khoảng 3.600 credit AI33 mỗi lần.
+- **Ngân sách, để không phải hỏi giữa chặng:** `music make` tự chặn (in `BUDGET:`, exit 2, chưa trừ credit) khi số dư AI33 dưới một cue (4.000), hoặc khi tiền nhạc Suno của phim (theo `suno_manifest.json`) cộng thêm một cue sẽ vượt `film.json` `"budget": {"ai33_credits": N}`. Không ghi N thì mức trần bằng số cue Suno tối đa của style × 4.000 (`netflix-cold`: 24.000). Bị chặn thì lấy bài trong kho (`music lib`) và ghi vào `HANDOVER.md`. `music credits` in cả số dư lẫn phần phim đã dùng.
 - Prompt viết bằng tiếng Anh, tả cảm xúc, nhạc cụ, tốc độ (bpm) và diễn tiến; không ghi tên nghệ sĩ hay tên phim. Nghe cả hai bản, chọn một, ghi bản đã chọn vào `HANDOVER.md`.
 - Trong `audio_spec.MUSIC`, ghi tên file Suno (`suno_a5_famine_1.mp3`) hoặc tên file trong kho (`06_EmotionalPiano_64bpm_04m09s_Immersed.mp3`) như nhau. Bài Suno đo khoảng −14 đến −15 LUFS, bài kho −14 đến −18 LUFS (`music make` in ra số đo): đặt gain sao cho mọi cue ở khoảng −19 LUFS trước khi hạ dưới giọng.
 - Suno báo lỗi do bộ lọc nội dung thì không gửi lại nguyên prompt; viết lại cho trung tính hơn hoặc lấy bài trong kho.
@@ -189,6 +204,7 @@ python doc.py 16 qc "<file Premiere xuất ra>"  # Claude: QC trên bản cuối
 | V3 | Vignette (kèm viền letterbox nếu style có `letterbox`) · V4 đồ họa Remotion (nền trong suốt) · V5 lớp phủ HUD nếu phim có |
 | A1 | Từng câu thoại · A2 trở đi: nhạc rồi tiếng động, đã bake độ to, fade, ducking; tổng −14 LUFS |
 | Marker | Mỗi khối lời dẫn một marker, kèm nguyên văn câu thoại |
+| Bin | `Render` (plate, vignette, đồ họa, HUD), `Footage`, `SFX`, `Music`, `Voice`. Mỗi file một master clip, timeline trỏ vào đó; clip giọng tên `a1_01 Ba từ đầu`. Màu nhãn: video Iris, ảnh Lavender, âm thanh Caribbean |
 
 **Người dùng làm:**
 1. **File › Import…**, chọn `05_Renders/premiere/timeline.xml`. Mở sequence trong bin mới (double-click).

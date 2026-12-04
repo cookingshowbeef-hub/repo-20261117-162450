@@ -57,6 +57,7 @@ DEFAULTS = {
     "gfx": {},                            # Remotion palette/fonts/motion (from the style; film.json may override)
     "rules": {"gfx_per_min": [2.5, 3.0], "music_coverage": 0.85, "music_under_voice_db": 15, "suno_cues": [4, 6]},
     "notes": {},
+    "budget": {"ai33_credits": None},     # Suno music cap per film; None = rules.suno_cues max x music.COST (docpipe/music.py)
     "commons_user_agent": "DocResearch/1.0 (documentary research script) python-requests",
 }
 

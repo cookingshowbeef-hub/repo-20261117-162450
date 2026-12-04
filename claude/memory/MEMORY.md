@@ -5,10 +5,13 @@
 - [Graphics density](graphics-density.md) — netflix-cold default 2.5–3 graphics/min, pinned to the words; other styles set their own rate
 - [Music coverage](music-coverage.md) — netflix-cold default: near-continuous score ~15 dB under narration; 65% at -21 dB was 'lacking'
 - [Doc pipeline engine](doc-pipeline-engine.md) — shared doc.py engine + Vietnamese workflow guide for new films
-- [Stage per session](stage-per-session.md) — one pipeline stage per session with HANDOVER.md; film 13 in one session cost ~70–110% of 5h
+- [Stage per session](stage-per-session.md) — one stage per session via HANDOVER.md; no blocking questions mid-stage; orchestrator session chains stages
 - [Sonnet picks b-roll](sonnet-picks-broll.md) — contact sheets go to a Sonnet subagent (PICKER_SONNET.md); CLIP removed, don't re-propose
 - [Engine GitHub repo](engine-github-repo.md) — public repo of the engine (no secrets in it); new machines set up from its link; keys/settings in ~/.docpipe
 - [Premiere for new films](premiere-for-new-films.md) — new films go to Premiere via FCP7 XML; old Resolve films untouched
 - [Premiere editable text](premiere-editable-text.md) — XML Text generators editable, keyframes ignored; text_spec.py → V6+ text (film 17, no-Remotion films)
 - [Edit style presets](edit-style-presets.md) — films pick styles/<name>.json via film.json "style"; user gives script + optional style file (default netflix-cold); follow its rules/notes
 - [Muse MCP setup](muse-mcp-setup.md) — patched Muse-Chat-MCP in ~/.docpipe; 10s ~704x1248 clips, shim must stay off
+- [Voice "mr cu"](voice-mr-cu.md) — "giọng mr cu" = Vbee Sizo Nguyễn (vbee_n_hanoi_male_sizonguyen_education_vc)
+- [Film intake card](film-intake-card.md) — new script → doc.py intake + 2 AskUserQuestion rounds (language, voice id, style...) before new --intake
+- [Usage-saving models](usage-saving-models.md) — stage 1 Opus 5.5, stages 2-4 + subagents Sonnet 5.5 (full ids: CLI aliases = 5.0); SKILL.md kept short
