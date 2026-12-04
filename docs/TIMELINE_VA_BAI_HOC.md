@@ -8,7 +8,9 @@
 ```
 python doc.py <prj> premiere       # -> 05_Renders/premiere/timeline.xml (XML FCP7: đủ shot, vignette, đồ họa, HUD, âm thanh, marker)
 ```
-1. Trong Premiere: **File › Import…**, chọn `timeline.xml`. Sequence nằm trong một bin mới.
+Mỗi lần dựng lại, engine ghi một file mới, không ghi đè bản cũ: `timeline.xml`, rồi `timeline_v2.xml`, `timeline_v3.xml`… Sequence tên `<TITLE> v2`… Claude không sửa trực tiếp trong Premiere hay Resolve. Media dùng chung (render đồ họa, HUD, vignette, LUT) được làm mới tại chỗ, nên timeline cũ mở lại sẽ thấy đồ họa bản mới.
+
+1. Trong Premiere: **File › Import…**, chọn file timeline mới nhất. Sequence nằm trong một bin mới.
 2. Grade, làm một lần cho cả phim:
    - **File › New › Adjustment Layer**, đặt lên **V2** phủ cả phim (V2 được để trống sẵn cho việc này).
    - **Lumetri Color › Creative › Look**, chọn `docpipe_<TITLE>_grade`.
@@ -22,7 +24,7 @@ Vòng góp ý trên Premiere (đọc marker) chưa làm: người dùng tự ch�
 Phim cũ vẫn ở Resolve và không xuất lại.
 
 **Mở timeline:**
-1. **File › Import › Timeline…**, chọn `timeline.fcpxml`.
+1. **File › Import › Timeline…**, chọn `timeline.fcpxml` mới nhất (`timeline_vN.fcpxml`; bản cũ được giữ).
 2. Tick **Automatically import source clips into media pool** và **Use sizing information**.
 3. Ở trang Color, gắn LUT `docpipe › <TITLE>_grade` cho các clip hình, ở track hình thấp nhất có clip. Track đó thường là V2, vì Resolve để V1 trống.
 

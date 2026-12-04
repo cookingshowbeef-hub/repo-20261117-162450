@@ -192,6 +192,7 @@ Phim tạo bằng `doc.py new` có `"editor": "premiere"` trong `film.json`, nê
 
 ```
 python doc.py 16 premiere                      # Claude: 05_Renders/premiere/timeline.xml + mọi thứ nó cần (vài phút)
+                                               # dựng lại: timeline_v2.xml, timeline_v3.xml... (không ghi đè bản cũ)
 python doc.py 16 qc "<file Premiere xuất ra>"  # Claude: QC trên bản cuối
 ```
 
@@ -246,7 +247,7 @@ Resolve thường để **V1 trống** (khung của file), nên các lớp lùi 
 2. Ở hộp thoại **Load XML**: tick **Automatically import source clips into media pool** và **Use sizing information**, rồi bấm OK. Đợi Resolve nạp media xong.
 3. **Gắn màu:** ở trang **Color**, chọn mọi clip trên track hình (V1, hoặc V2 nếu V1 trống) (bấm vào dải clip, Ctrl+A), chuột phải › **LUTs** › **docpipe** › `<TÊN_PHIM>_grade`. Chỉ áp cho track hình, không áp cho đồ họa.
 4. Xem phim. Chỗ cần sửa: bấm **M** để đặt marker, nhấp đúp vào marker và ghi góp ý vào ô Notes.
-5. Xem xong: **File › Export › Timeline Markers to EDL…**, gửi file `.edl` cho Claude. Claude chạy `notes`, sửa kế hoạch, rồi xuất một `timeline.fcpxml` mới cho vòng xem tiếp theo.
+5. Xem xong: **File › Export › Timeline Markers to EDL…**, gửi file `.edl` cho Claude. Claude chạy `notes`, sửa kế hoạch, rồi xuất một timeline mới (`timeline_vN.fcpxml`, bản cũ giữ nguyên) cho vòng xem tiếp theo. Claude không sửa trực tiếp trong Resolve hay Premiere.
 6. Khi đã ưng: ở trang **Fairlight**, thêm **Limiter** vào Main bus, ceiling −1 dB. Hoặc ở trang **Deliver**, tick **Normalize Audio Levels**, chọn YouTube −14 LUFS, true peak −1.
 7. Ở trang **Deliver**, chọn định dạng tùy ý (gợi ý: MP4, H.264 hoặc H.265, 1920×1080, 30 fps, AAC 320 kb/s). Add to Render Queue › Render All. Gửi Claude đường dẫn file để chạy `qc` và `credits`.
 

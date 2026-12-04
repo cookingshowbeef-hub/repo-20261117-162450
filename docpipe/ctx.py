@@ -11,6 +11,23 @@ DOC_ROOT = os.path.dirname(os.path.dirname(ENGINE_ROOT))            # ...\docume
 SETTINGS_FILE = os.environ.get("DOCPIPE_SETTINGS") or os.path.join(os.path.expanduser("~"), ".docpipe", "settings.env")
 
 
+def versioned(folder, stem, ext):
+    """a new timeline file that never replaces an earlier one (the user may have edited or imported it): <stem><ext> the first
+    time, then <stem>_v2<ext>, _v3... Returns (path, n)."""
+    if not os.path.exists(os.path.join(folder, stem + ext)):
+        return os.path.join(folder, stem + ext), 1
+    pat = re.compile(re.escape(stem) + r"_v(\d+)" + re.escape(ext) + "$")
+    n = max([int(m.group(1)) for f in os.listdir(folder) for m in [pat.match(f)] if m] + [1]) + 1
+    return os.path.join(folder, f"{stem}_v{n}{ext}"), n
+
+
+def latest(folder, stem, ext):
+    """the newest version written by versioned() (None if there is none)."""
+    pat = re.compile(re.escape(stem) + r"(?:_v(\d+))?" + re.escape(ext) + "$")
+    found = [(int(m.group(1) or 1), f) for f in (os.listdir(folder) if os.path.isdir(folder) else []) for m in [pat.match(f)] if m]
+    return os.path.join(folder, max(found)[1]) if found else None
+
+
 def setting(name, default=None):
     """Machine paths (projects folder, music library, ...): the environment first, then SETTINGS_FILE (NAME=value lines)."""
     if os.environ.get(name):

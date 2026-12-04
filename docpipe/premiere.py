@@ -2,6 +2,7 @@
 as the Resolve review timeline: every element in place from its source file, nothing rendered but the HUD.
 
   doc.py <prj> premiere [--force] [--no-hud]   -> 05_Renders/premiere/timeline.xml + its media
+  (a timeline already there is never replaced: later builds write timeline_v2.xml, timeline_v3.xml..., sequence "<title> v2"...)
   (film.json "editor": "premiere" also makes `review` do this)
 
 In Premiere: File > Import... > timeline.xml (it comes in as a bin with the sequence and the bins Render, Footage, SFX, Music,
@@ -245,15 +246,16 @@ def premiere(P, args):
     vtrack = lambda items: f"<track>{''.join(items)}<enabled>TRUE</enabled><locked>FALSE</locked></track>"
     vnames = ["V1", "V2", "V3", "V4", "V5"] + sorted((k for k in tracks if k[1:].isdigit() and int(k[1:]) > 5), key=lambda k: int(k[1:]))
     video = "".join(vtrack(tracks[k]) if k in tracks else vtrack([]) for k in vnames)
-    title = escape(P.cfg["title"])
-    out = os.path.join(D, "timeline.xml")
+    from .ctx import versioned
+    out, ver = versioned(D, "timeline", ".xml")        # never replace an earlier timeline: the user may have imported or edited it
+    title = escape(P.cfg["title"] + (f" v{ver}" if ver > 1 else ""))
     audio = audio_tracks(False)
     write_xml(out, title, end, SEQ, W, H, video, audio, markers, bins_xml(masters, nid))
     missing = [f for f in files if not os.path.exists(safe_name(f, D))]
     nl = sum(x["role"] == "dialogue" for x in aud); nm = sum(x["role"] == "music" for x in aud); ns = sum(x["role"] == "effects" for x in aud)
     print(f"-> {out}: {len(tracks['V1'])} shots ({slowed} slowed), {len(tracks['V4'])} graphics, {ntext} text, {nl} voice lines, {nm} music cues, "
           f"{ns} sound effects, {len(markers)} block markers" + (f", {len(missing)} MISSING" if missing else ""))
-    print(f"   Premiere: File > Import > timeline.xml. Grade: Adjustment Layer on V2 over the film, Lumetri > Creative > Look: {lname}")
+    print(f"   Premiere: File > Import > {os.path.basename(out)} (earlier versions kept). Grade: Adjustment Layer on V2 over the film, Lumetri > Creative > Look: {lname}")
 
 
 TEXT_STYLES = {   # Premiere "Text" generator: size in px, origin (x, y) as a share of the frame from the centre, y down; font: text_font()

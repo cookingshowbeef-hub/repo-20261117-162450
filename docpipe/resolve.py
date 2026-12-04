@@ -2,6 +2,7 @@
 before the final render, then the comments come back here as a list of fixes.
 
   doc.py <prj> review [--force]   -> 05_Renders/review/: timeline.fcpxml + its media, then File > Import > Timeline in Resolve
+  (a timeline already there is never replaced: later builds write timeline_v2.fcpxml + timeline_video_v2.fcpxml, ...)
   doc.py <prj> notes <file.edl>   Resolve's "File > Export > Timeline Markers to EDL" -> 05_Renders/review/REVIEW_NOTES.md
 
 Timeline (all on the film clock, 30 fps), built from the source files: nothing is rendered but the HUD.
@@ -603,7 +604,10 @@ def review(P, args):
         shutil.copy2(lut, os.path.join(LUT_DIR, lname))
     except OSError as e:
         print(f"   ! could not copy the LUT into Resolve's LUT folder ({e}); use 05_Renders/review/grade.cube")
-    title = escape(P.cfg["title"])
+    from .ctx import versioned
+    tl, ver = versioned(D, "timeline", ".fcpxml")       # never replace an earlier timeline: the user may have imported or edited it
+    tv = os.path.join(D, "timeline_video" + (f"_v{ver}" if ver > 1 else "") + ".fcpxml")
+    title = escape(P.cfg["title"] + (f" v{ver}" if ver > 1 else ""))
     xml = f"""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE fcpxml>
 <fcpxml version="1.10">
@@ -627,19 +631,19 @@ def review(P, args):
  </library>
 </fcpxml>
 """
-    open(os.path.join(D, "timeline.fcpxml"), "w", encoding="utf-8").write(xml)
-    open(os.path.join(D, "timeline_video.fcpxml"), "w", encoding="utf-8").write("\n".join(l for l in xml.split("\n") if 'audioRole="' not in l))
+    open(tl, "w", encoding="utf-8").write(xml)
+    open(tv, "w", encoding="utf-8").write("\n".join(l for l in xml.split("\n") if 'audioRole="' not in l))
     json.dump([dict(id=x["id"], src=x["src"], frame=fr(x["start"], FPS)) for x in R.SHOTS if fr(x["end"], FPS) > fr(x["start"], FPS)],
               open(os.path.join(D, "shots.json"), "w", encoding="utf-8"), ensure_ascii=False)
     json.dump({"made": os.path.getmtime(P.out("edit.json")), "frames": end, "mode": "rendered" if rendered else "components"},
               open(os.path.join(D, "review.json"), "w"))
     if rendered:
-        print(f"-> {os.path.join(D, 'timeline.fcpxml')}: rendered picture, {len(R.OVS)} graphics, 3 stems, {len(blocks)} block markers")
+        print(f"-> {tl}: rendered picture, {len(R.OVS)} graphics, 3 stems, {len(blocks)} block markers")
     else:
-        print(f"-> {os.path.join(D, 'timeline.fcpxml')}: {len(R.SHOTS)} shots from their sources ({slowed} slowed clips), {len(R.OVS)} graphics, "
+        print(f"-> {tl}: {len(R.SHOTS)} shots from their sources ({slowed} slowed clips), {len(R.OVS)} graphics, "
               f"{nl} voice lines, {nmus} music cues, {nsfx} sound effects, {len(blocks)} block markers")
         print("   grade: grade.cube on every shot (push applies it), vignette.png above the shots; audio carries the mix's levels and ducking")
-        print("   next: doc.py <prj> push   (or File > Import > Timeline... > timeline.fcpxml by hand)")
+        print(f"   next: doc.py <prj> push   (or File > Import > Timeline... > {os.path.basename(tl)} by hand; earlier versions kept)")
 
 
 TC = re.compile(r"(\d\d):(\d\d):(\d\d)[:;](\d\d)")
@@ -713,8 +717,9 @@ def push(P, args):
     sys.stdout.reconfigure(encoding="utf-8")
     import time
     D = P.out("review")
-    fx = os.path.join(D, "timeline_video.fcpxml")
-    if not os.path.exists(fx):
+    from .ctx import latest
+    fx = latest(D, "timeline_video", ".fcpxml")                     # the newest review build
+    if not fx:
         sys.exit("no review timeline yet: run  doc.py <prj> review  first")
     FPS = P.cfg["render"]["fps"]
     r = resolve_app()

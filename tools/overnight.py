@@ -18,7 +18,7 @@ The machine is kept awake while it runs (SetThreadExecutionState, no change to W
 Morning: overnight_report.md beside the queue (per film: stage reached, time, "## Chờ người dùng" from its HANDOVER.md);
 each session's output in logs/.
 """
-import ctypes, datetime, json, os, re, shutil, subprocess, sys, time, uuid
+import ctypes, datetime, glob, json, os, re, shutil, subprocess, sys, time, uuid
 
 ENGINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ENGINE)
@@ -103,15 +103,16 @@ def outputs(project, stage):
     if stage in OUTPUTS:
         return OUTPUTS[stage]
     cfg = load_json(os.path.join(project, "04_Scripts_Code", "film.json"), {})
-    return ["05_Renders/premiere/timeline.xml"] if cfg.get("editor") == "premiere" else ["05_Renders/review/timeline.fcpxml"]
+    # the engine never replaces a timeline: a rebuild writes timeline_v2.xml etc., so any version counts
+    return ["05_Renders/premiere/timeline*.xml"] if cfg.get("editor") == "premiere" else ["05_Renders/review/timeline*.fcpxml"]
 
 
 def fresh_outputs(project, stage, since):
     """the stage's output files that are missing or older than `since` (empty list = all written in this run)."""
     bad = []
     for rel in outputs(project, stage):
-        p = os.path.join(project, *rel.split("/"))
-        if not os.path.exists(p) or os.path.getmtime(p) < since - 60:
+        hits = glob.glob(os.path.join(glob.escape(project), *rel.split("/")))
+        if not hits or max(map(os.path.getmtime, hits)) < since - 60:
             bad.append(rel)
     return bad
 
