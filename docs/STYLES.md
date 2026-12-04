@@ -25,6 +25,14 @@ python doc.py new "18. Tên (20 Phút) - slug" "TITLE" --script kich_ban.md --st
 
 **Tự viết file style:** chép [`styles/_template.json`](../styles/_template.json), sửa giá trị, xóa dòng không cần (dòng bị xóa lấy từ style trong `"extends"`). Các khóa bắt đầu bằng `_` chỉ là ghi chú.
 
+## Font theo tên
+
+Người dùng chỉ cần nêu tên font, Claude tự tải: `python doc.py <prj> fonts get "<Family>" [--slot sans|serif|mono]`. Lệnh tải TTF từ Google Fonts vào `04_Scripts_Code/fonts/` và ghi `film.json` `gfx.fonts.<slot>` (phim tiếng Việt ghi thêm `gfx.fonts_vi.<slot>`).
+- Tải cho style dùng chung: `python doc.py fonts get "<Family>"` → `templates/remotion/public/fonts/`. Lệnh in sẵn khối `gfx.fonts` để dán vào `styles/<tên>.json`.
+- Font thương mại (Helvetica, Gotham…) không tải được: lệnh gợi ý bản miễn phí gần giống.
+- Phim tiếng Việt: lệnh từ chối font không có chữ Việt (`--force` để bỏ qua).
+- Tham khảo phong cách đồ họa (bộ 15 style Lemo-Opuscar): skill `doc-gfx-styles`.
+
 ## Lệnh khác
 
 ```

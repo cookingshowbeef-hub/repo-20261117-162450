@@ -5,6 +5,7 @@
   python doc.py new --intake phieu.json                new project from an answered film card (folder, title, script, style, voice)
   python doc.py intake <script> [--save phieu.json]    the film card for a script: what Claude asks before a new film (read-only)
   python doc.py voices [vi|en] [words] | check <id>    AI33 voices (ElevenLabs + Vbee), voices used before first
+  python doc.py [<prj>] fonts find <name> | get "<Family>" [--slot sans|serif|mono]   free fonts by name (Google Fonts)
   python doc.py styles                                 the edit styles in styles/ (docs/STYLES.md)
   python doc.py <project> <step> [args]
 
@@ -122,6 +123,9 @@ def main():
     if sys.argv[1:2] == ["intake"]:
         from docpipe.intake import run as intake
         return intake(sys.argv[2:])
+    if sys.argv[1:2] == ["fonts"]:
+        from docpipe.fonts import run as fonts
+        return fonts(None, sys.argv[2:])
     if sys.argv[1:2] == ["voices"]:
         from docpipe.intake import voices
         return voices(None, sys.argv[2:])
@@ -140,7 +144,8 @@ def main():
     steps = {"voice": voice.run, "voicetrack": voice.track, "timeline": timeline.run, "script": timeline.script, "overlays": overlays.run,
              "gfx": gfx, "edit": edit.run, "music": music.run, "audio": audio.run, "render": render.run, "patch": render.patch, "credits": qc.credits, "qc": qc.qc,
              "search": media.search, "pick": media.pick, "fetch": media.fetch, "commons": media.commons, "sheets": media.sheets,
-             "freesound": media.freesound, "review": premiere.premiere if P.cfg.get("editor") == "premiere" else resolve.review, "premiere": premiere.premiere, "notes": resolve.notes, "push": resolve.push, "pull": resolve.pull, "style": style.run}
+             "freesound": media.freesound, "review": premiere.premiere if P.cfg.get("editor") == "premiere" else resolve.review, "premiere": premiere.premiere, "notes": resolve.notes, "push": resolve.push, "pull": resolve.pull, "style": style.run,
+             "fonts": lambda P, a: __import__("docpipe.fonts", fromlist=["run"]).run(P, a)}
     if step == "lint":
         from docpipe import lint
         return lint.run(P, args)

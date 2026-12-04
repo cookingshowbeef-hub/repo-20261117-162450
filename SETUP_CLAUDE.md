@@ -92,7 +92,11 @@ RESOLVE_MCP_DIR=C:\Users\<tên>\davinci-resolve-mcp                             
 
 ```
 xcopy /E /I "<ENGINE>\claude\skills\doc-pipeline" "%USERPROFILE%\.claude\skills\doc-pipeline"
+xcopy /E /I "<ENGINE>\claude\skills\doc-gfx-styles" "%USERPROFILE%\.claude\skills\doc-gfx-styles"
+python "<ENGINE>	ools\lemo_styles.py"
 ```
+
+- `doc-gfx-styles`: tham khảo phong cách đồ họa và tải font theo tên. `lemo_styles.py` tải 15 style tham khảo (Lemo-Opuscar) về `%USERPROFILE%\.docpipe\lemo-styles` (khoảng 6 MB, chỉ để trên máy, không đưa vào repo).
 
 - Skill tự kích hoạt khi người dùng nói về làm phim, `doc.py`, timeline Premiere/Resolve hay góp ý EDL. Bản gốc là bản trong repo; sửa xong thì chép lại.
 - `claude/memory/` là các lựa chọn người dùng đã chốt (1080p, mật độ đồ họa, nhạc Suno, chọn hình bằng Sonnet, không dùng OpenAI tạo ảnh, mỗi chặng một session…). Chép các file `.md` trong đó vào thư mục memory của dự án Claude Code trên máy mới: `%USERPROFILE%\.claude\projects\<slug>\memory\`, với `<slug>` là thư mục làm việc của người dùng viết lại kiểu Claude Code (ví dụ `D:\4. bot\documentary` → `D--4--bot-documentary`). Nếu thư mục memory đã có `MEMORY.md` thì gộp các dòng, không ghi đè.

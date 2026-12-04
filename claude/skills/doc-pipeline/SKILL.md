@@ -15,6 +15,7 @@ Engine nằm ở `D:\4. bot\documentary\06. Kịch bản & Công cụ Code - Scr
 | Chạy `chain` / `overnight` | `docs/CHAY_TU_DONG.md` |
 | Từng bước, luật dựng | `docs/QUY_TRINH.md` (chỉ mục của chặng đang làm) |
 | Chọn, chỉnh hoặc tạo style | `docs/STYLES.md` |
+| Thiết kế đồ họa theo phong cách tham khảo, tải font theo tên | skill `doc-gfx-styles` |
 | Chọn b-roll bằng agent | `docs/PICKER_SONNET.md` |
 | Chặng 3: kế hoạch hình | `docs/KE_HOACH_HINH.md` |
 | Mở timeline, góp ý, lỗi Premiere/Resolve/engine | `docs/TIMELINE_VA_BAI_HOC.md` |
@@ -46,11 +47,12 @@ python doc.py <prj> style [set <preset | file.json | brief>]   # xem / đổi ph
 python doc.py <prj> voice | timeline | script
 python doc.py <prj> search <set> | pick px:ID="mô tả" ... | fetch | commons | freesound ...
 python doc.py <prj> overlays | gfx stills | gfx
+python doc.py [<prj>] fonts find <tên> | get "<Family>" [--slot sans|serif|mono]   # font miễn phí theo tên (Google Fonts)
 python doc.py <prj> music make <cue> "<prompt>" | music lib <từ khóa> | music credits
 python doc.py <prj> lint           # mọi lỗi kế hoạch trong một lần, không ghi gì; sửa đến khi sạch
 python doc.py <prj> build          # timeline + overlays + edit, khi lint đã sạch
 python doc.py <prj> audio final
-python doc.py <prj> premiere       # phim mới -> 05_Renders/premiere/timeline.xml
+python doc.py <prj> premiere       # phim mới -> 05_Renders/premiere/timeline.xml; lần sau timeline_v2.xml, _v3... (không ghi đè)
 python doc.py <prj> review         # = premiere nếu "editor": "premiere"; phim cũ -> review/timeline.fcpxml
 python doc.py <prj> notes <file.edl> | qc "<file>" | credits
 ```
@@ -75,6 +77,7 @@ python doc.py <prj> notes <file.edl> | qc "<file>" | credits
   - Mặc định `netflix-cold`: đồ họa 2,5–3 mỗi phút, nhạc phủ ≥ 85% thời lượng lời dẫn, nhạc thấp hơn giọng khoảng 15 dB.
   - Chỉnh riêng một phim thì ghi đè trong `film.json`. Style mới thì `"extends"` từ style gần nhất và render still cho người dùng duyệt (`STYLES.md`).
   - Không sửa hằng số màu/font trong `Film.jsx`/`Overlays.jsx` của phim mới: chúng đọc `src/style.json`. Phim cũ giữ nguyên.
+  - **Người dùng nêu tên font thì tự tải, không hỏi lại** (`doc.py <prj> fonts get`). Font thương mại thì dùng bản miễn phí gần giống mà lệnh gợi ý; phim tiếng Việt phải dùng font có chữ Việt. Chi tiết: skill `doc-gfx-styles`.
 - **Key API** đọc lúc chạy (biến môi trường, rồi `%USERPROFILE%\.docpipe\keys.env`).
   - Thiếu key: ghi vào `## Chờ người dùng`. Key người dùng đưa chỉ thêm vào `keys.env`.
   - **Không bao giờ in, ghi hay commit key.**
@@ -85,6 +88,11 @@ python doc.py <prj> notes <file.edl> | qc "<file>" | credits
   - ưu tiên di chuyển thay vì xóa.
 - **Không sửa kho footage gốc.**
 - **Không cập nhật DaVinci Resolve lên 21.1 trở lên.**
+- **Không sửa trực tiếp trong Premiere hay Resolve; luôn xuất một timeline mới (người dùng chốt 04/12/2026).**
+  - Không dùng MCP `davinci-resolve` hay computer use để chỉnh timeline, clip, marker hay project của người dùng. `push` chỉ chạy khi người dùng yêu cầu rõ.
+  - Mọi chỉnh sửa đi qua engine: sửa spec / `film.json` → `lint` → `build` → `premiere` (phim cũ: `review`).
+  - Engine không bao giờ ghi đè timeline cũ: lần đầu `timeline.xml`, các lần sau `timeline_v2.xml`, `timeline_v3.xml`... (sequence tên `<TITLE> v2`...). Không xóa hay đổi tên bản cũ.
+  - Báo người dùng tên file mới để import. Nhắc một dòng: phần họ chỉnh tay trên timeline cũ không có trong bản mới.
 
 ## Nhận kịch bản (bắt buộc, người dùng chốt 03/12/2026)
 
@@ -107,8 +115,8 @@ Phim 13 làm trọn trong một session tốn ~70–110% hạn mức 5 giờ c�
 |---|---|---|---|---|
 | **1. Kịch bản + giọng** | Opus | `PHIEU_PHIM.md`, kịch bản và file style của người dùng, `QUY_TRINH.md` mục 0–2, `film.json` của phim mẫu | (brief → `style.json`), viết `Narration.md`, `film.json` (sections, `hold_after`), `FACT_CHECK.md`, `voice`, `timeline` | `01_Voice/narration.json`, `05_Renders/timeline.json` |
 | **2. Hình** | Sonnet | `media_spec.py`, `01_Voice/narration.json` (chỉ id + câu), `PICKER_SONNET.md` | `search` từng bộ, `mini_sheets.py`, `commons`, giao agent Sonnet chọn, `fetch` | `02_B-Roll/candidates/picks.json` đủ hình; `03_Images/commons/sheets/usable.md`; tóm tắt của agent ghi vào bàn giao |
-| **3. Dựng** | Sonnet | bàn giao chặng 2, `narration.json`, `picks.json`, `KE_HOACH_HINH.md`, `overlay_spec.py`/`audio_spec.py` của phim mẫu | `visuals.py` + `gen_template.py`, `lint` → `build`, `overlays`, `gfx stills` → `gfx`, `music make`/`music lib`, `audio_spec.py`, `audio final`, `premiere` (phim cũ: `review`) | `05_Renders/premiere/timeline.xml` đã parse bằng minidom, không thiếu file |
-| **4. Góp ý** (mỗi vòng một session) | Sonnet | `TIMELINE_VA_BAI_HOC.md`, file `.edl` hoặc lời góp ý, `REVIEW_NOTES.md` | `notes`, sửa spec, `build`, `review` | timeline mới |
+| **3. Dựng** | Sonnet | bàn giao chặng 2, `narration.json`, `picks.json`, `KE_HOACH_HINH.md`, `overlay_spec.py`/`audio_spec.py` của phim mẫu | `visuals.py` + `gen_template.py`, `lint` → `build`, `overlays`, `gfx stills` → `gfx`, `music make`/`music lib`, `audio_spec.py`, `audio final`, `premiere` (phim cũ: `review`) | `05_Renders/premiere/timeline*.xml` mới nhất đã parse bằng minidom, không thiếu file |
+| **4. Góp ý** (mỗi vòng một session) | Sonnet | `TIMELINE_VA_BAI_HOC.md`, file `.edl` hoặc lời góp ý, `REVIEW_NOTES.md` | `notes`, sửa spec, `build`, `review` | `timeline_vN` mới (bản cũ giữ nguyên) |
 
 - Cột Model là gợi ý khi mở session chặng: chạy đêm và session điều phối tự đặt model; session người dùng tự mở thì nhắc một dòng.
 - Chặng 3 nặng nhất. Nếu cần, tách tiếp:

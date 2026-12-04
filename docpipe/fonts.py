@@ -1,0 +1,194 @@
+"""Find and download fonts by name, so the user can ask for any free font and Claude fetches it.
+
+  doc.py fonts find <name>                                  closest families: category, Vietnamese yes/no, weights, licence
+  doc.py fonts get "<Family>" [--weights 300,400,700] [--italic]
+        -> templates/remotion/public/fonts/ (shared: any style.json can then name "fonts/<file>")
+  doc.py <prj> fonts get "<Family>" [--slot sans|serif|mono] [--weights ...] [--italic] [--force]
+        -> 04_Scripts_Code/fonts/ + film.json gfx.fonts.<slot> (and gfx.fonts_vi.<slot> for a Vietnamese film);
+           then  doc.py <prj> gfx stills  shows it. Default slot: serif for serif fonts, else sans.
+
+Only open-licence fonts: the catalogue is Fontsource's (Google Fonts and other OFL fonts, cached for 7 days in
+~/.docpipe/fontsource.json); the files are the full TTFs of github.com/google/fonts (every glyph in one file, as Remotion
+and Premiere need). A font that is not there (a commercial font such as Helvetica or Gotham) cannot be downloaded:
+`find` lists the closest free names, and Claude proposes a free look-alike instead.
+A Vietnamese film needs a font with Vietnamese glyphs: `get` refuses one without them (--force to use it anyway).
+Premiere's own text only sees fonts installed in Windows: right-click the downloaded .ttf > Install if it is wanted there.
+"""
+import difflib, json, os, re, sys, time, urllib.request
+
+CATALOGUE = "https://api.fontsource.org/v1/fonts"
+CACHE = os.path.join(os.path.expanduser("~"), ".docpipe", "fontsource.json")
+GOOGLE = "https://raw.githubusercontent.com/google/fonts/main/{dir}/{name}/{file}"
+UA = {"User-Agent": "docpipe-fonts/1.0"}
+FALLBACK = {"serif": '"Times New Roman", serif', "monospace": "monospace", "handwriting": "cursive"}
+DEFAULT_WEIGHTS = [300, 400, 600, 700]
+VI_PICKS = {   # well-made fonts with Vietnamese glyphs, offered when the asked one has none
+    "sans-serif": ["Be Vietnam Pro", "Inter", "Montserrat", "Barlow", "Barlow Condensed", "Oswald", "Roboto Condensed", "Archivo"],
+    "serif": ["Playfair Display", "Lora", "Noto Serif", "EB Garamond", "Cormorant Garamond", "Literata", "Source Serif 4"],
+    "display": ["Anton", "Oswald", "Bungee", "Big Shoulders Display", "Saira Condensed", "Bebas Neue Pro"],
+    "monospace": ["JetBrains Mono", "IBM Plex Mono", "Roboto Mono", "Space Mono"],
+    "handwriting": ["Dancing Script", "Pacifico", "Caveat", "Patrick Hand"],
+}
+ALIKE = {   # commercial / system fonts -> free look-alikes in Google Fonts (first = closest)
+    "helvetica": ["Inter", "Work Sans", "Roboto"], "helveticaneue": ["Inter", "Work Sans", "Roboto"], "arial": ["Inter", "Arimo"],
+    "akzidenzgrotesk": ["Inter", "Work Sans"], "univers": ["Inter", "Roboto"], "sfpro": ["Inter"], "segoeui": ["Noto Sans", "Open Sans"],
+    "futura": ["Jost", "Outfit"], "gotham": ["Montserrat", "Figtree"], "proximanova": ["Figtree", "Montserrat"],
+    "avenir": ["Nunito Sans", "Figtree"], "avenirnext": ["Nunito Sans", "Figtree"], "din": ["Barlow", "Barlow Condensed"],
+    "dinpro": ["Barlow", "Barlow Condensed"], "frutiger": ["Hind", "Noto Sans"], "gillsans": ["Lato", "Cabin"],
+    "franklingothic": ["Libre Franklin"], "trajan": ["Cinzel"], "optima": ["Marcellus", "Tenor Sans"],
+    "garamond": ["EB Garamond", "Cormorant Garamond"], "adobegaramond": ["EB Garamond"], "baskerville": ["Libre Baskerville"],
+    "caslon": ["Libre Caslon Text"], "didot": ["Bodoni Moda", "Playfair Display"], "bodoni": ["Bodoni Moda"],
+    "timesnewroman": ["Tinos", "Noto Serif"], "times": ["Tinos", "Noto Serif"], "georgia": ["Gelasio", "Noto Serif"],
+    "rockwell": ["Roboto Slab", "Arvo"], "couriernew": ["Courier Prime", "Cousine"], "courier": ["Courier Prime"],
+    "impact": ["Anton", "Oswald"], "knockout": ["Oswald", "Anton"], "tradegothic": ["Oswald", "Barlow Condensed"],
+}
+
+
+def _get(url, binary=False):
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60) as r:
+        data = r.read()
+    return data if binary else data.decode("utf-8")
+
+
+def catalogue(refresh=False):
+    if not refresh and os.path.exists(CACHE) and time.time() - os.path.getmtime(CACHE) < 7 * 86400:
+        return json.load(open(CACHE, encoding="utf-8"))
+    data = json.loads(_get(CATALOGUE))
+    os.makedirs(os.path.dirname(CACHE), exist_ok=True)
+    json.dump(data, open(CACHE, "w", encoding="utf-8"))
+    return data
+
+
+norm = lambda s: re.sub(r"[^a-z0-9]", "", s.lower())
+
+
+def search(name, n=8):
+    """(exact match or None, closest families; for a known commercial font its free look-alikes come first)."""
+    cat, q = catalogue(), norm(name)
+    exact = next((f for f in cat if norm(f["family"]) == q or f["id"] == name.lower()), None)
+    by = {norm(f["family"]): f for f in cat}
+    alike = [by[norm(a)] for a in ALIKE.get(q, ALIKE.get(re.sub(r"(lt|std|pro|bold|regular|light)$", "", q), [])) if norm(a) in by]
+    if alike and not exact:
+        return None, alike
+    close = [by[k] for k in difflib.get_close_matches(q, list(by), n=n, cutoff=0.5)]
+    close += [f for f in cat if q and q in norm(f["family"]) and f not in close]
+    return exact, [f for f in close if f is not exact][:n]
+
+
+def row(f):
+    vi = "có" if "vietnamese" in f.get("subsets", []) else "KHÔNG"
+    w = f.get("weights") or []
+    return (f"{f['family']:<28} {f.get('category', ''):<12} tiếng Việt: {vi:<6} weight {min(w, default='?')}–{max(w, default='?')}"
+            f"{' (variable)' if f.get('variable') else ''}  {f.get('license', '')}{'' if f.get('type') == 'google' else ' (ngoài Google Fonts)'}")
+
+
+def google_files(f):
+    """the font's files in github.com/google/fonts: [(url, filename, weight, style, axes)]."""
+    name = norm(f["family"])
+    for d in ("ofl", "apache", "ufl"):
+        try:
+            meta = _get(GOOGLE.format(dir=d, name=name, file="METADATA.pb"))
+        except Exception:
+            continue
+        axes = {m.group(1): (float(m.group(2)), float(m.group(3)))
+                for m in re.finditer(r'axes\s*\{\s*tag:\s*"(\w+)"\s*min_value:\s*([\d.]+)\s*max_value:\s*([\d.]+)', meta)}
+        out = []
+        for blk in re.findall(r"fonts\s*\{(.*?)\}", meta, re.S):
+            fn = re.search(r'filename:\s*"([^"]+)"', blk).group(1)
+            st = re.search(r'style:\s*"(\w+)"', blk).group(1)
+            wt = int(re.search(r"weight:\s*(\d+)", blk).group(1))
+            out.append((GOOGLE.format(dir=d, name=name, file=fn), fn, wt, st, axes if "[" in fn else {}))
+        return out
+    return []
+
+
+def download(f, dest, weights=None, italic=False):
+    """download the font into dest; returns the style.json "files" entries (file names relative to dest's parent)."""
+    files = google_files(f)
+    if not files:
+        sys.exit(f"{f['family']}: không có trong github.com/google/fonts ({f.get('type')}, {f.get('license')}); "
+                 f"tải tay từ https://fontsource.org/fonts/{f['id']} hoặc chọn font khác")
+    styles = {"normal", "italic"} if italic else {"normal"}
+    var = [x for x in files if x[4] and x[3] in styles]
+    if var:                                            # one variable file covers every weight
+        pick = var
+    else:
+        have = sorted({x[2] for x in files})
+        want = weights or [w for w in DEFAULT_WEIGHTS if w in have] or [min(have, key=lambda w: abs(w - 400))]
+        want = {min(have, key=lambda h: abs(h - w)) for w in want}
+        pick = [x for x in files if x[2] in want and x[3] in styles]
+    os.makedirs(dest, exist_ok=True)
+    out = []
+    for url, fn, wt, st, axes in pick:
+        local = re.sub(r"\[([^\]]+)\]", lambda m: "-" + m.group(1).replace(",", "-"), fn)   # Name[wght].ttf -> Name-wght.ttf
+        path = os.path.join(dest, local)
+        if not os.path.exists(path):
+            open(path, "wb").write(_get(url, binary=True))
+        w = axes.get("wght")
+        e = {"file": "fonts/" + local, "weight": f"{int(w[0])} {int(w[1])}" if w else str(wt)}
+        if st == "italic":
+            e["style"] = "italic"
+        out.append(e)
+        print(f"  {local}  ({e['weight']}{', italic' if st == 'italic' else ''})")
+    return out
+
+
+def _opts(args):
+    o = dict(weights=None, italic="--italic" in args, force="--force" in args, slot=None, name=[])
+    it = iter(args)
+    for a in it:
+        if a == "--weights":
+            o["weights"] = [int(x) for x in next(it).split(",")]
+        elif a == "--slot":
+            o["slot"] = next(it)
+        elif not a.startswith("--"):
+            o["name"].append(a)
+    o["name"] = " ".join(o["name"])
+    return o
+
+
+def run(P, args):
+    sys.stdout.reconfigure(encoding="utf-8")
+    if not args or args[0] not in ("find", "get"):
+        sys.exit(__doc__)
+    o = _opts(args[1:])
+    if not o["name"]:
+        sys.exit("cho tên font, ví dụ:  doc.py fonts find playfair")
+    exact, close = search(o["name"])
+    if args[0] == "find" or not exact:
+        if exact:
+            print(row(exact))
+        elif args[0] == "get":
+            print(f"không có font miễn phí tên {o['name']!r} (font thương mại thì không tải được). "
+                  + ("Bản miễn phí gần giống:" if norm(o["name"]) in ALIKE else "Tên gần nhất:"))
+        for f in close:
+            print(("  " if exact else "") + row(f))
+        if args[0] == "get":
+            sys.exit(1)
+        return
+    f = exact
+    vi_film = P is not None and str(P.cfg.get("voice", {}).get("language", "")).lower().startswith("vi")
+    has_vi = "vietnamese" in f.get("subsets", [])
+    if vi_film and not has_vi and not o["force"]:
+        picks = VI_PICKS.get(f.get("category"), VI_PICKS["sans-serif"])
+        alts = [x for x in catalogue() if x["family"] in picks and "vietnamese" in x.get("subsets", [])]
+        sys.exit(f"{f['family']} không có chữ tiếng Việt, phim này đọc tiếng Việt: dấu sẽ vỡ. Dùng --force nếu vẫn muốn, "
+                 f"hoặc chọn font cùng loại có tiếng Việt: {', '.join(x['family'] for x in alts)}")
+    dest = os.path.join(P.code, "fonts") if P else os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                                                   "templates", "remotion", "public", "fonts")
+    print(f"{f['family']} ({f.get('category')}, {f.get('license')}, tiếng Việt: {'có' if has_vi else 'không'}) -> {dest}")
+    files = download(f, dest, o["weights"], o["italic"])
+    entry = {"family": f["family"], "fallback": FALLBACK.get(f.get("category"), "sans-serif"), "files": files}
+    if P is None:
+        print('style.json: "gfx": {"fonts": {"<sans|serif|mono>": ' + json.dumps(entry, ensure_ascii=False) + "}}")
+        return
+    slot = o["slot"] or ("serif" if f.get("category") == "serif" else "mono" if f.get("category") == "monospace" else "sans")
+    fp = os.path.join(P.code, "film.json")
+    cfg = json.load(open(fp, encoding="utf-8"))
+    g = cfg.setdefault("gfx", {})
+    g.setdefault("fonts", {})[slot] = entry
+    if has_vi:
+        g.setdefault("fonts_vi", {})[slot] = entry     # the style's Vietnamese substitute for this slot must not win over it
+    json.dump(cfg, open(fp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    print(f"film.json gfx.fonts.{slot} = {f['family']}" + (f" (+ fonts_vi.{slot})" if has_vi else "")
+          + f". Tiếp:  doc.py <prj> gfx stills. Premiere text dùng font này thì cài vào Windows: chuột phải file .ttf > Install")

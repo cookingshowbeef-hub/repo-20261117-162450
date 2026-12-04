@@ -15,3 +15,5 @@
 - [Voice "mr cu"](voice-mr-cu.md) — "giọng mr cu" = Vbee Sizo Nguyễn (vbee_n_hanoi_male_sizonguyen_education_vc)
 - [Film intake card](film-intake-card.md) — new script → doc.py intake + 2 AskUserQuestion rounds (language, voice id, style...) before new --intake
 - [Usage-saving models](usage-saving-models.md) — stage 1 Opus 5.5, stages 2-4 + subagents Sonnet 5.5 (full ids: CLI aliases = 5.0); SKILL.md kept short
+- [New timeline, no direct edit](new-timeline-not-direct-edit.md) — never edit inside Premiere/Resolve; rebuild writes timeline_vN, old ones kept
+- [Fonts and gfx styles](fonts-and-gfx-styles.md) — named fonts auto-downloaded (doc.py fonts get, free only, VI glyphs); gfx looks from skill doc-gfx-styles (Lemo, not in repo)
