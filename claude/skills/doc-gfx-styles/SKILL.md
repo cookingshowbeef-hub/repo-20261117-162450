@@ -43,7 +43,7 @@ Hợp với style engine đang có:
 
 ## Cách dùng
 
-1. **Chọn:** khớp nhu cầu của từng đồ họa (bản đồ, con số, tư liệu, cấu tạo, mốc thời gian) với bảng trên.
+1. **Chọn:** phim mới đã có lựa chọn của người dùng trong `PHIEU_PHIM.md` ("Style đồ họa tham khảo"). Engine gợi ý từ nội dung kịch bản (`docpipe/looks.py`), người dùng chốt ở phiếu phim. Phim chưa có thì khớp nhu cầu của từng đồ họa (bản đồ, con số, tư liệu, cấu tạo, mốc thời gian) với bảng trên.
    - Người dùng đang ngồi đó (đầu phim, hoặc khi họ hỏi): gửi 2–3 `poster.jpg` để họ chọn.
    - Giữa chặng (không hỏi được): chọn theo style của phim, ghi lựa chọn vào `HANDOVER.md`.
 2. **Đọc ít:** `python ENGINE/tools/lemo_styles.py show <slug>` chỉ in các mục bản chất, màu, chữ, chuyển động, động tác đặc trưng (khoảng 3–5 nghìn token).

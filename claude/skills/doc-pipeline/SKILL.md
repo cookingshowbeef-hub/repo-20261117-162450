@@ -100,8 +100,8 @@ Nhận kịch bản (kể cả khi người dùng chỉ gửi mỗi file) thì *
 1. Chạy `doc.py intake`.
 2. Cho người dùng xem phiếu.
 3. Hỏi **2 lượt AskUserQuestion**:
-   - lượt 1: ngôn ngữ, style, lời dẫn keep/light, cách chạy now/chain/overnight;
-   - lượt 2: giọng (id AI33), tựa và thư mục, stock trả phí, ngân sách nhạc.
+   - lượt 1: ngôn ngữ, **style phim** và **style đồ họa** (engine gợi ý theo nội dung kịch bản, kèm ảnh mẫu), cách chạy now/chain/overnight;
+   - lượt 2: giọng (id AI33), tựa và thư mục, lời dẫn keep/light, chi phí (stock trả phí + ngân sách nhạc).
 4. Ghi câu trả lời vào `phieu.json`.
 5. Chạy `doc.py new --intake`, rồi làm theo "Cách chạy".
 
@@ -115,7 +115,7 @@ Phim 13 làm trọn trong một session tốn ~70–110% hạn mức 5 giờ c�
 |---|---|---|---|---|
 | **1. Kịch bản + giọng** | Opus | `PHIEU_PHIM.md`, kịch bản và file style của người dùng, `QUY_TRINH.md` mục 0–2, `film.json` của phim mẫu | (brief → `style.json`), viết `Narration.md`, `film.json` (sections, `hold_after`), `FACT_CHECK.md`, `voice`, `timeline` | `01_Voice/narration.json`, `05_Renders/timeline.json` |
 | **2. Hình** | Sonnet | `media_spec.py`, `01_Voice/narration.json` (chỉ id + câu), `PICKER_SONNET.md` | `search` từng bộ, `mini_sheets.py`, `commons`, giao agent Sonnet chọn, `fetch` | `02_B-Roll/candidates/picks.json` đủ hình; `03_Images/commons/sheets/usable.md`; tóm tắt của agent ghi vào bàn giao |
-| **3. Dựng** | Sonnet | bàn giao chặng 2, `narration.json`, `picks.json`, `KE_HOACH_HINH.md`, `overlay_spec.py`/`audio_spec.py` của phim mẫu | `visuals.py` + `gen_template.py`, `lint` → `build`, `overlays`, `gfx stills` → `gfx`, `music make`/`music lib`, `audio_spec.py`, `audio final`, `premiere` (phim cũ: `review`) | `05_Renders/premiere/timeline*.xml` mới nhất đã parse bằng minidom, không thiếu file |
+| **3. Dựng** | Sonnet | bàn giao chặng 2, `narration.json`, `picks.json`, `KE_HOACH_HINH.md`, style đồ họa trong `PHIEU_PHIM.md` (skill `doc-gfx-styles`, `lemo_styles.py show <slug>`), `overlay_spec.py`/`audio_spec.py` của phim mẫu | `visuals.py` + `gen_template.py`, `lint` → `build`, `overlays`, `gfx stills` → `gfx`, `music make`/`music lib`, `audio_spec.py`, `audio final`, `premiere` (phim cũ: `review`) | `05_Renders/premiere/timeline*.xml` mới nhất đã parse bằng minidom, không thiếu file |
 | **4. Góp ý** (mỗi vòng một session) | Sonnet | `TIMELINE_VA_BAI_HOC.md`, file `.edl` hoặc lời góp ý, `REVIEW_NOTES.md` | `notes`, sửa spec, `build`, `review` | `timeline_vN` mới (bản cũ giữ nguyên) |
 
 - Cột Model là gợi ý khi mở session chặng: chạy đêm và session điều phối tự đặt model; session người dùng tự mở thì nhắc một dòng.

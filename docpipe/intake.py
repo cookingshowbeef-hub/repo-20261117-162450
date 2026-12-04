@@ -10,7 +10,8 @@
                                                    and its decisions open 05_Renders/HANDOVER.md
 
 The card's keys (all of them are what Claude asks about; see docs/NHAN_KICH_BAN.md):
-  language, voice {id, speed, name}, style, title, folder, narration (keep | light), visual_notes (true: [HÌNH] notes guide the
+  language, voice {id, speed, name}, style (suggested from the script: docpipe/looks.py), gfx_styles (graphics references, skill
+  doc-gfx-styles), title, folder, narration (keep | light), visual_notes (true: [HÌNH] notes guide the
   b-roll), paid_stock, music_budget (AI33 credits, null = the style's default), run (now | chain | overnight), note.
 The AI33 voice list is cached in ~/.docpipe/ai33_voices.json for a week.
 """
@@ -189,6 +190,8 @@ def analyse(path):
     lo, hi = WPM.get(lang, (130, 170))
     a.update(language=lang, words=words, voice_lines=len(vo), sections=sections, visual_notes=len(notes), timestamps=len(stamps),
              format="engine" if engine else "raw", title=first[:120], minutes=[round(words / hi), round(words / lo)])
+    from .looks import suggest
+    a["looks"] = suggest(text)                      # (film styles, graphics references) from what the script talks about
     return a
 
 
@@ -208,9 +211,10 @@ def card(path):
     a = analyse(path)
     lang = a.get("language", "en")
     sug = suggestions(lang) if a.get("readable") else []
+    films, gfx = a.get("looks") or ([("netflix-cold", "")], [])
     c = dict(script=a["script"], language=lang, title=a.get("title", ""), folder=folder_name(a.get("title", "Film"), a.get("minutes")),
              voice=dict(id=sug[0]["id"], speed=sug[0]["speed"], name=sug[0]["name"]) if sug else None,
-             style="netflix-cold", narration="keep", visual_notes=bool(a.get("visual_notes")), paid_stock=False,
+             style=films[0][0], gfx_styles=[g[0] for g in gfx[:2]], narration="keep", visual_notes=bool(a.get("visual_notes")), paid_stock=False,
              music_budget=None, run="now", note="", confirmed=False)
     return c, a, sug
 
@@ -225,7 +229,8 @@ def show(c, a, sug):
             ("Độ dài", f"{a.get('words', '?')} chữ lời dẫn, {a.get('sections', '?')} phần → khoảng {a['minutes'][0]}–{a['minutes'][1]} phút" if a.get("minutes") else "?"),
             ("Tựa phim", c["title"]), ("Thư mục", c["folder"]),
             ("Giọng (id AI33)", f"{c['voice']['id']} ({c['voice']['name']}), tốc độ {c['voice']['speed']}" if c["voice"] else "chưa có gợi ý"),
-            ("Style", c["style"]),
+            ("Style phim", c["style"] + (f"  ({(a.get('looks') or [[('', '')]])[0][0][1]})" if a.get("looks") else "")),
+            ("Style đồ họa", ", ".join(c.get("gfx_styles") or []) + "  (tham khảo, skill doc-gfx-styles)"),
             ("Lời dẫn", "giữ nguyên chữ, chỉ tách câu (keep)"),
             ("Chỉ dẫn hình", f"{a.get('visual_notes', 0)} khối [..] → gợi ý chọn b-roll, không đọc thành lời" if a.get("visual_notes") else "không có"),
             ("Stock trả phí", "không"), ("Ngân sách nhạc AI33", "mặc định của style"), ("Cách chạy", "ngay, từng chặng")]
@@ -236,9 +241,16 @@ def show(c, a, sug):
     for s in sug:
         print(f"    {s['id']:52} {(s['name'] or '')[:34]:34} tốc độ {s['speed']}  ({s['why']})")
     print("    (khác: dán id AI33; danh sách: doc.py voices " + c["language"] + ")")
-    print("  Style:")
-    for n, label, desc, ext in available():
-        print(f"    {n:16} {desc[:90]}")
+    films, gfx = a.get("looks") or ([], [])
+    why = dict(films)
+    print("  Style phim (gợi ý trước, theo nội dung kịch bản):")
+    for n, label, desc, ext in sorted(available(), key=lambda x: [f[0] for f in films].index(x[0]) if x[0] in why else 99):
+        print(f"    {n:16} {desc[:80]}" + (f"  <- {why[n]}" if n in why else ""))
+    print("  Style đồ họa (tham khảo, chọn 1–3; ảnh mẫu: ~/.docpipe/lemo-styles/<slug>/poster.jpg):")
+    lemo = os.path.join(os.path.expanduser("~"), ".docpipe", "lemo-styles")
+    for n, w in gfx:
+        print(f"    {n:22} {w}" + ("" if os.path.exists(os.path.join(lemo, n, "poster.jpg")) else "  (chưa tải: tools/lemo_styles.py)"))
+    print("    (khác: bảng 15 style trong skill doc-gfx-styles)")
     print("  Lời dẫn: keep = giữ nguyên chữ | light = sửa nhẹ cho dễ đọc (số thành chữ, câu quá dài)")
     print("  Cách chạy: now = từng chặng trong app | chain = session điều phối tự chuyển chặng | overnight = vào hàng đợi chạy đêm")
 
@@ -286,6 +298,7 @@ def apply(root, c):
     run_txt = {"now": "từng chặng trong app", "chain": "session điều phối tự chuyển chặng", "overnight": "hàng đợi chạy đêm"}
     dec = [f"- Ngôn ngữ: {c['language']}; giọng {c['voice']['id']} ({c['voice'].get('name') or ''}), tốc độ {v['speed']}",
            f"- Style: {c['style']}; lời dẫn: {'giữ nguyên chữ, chỉ tách câu' if c.get('narration', 'keep') == 'keep' else 'được sửa nhẹ cho dễ đọc'}",
+           f"- Style đồ họa tham khảo: {', '.join(c.get('gfx_styles') or []) or 'không, theo style phim'} (skill doc-gfx-styles)",
            f"- Chỉ dẫn hình trong kịch bản: {'dùng làm gợi ý b-roll' if c.get('visual_notes') else 'không dùng'}",
            f"- Stock trả phí: {'có' if c.get('paid_stock') else 'không'}; ngân sách nhạc AI33: {c.get('music_budget') or 'mặc định của style'}",
            f"- Cách chạy: {run_txt.get(c.get('run'), c.get('run'))}"] + ([f"- Lời dặn: {c['note']}"] if c.get("note") else [])

@@ -181,7 +181,7 @@ def films(queue):
         film = dict(n=i, script=f.get("script") or "", title=f.get("title") or "", folder=f.get("folder") or "",
                     project=str(f.get("project") or ""), style=g("style", "netflix-cold"), language=g("language"),
                     voice=g("voice"), speed=g("speed"), music_budget=g("music_budget"), narration=g("narration", "keep"),
-                    visual_notes=g("visual_notes"), paid_stock=bool(g("paid_stock", False)),
+                    visual_notes=g("visual_notes"), gfx_styles=g("gfx_styles"), paid_stock=bool(g("paid_stock", False)),
                     stages=[int(s) for s in g("stages", [1, 2, 3])], model=g("model"),
                     timeout=float(g("stage_timeout_h", 4)) * 3600, use_mcp=bool(g("use_mcp", False)),
                     note=f.get("note") or "", intake=f.get("intake") or "", error=err)
@@ -382,6 +382,8 @@ def film_card(film):
              folder=film["folder"] or (I.folder_name(title, a.get("minutes")) if film["title"] else c["folder"]))
     if film["music_budget"]:
         c["music_budget"] = film["music_budget"]
+    if film["gfx_styles"]:
+        c["gfx_styles"] = film["gfx_styles"]
     if film["visual_notes"] is not None:
         c["visual_notes"] = bool(film["visual_notes"])
     return c
