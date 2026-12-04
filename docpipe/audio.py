@@ -19,9 +19,18 @@ RUMBLE, PAGE, TICK = "01_Impact_Low_End_Rumble_Loop_01.mp3", "20_OfficePaper_Boo
 STYLES = ("card", "map", "whoosh", "whoosh_hit", "page", "tick", "clicks", "stamp", "none")
 
 
-def gfx_sfx(P, kinds, counter_sfx):
-    """accent sounds on the graphics' beats (from overlays.json) and on counter events (counter.json)."""
+def gfx_sfx(P, kinds, counter_sfx, pools=None):
+    """accent sounds on the graphics' beats (from overlays.json) and on counter events (counter.json).
+    pools (audio_spec.SFX_POOLS, optional) = {"whoosh"|"click"|"rumble"|"page": [files]}: each accent takes the next file of its
+    pool in turn, so a film with many graphics does not repeat the same two whooshes. Without it the old fixed files are used."""
     out, n = [], 0
+    pools = pools or {}
+    turn = {}
+
+    def nxt(kind, default):
+        L = pools.get(kind) or default
+        turn[kind] = turn.get(kind, -1) + 1
+        return L[turn[kind] % len(L)]
 
     def add(f, t, g, note, t_out=None, fi=0.0, fo=0.05, off=0):
         out.append((f, t, t_out, off, fi, fo, g, "graphic: " + note))
@@ -29,27 +38,27 @@ def gfx_sfx(P, kinds, counter_sfx):
         k, at = o["kind"], [o["start"] + x for x in o["p"]["at"]]
         st = kinds.get(k, "none")
         if st == "card":
-            add(WHOOSH[0], at[0] - 0.3, -33, k + " whoosh"); add(RUMBLE, at[0] + 0.15, -27, k + " low hit", fo=0.6)
+            add(nxt("whoosh", [WHOOSH[0]]), at[0] - 0.3, -33, k + " whoosh"); add(nxt("rumble", [RUMBLE]), at[0] + 0.15, -27, k + " low hit", t_out=at[0] + 1.45, fo=0.6)
         elif st == "map":
-            n += 1; add(WHOOSH[n % 2], at[0] - 0.1, -35, "map whoosh")
+            n += 1; add(nxt("whoosh", [WHOOSH[n % 2]]), at[0] - 0.1, -35, "map whoosh")
             for t in at[1:]:
-                n += 1; add(CLICK[n % 3], t, -37, "map beat click")
+                n += 1; add(nxt("click", [CLICK[n % 3]]), t, -37, "map beat click")
         elif st in ("whoosh", "whoosh_hit"):
             for t in at[:3]:
-                n += 1; add(WHOOSH[n % 2], t - 0.12, -35, k + " whoosh")
+                n += 1; add(nxt("whoosh", [WHOOSH[n % 2]]), t - 0.12, -35, k + " whoosh")
             if st == "whoosh_hit":
-                add(RUMBLE, at[0] + 0.05, -31, k + " low hit", fo=0.5)
+                add(nxt("rumble", [RUMBLE]), at[0] + 0.05, -31, k + " low hit", t_out=at[0] + 1.35, fo=0.5)
         elif st == "page":
-            add(PAGE, at[0] - 0.05, -32, k + " page")
+            add(nxt("page", [PAGE]), at[0] - 0.05, -32, k + " page")
         elif st == "tick":
             add(TICK, at[0], -36, k + " tick", t_out=at[0] + 1.6, fo=0.4)
         elif st == "clicks":
             last = -9
             for t in at:
                 if t - last >= 0.15:
-                    n += 1; add(CLICK[n % 3], t, -37, k + " click"); last = t
+                    n += 1; add(nxt("click", [CLICK[n % 3]]), t, -37, k + " click"); last = t
         elif st == "stamp":
-            add(CLICK[0], at[0], -36, k + " stamp")
+            add(nxt("click", [CLICK[0]]), at[0], -36, k + " stamp")
     if os.path.exists(P.out("counter.json")):
         for c in P.load_out("counter.json"):
             if c["mode"] in counter_sfx:
@@ -98,7 +107,7 @@ def run(P, args):
     spec = P.spec("audio_spec")
     A = P.cfg["audio"]
     OUT = P.p("07_Audio")
-    sfx = list(spec.SFX) + gfx_sfx(P, getattr(spec, "GFX_SFX", DEFAULT_GFX), getattr(spec, "COUNTER_SFX", {}))
+    sfx = list(spec.SFX) + gfx_sfx(P, getattr(spec, "GFX_SFX", DEFAULT_GFX), getattr(spec, "COUNTER_SFX", {}), getattr(spec, "SFX_POOLS", None))
     lib = catalog(A["library"])
     os.makedirs(os.path.join(OUT, "music"), exist_ok=True)
     os.makedirs(os.path.join(OUT, "sfx"), exist_ok=True)
@@ -123,6 +132,23 @@ def run(P, args):
           + (f" (style {P.cfg.get('style') or 'default'} wants >= {want * 100:.0f}%)" if want is not None else ""))
     if "preview" in args or "final" in args:
         mix(P, plan, final="final" in args)
+
+
+def duck_smooth(act, rate, S):
+    """audio.duck_smooth = {lead, hold, attack, release} (seconds): the duck starts `lead` before the voice and is fully down by
+    the first word, stays down across pauses shorter than `hold` (no pumping between sentences), and comes back up slowly
+    (one-pole, time constants attack/release). Without it the duck follows the voice within ~0.1 s (the old, abrupt behaviour)."""
+    n = len(act)
+    b = np.concatenate([[0], np.cumsum(act > 0.05, dtype=np.int64)])
+    i = np.arange(n)
+    lead, hold = int(S.get("lead", 0.5) * rate), int(S.get("hold", 0.9) * rate)
+    d = ((b[np.minimum(i + lead + 1, n)] - b[np.maximum(i - hold, 0)]) > 0).astype(np.float64)
+    ka, kr = 1 - np.exp(-1 / (S.get("attack", 0.2) * rate)), 1 - np.exp(-1 / (S.get("release", 0.7) * rate))
+    out, e = np.empty(n, np.float32), 0.0
+    for j, x in enumerate(d.tolist()):
+        e += (x - e) * (ka if x > e else kr)
+        out[j] = e
+    return out
 
 
 def coverage(P, plan):
@@ -162,6 +188,10 @@ def mix(P, plan, sr=48000, final=False, stems=None):
     c = np.concatenate([[0], np.cumsum((np.abs(voice[:, 0]) > 0.01).astype(np.float64))])
     i = np.arange(len(voice))
     act = np.clip(((c[np.minimum(i + w // 2, len(voice))] - c[np.maximum(i - w // 2, 0)]) / w).astype(np.float32) * 3, 0, 1)
+    if A.get("duck_smooth"):
+        r = 1000
+        lo = duck_smooth(act[::sr // r], r, A["duck_smooth"])
+        act = np.interp(i / (sr / r), np.arange(len(lo)), lo).astype(np.float32)
     music = music * (10 ** (-A["duck_db"] * act / 20))[:, None]
     sfx = sfx * (10 ** (-A["sfx_duck_db"] * act / 20))[:, None]
     k = 1 / (np.sqrt(np.mean(voice[np.abs(voice[:, 0]) > 0.01] ** 2)) / 10 ** (A["voice_rms"] / 20))

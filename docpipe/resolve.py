@@ -265,6 +265,14 @@ def vignette_png(P, path, W, H):
     cv2.imencode(".png", np.dstack([np.zeros((H, W, 3), np.uint8), a]))[1].tofile(path)   # tofile: cv2.imwrite fails silently on non-ASCII paths
 
 
+def ov_file(ovd, o):
+    """a graphic's render: the newest of <id>_<kind>.mov and <id>_<kind>.v<N>.mov (render_ov.mjs with OV_VERSION=N writes the
+    latter when Resolve holds the old file open and Windows refuses to replace it)."""
+    base = os.path.join(ovd, f"{o['id']}_{o['kind']}.mov")
+    alt = glob.glob(os.path.join(glob.escape(ovd), f"{o['id']}_{o['kind']}.v*.mov"))
+    return max(([base] if os.path.exists(base) else []) + alt, key=os.path.getmtime, default=base)
+
+
 def voice_activity(P, R, rate=1000):
     """the mix's ducking control (audio.mix): voice present (|x| > 0.01), 0.4 s moving average, x3, clipped — at `rate` Hz."""
     from .audio import load
@@ -280,7 +288,12 @@ def voice_activity(P, R, rate=1000):
     w = int(0.4 * rate)
     c = np.concatenate([[0], np.cumsum(act, dtype=np.float64)])
     i = np.arange(n)
-    return np.clip((c[np.minimum(i + w // 2, n)] - c[np.maximum(i - w // 2, 0)]) / w * 3, 0, 1).astype(np.float32)
+    act = np.clip((c[np.minimum(i + w // 2, n)] - c[np.maximum(i - w // 2, 0)]) / w * 3, 0, 1).astype(np.float32)
+    S = P.cfg["audio"].get("duck_smooth")
+    if S:
+        from .audio import duck_smooth
+        act = duck_smooth(act, rate, S)
+    return act
 
 
 def bake_audio(P, R, D, A):
@@ -301,7 +314,7 @@ def bake_audio(P, R, D, A):
     items, jobs = [], []
 
     def job(src, t_in, off, dur, gain_db, fi, fo, duck_db, label):
-        key = hashlib.md5(f"v2|{src}|{t_in:.3f}|{off:.3f}|{dur:.3f}|{gain_db:.2f}|{fi}|{fo}|{duck_db}|{k:.6f}".encode()).hexdigest()[:10]
+        key = hashlib.md5(f"v2|{json.dumps(A['duck_smooth']) + '|' if A.get('duck_smooth') else ''}{src}|{t_in:.3f}|{off:.3f}|{dur:.3f}|{gain_db:.2f}|{fi}|{fo}|{duck_db}|{k:.6f}".encode()).hexdigest()[:10]
         dst = os.path.join(out, f"{re.sub(r'[^A-Za-z0-9_]+', '_', label)[:40]}_{key}.wav")
         jobs.append((dst, src, t_in, off, dur, gain_db, fi, fo, duck_db))
         return dst
@@ -546,7 +559,7 @@ def review(P, args):
         clips.append(f'   <asset-clip ref="{asset(vig, still=True)}" lane="2" offset="0s" start="0s" duration="{rt(end, FPS)}" name="vignette"/>')
 
     for o in R.OVS:
-        f = os.path.join(R.OVD, f"{o['id']}_{o['kind']}.mov")
+        f = ov_file(R.OVD, o)
         if not os.path.exists(f):
             print("  ! missing graphic", f); continue
         a, n = fr(o["start"], FPS), fr(o["p"]["dur"], FPS)

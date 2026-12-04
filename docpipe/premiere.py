@@ -4,7 +4,8 @@ as the Resolve review timeline: every element in place from its source file, not
   doc.py <prj> premiere [--force] [--no-hud]   -> 05_Renders/premiere/timeline.xml + its media
   (film.json "editor": "premiere" also makes `review` do this)
 
-In Premiere: File > Import... > timeline.xml (it comes in as a bin with the sequence). Then the grade, once:
+In Premiere: File > Import... > timeline.xml (it comes in as a bin with the sequence and the bins Render, Footage, SFX, Music,
+Voice: every file once, as a master clip the timeline uses; voice clips named "a1_01 First three words"). Then the grade, once:
 File > New > Adjustment Layer, drop it on V2 over the whole film, Lumetri Color > Creative > Look: docpipe_<TITLE>_grade.
 
 Tracks (film clock, 30 fps)
@@ -20,7 +21,7 @@ from urllib.parse import quote
 
 import numpy as np, cv2
 
-from .resolve import (escape as _escape, fr, safe_name, src_info, clip_timing, photo_views, hud_clip, srt, grade_lut,
+from .resolve import (ov_file, escape as _escape, fr, safe_name, src_info, clip_timing, photo_views, hud_clip, srt, grade_lut,
                       vignette_png, bake_audio, duration_s)
 
 LUT_DIR = os.path.join(os.environ.get("APPDATA", ""), "Adobe", "Common", "LUTs", "Creative")
@@ -65,14 +66,15 @@ def premiere(P, args):
     vig = os.path.join(D, "vignette.png")
     vignette_png(P, vig, W, H)
 
-    files, ids = {}, [0]
+    files, ids, masters = {}, [0], {}
 
     def nid():
         ids[0] += 1
         return ids[0]
 
-    def file_el(path, kind, w=None, h=None, num=FPS, den=1, frames=None):
-        """the <file> of a clipitem: full the first time a file is used, a reference after that."""
+    def file_el(path, kind, w=None, h=None, num=FPS, den=1, frames=None, bin=None, name=None):
+        """a reference to the file. Its full <file> goes once into its master clip in the bin (Render, Footage, SFX, Music,
+        Voice) that write_xml puts before the sequence; a clipitem names that master clip (see master_id)."""
         if path in files:
             return f'<file id="{files[path]}"/>'
         fid = files[path] = f"file-{len(files) + 1}"
@@ -83,9 +85,14 @@ def premiere(P, args):
                       f"<pixelaspectratio>square</pixelaspectratio><fielddominance>none</fielddominance></samplecharacteristics></video>")
         if kind == "audio":
             media += "<audio><samplecharacteristics><depth>24</depth><samplerate>48000</samplerate></samplecharacteristics><channelcount>2</channelcount></audio>"
-        return (f'<file id="{fid}"><name>{escape(os.path.basename(real))}</name><pathurl>{pathurl(real)}</pathurl>{rate(num, den)}'
-                f"<duration>{frames}</duration><timecode>{rate(num, den)}<string>00:00:00:00</string><frame>0</frame><displayformat>NDF</displayformat></timecode>"
-                f"<media>{media}</media></file>")
+        masters[fid] = dict(bin=bin, kind=kind, name=name or os.path.basename(path), frames=frames, rate=rate(num, den),
+                            xml=(f'<file id="{fid}"><name>{escape(os.path.basename(real))}</name><pathurl>{pathurl(real)}</pathurl>{rate(num, den)}'
+                                 f"<duration>{frames}</duration><timecode>{rate(num, den)}<string>00:00:00:00</string><frame>0</frame><displayformat>NDF</displayformat></timecode>"
+                                 f"<media>{media}</media></file>"))
+        return f'<file id="{fid}"/>'
+
+    def master_id(file_xml):
+        return "<masterclipid>masterclip-" + re.search(r'id="file-(\d+)"', file_xml).group(1) + "</masterclipid>"
 
     def motion(scale, cx=0.0, cy=0.0, keys=None):
         """Basic Motion: Scale in % of the source's own size (Premiere does not fit on import), Center as a fraction of the
@@ -113,7 +120,7 @@ def premiere(P, args):
                 "</effect></filter>")
 
     def vclip(name, start, n, file_xml, cin, length, filters=""):
-        return (f'<clipitem id="clipitem-{nid()}"><name>{escape(name)}</name><enabled>TRUE</enabled><duration>{length}</duration>{SEQ}'
+        return (f'<clipitem id="clipitem-{nid()}">{master_id(file_xml)}<name>{escape(name)}</name><enabled>TRUE</enabled><duration>{length}</duration>{SEQ}'
                 f"<start>{start}</start><end>{start + n}</end><in>{cin}</in><out>{cin + n}</out>"
                 f"<alphatype>straight</alphatype>{file_xml}{filters}</clipitem>")
 
@@ -133,7 +140,7 @@ def premiere(P, args):
             if not os.path.exists(pp):
                 im = np.empty((H, W, 3), np.uint8); im[:] = [int(ref[4:6], 16), int(ref[2:4], 16), int(ref[0:2], 16)]
                 cv2.imencode(".png", im)[1].tofile(pp)
-            tracks["V1"].append(vclip(f"{s['id']} plate", a, n, file_el(pp, "still", W, H, frames=end), 0, end, motion(100)))
+            tracks["V1"].append(vclip(f"{s['id']} plate", a, n, file_el(pp, "still", W, H, frames=end, bin="Render"), 0, end, motion(100)))
             continue
         if kind == "photo":
             path = P.p("03_Images", "commons", R.MAN[R.IDX[ref]]["file"])
@@ -149,7 +156,7 @@ def premiere(P, args):
             t0, speed, cdur = clip_timing(path, n, FPS, uses)
             si = src_info(path)
             sc = max(W / si["w"], H / si["h"]) * 100
-            fx = file_el(path, "video", si["w"], si["h"], si["num"], si["den"], si["frames"])
+            fx = file_el(path, "video", si["w"], si["h"], si["num"], si["den"], si["frames"], bin="Footage")
             # in/out on the sequence clock; with Time Remap they count the remapped (slowed) media
             cin = round(t0 * FPS / speed)
             length = round(si["frames"] * si["den"] / si["num"] * FPS / speed)
@@ -170,11 +177,11 @@ def premiere(P, args):
             u = j / 4; e = u * u * (3 - 2 * u)
             cx, cy, z = (va[q] + (vb[q] - va[q]) * e for q in range(3))
             keys.append((min(round(n * u), n - 1), cover * z * 100, (0.5 - cx) * cw0 * z / W, (0.5 - cy) * ch0 * z / H))
-        tracks["V1"].append(vclip(name, a, n, file_el(path, "still", iw, ih, frames=end), 0, end, motion(0, keys=keys)))
+        tracks["V1"].append(vclip(name, a, n, file_el(path, "still", iw, ih, frames=end, bin="Footage"), 0, end, motion(0, keys=keys)))
     # ---------------------------------------------------------------- V3 vignette, V4 graphics, V5 HUD
-    tracks["V3"].append(vclip("vignette", 0, end, file_el(vig, "still", W, H, frames=end), 0, end, motion(100)))
+    tracks["V3"].append(vclip("vignette", 0, end, file_el(vig, "still", W, H, frames=end, bin="Render"), 0, end, motion(100)))
     for o in R.OVS:
-        f = os.path.join(R.OVD, f"{o['id']}_{o['kind']}.mov")
+        f = ov_file(R.OVD, o)
         if not os.path.exists(f):
             print("  ! missing graphic", f); continue
         a, n = fr(o["start"], FPS), fr(o["p"]["dur"], FPS)
@@ -182,12 +189,12 @@ def premiere(P, args):
         length = max(n, round(si["frames"] * si["den"] / si["num"] * FPS))
         label = o["p"].get("text") or o["p"].get("title") or o["p"].get("big") or o["p"].get("head") or ""
         tracks["V4"].append(vclip(f"{o['id']} {o['kind']}" + (f" · {label}" if label else ""), a, n,
-                                  file_el(f, "video", si["w"], si["h"], si["num"], si["den"], si["frames"]), 0, length,
+                                  file_el(f, "video", si["w"], si["h"], si["num"], si["den"], si["frames"], bin="Render"), 0, length,
                                   motion(min(W / si["w"], H / si["h"]) * 100)))
     if os.path.exists(hudp) and P.cfg.get("hud") and not no_hud:
         hp = json.load(open(hudp + ".json")) if os.path.exists(hudp + ".json") else dict(k=1, cx=W / 2, cy=H / 2)
         si = src_info(hudp)
-        tracks["V5"].append(vclip("HUD", 0, end, file_el(hudp, "video", si["w"], si["h"], si["num"], si["den"], si["frames"]), 0,
+        tracks["V5"].append(vclip("HUD", 0, end, file_el(hudp, "video", si["w"], si["h"], si["num"], si["den"], si["frames"], bin="Render"), 0,
                                   max(end, si["frames"]), motion(100, (hp["cx"] - W / 2) / W, (hp["cy"] - H / 2) / H)))
     # ---------------------------------------------------------------- V6+ editable text (04_Scripts_Code/text_spec.py, optional)
     ntext = 0
@@ -196,6 +203,12 @@ def premiere(P, args):
         ntext += sum(x.startswith("<generatoritem") for x in items)
     # ---------------------------------------------------------------- audio
     aud = bake_audio(P, R, D, A)
+    words3 = {l["id"]: " ".join(re.findall(r"[\w’'-]+", l["text"])[:3]) for l in R.TL["lines"]}
+    for x in aud:                                  # voice: "a1_01 First three words" in the bin and on A1
+        lid = re.match(r"[a-z]\d+_\d\d", x["name"]) if x["role"] == "dialogue" else None
+        if lid and words3.get(lid.group(0)):
+            x["name"] = f"{lid.group(0)} {words3[lid.group(0)]}"
+    AUDIO_BIN = {"dialogue": "Voice", "music": "Music", "effects": "SFX"}
 
     def audio_tracks(mono):
         """stereo (used): one stereo clip per file on a Premiere stereo track, as Premiere itself exports. The track needs
@@ -206,11 +219,12 @@ def premiere(P, args):
             n = x["frames"]
             for ch in ((1, 2) if mono else (1,)):
                 tr = (x["track"] - 1) * 2 + ch if mono else x["track"]
+                fx = file_el(x["path"], "audio", frames=n, bin=AUDIO_BIN.get(x["role"], "SFX"), name=x["name"])
                 atr.setdefault(tr, []).append(
                     f'<clipitem id="clipitem-{nid()}"{"" if mono else " premiereChannelType=" + chr(34) + "stereo" + chr(34)}>'
-                    f"<name>{escape(x['name'])}</name><enabled>TRUE</enabled><duration>{n}</duration>{SEQ}"
+                    f"{master_id(fx)}<name>{escape(x['name'])}</name><enabled>TRUE</enabled><duration>{n}</duration>{SEQ}"
                     f"<start>{x['frame']}</start><end>{x['frame'] + n}</end><in>0</in><out>{n}</out>"
-                    f"{file_el(x['path'], 'audio', frames=n)}<sourcetrack><mediatype>audio</mediatype><trackindex>{ch}</trackindex></sourcetrack></clipitem>")
+                    f"{fx}<sourcetrack><mediatype>audio</mediatype><trackindex>{ch}</trackindex></sourcetrack></clipitem>")
         attrs = ' currentExplodedTrackIndex="0" totalExplodedTrackCount="1" premiereTrackType="Stereo"' if not mono else ""
         return "".join(f'<track{attrs}>{"".join(atr.get(t, []))}<enabled>TRUE</enabled><locked>FALSE</locked>'
                        f"<outputchannelindex>{(t - 1) % 2 + 1 if mono else 1}</outputchannelindex></track>" for t in range(1, max(atr, default=1) + 1))
@@ -233,7 +247,8 @@ def premiere(P, args):
     video = "".join(vtrack(tracks[k]) if k in tracks else vtrack([]) for k in vnames)
     title = escape(P.cfg["title"])
     out = os.path.join(D, "timeline.xml")
-    write_xml(out, title, end, SEQ, W, H, video, audio_tracks(False), markers)
+    audio = audio_tracks(False)
+    write_xml(out, title, end, SEQ, W, H, video, audio, markers, bins_xml(masters, nid))
     missing = [f for f in files if not os.path.exists(safe_name(f, D))]
     nl = sum(x["role"] == "dialogue" for x in aud); nm = sum(x["role"] == "music" for x in aud); ns = sum(x["role"] == "effects" for x in aud)
     print(f"-> {out}: {len(tracks['V1'])} shots ({slowed} slowed), {len(tracks['V4'])} graphics, {ntext} text, {nl} voice lines, {nm} music cues, "
@@ -305,10 +320,38 @@ def text_tracks(P, FPS, end, nid):
     return out
 
 
-def write_xml(out, title, end, SEQ, W, H, video, audio, markers):
+BINS = ("Render", "Footage", "SFX", "Music", "Voice")
+LABEL = {"video": "Iris", "still": "Lavender", "audio": "Caribbean"}       # Premiere's own label colours for these kinds
+
+
+def bins_xml(masters, nid):
+    """the Premiere bins: each file once, as a master clip (the form Premiere's own XML export uses) holding the file's full
+    <file>; the timeline's clipitems point at it with <masterclipid>, so Premiere does not make a second copy of each file."""
+    out = []
+    for b in BINS:
+        clips = []
+        for fid, m in masters.items():
+            if (m["bin"] or "Render") != b:
+                continue
+            mc = "masterclip-" + fid.split("-")[1]
+            track = "audio" if m["kind"] == "audio" else "video"
+            st = ' premiereChannelType="stereo"' if m["kind"] == "audio" else ""
+            src = "<sourcetrack><mediatype>audio</mediatype><trackindex>1</trackindex></sourcetrack>" if m["kind"] == "audio" else ""
+            alpha = "none" if m["kind"] == "audio" else "straight"
+            clips.append(f'<clip id="{mc}" explodedTracks="true"><masterclipid>{mc}</masterclipid><ismasterclip>TRUE</ismasterclip>'
+                         f"<duration>{m['frames']}</duration>{m['rate']}<name>{escape(m['name'])}</name>"
+                         f'<media><{track}><track><clipitem id="clipitem-{nid()}"{st}><masterclipid>{mc}</masterclipid><name>{escape(m["name"])}</name>'
+                         f"{m['rate']}<alphatype>{alpha}</alphatype>{m['xml']}{src}</clipitem></track></{track}></media>"
+                         f"<labels><label2>{LABEL[m['kind']]}</label2></labels></clip>")
+        out.append(f"<bin><name>{b}</name><children>\n" + "\n".join(clips) + "\n</children></bin>")
+    return "\n".join(out)
+
+
+def write_xml(out, title, end, SEQ, W, H, video, audio, markers, bins=""):
     xml = f"""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE xmeml>
 <xmeml version="4">
+{bins}
 <sequence id="sequence-1">
 <name>{title}</name>
 <duration>{end}</duration>

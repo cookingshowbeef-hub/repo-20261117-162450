@@ -10,6 +10,7 @@ Audio: 07_Audio/final_mix.wav if it exists, else voice_only.wav (rough cut).
 """
 import glob, importlib, json, os, shutil, subprocess, sys
 import cv2, numpy as np
+from .resolve import ov_file
 
 
 class Renderer:
@@ -192,7 +193,7 @@ class Overlay:
         self.W, self.H = R.W, R.H
         self.a, self.n = round(o["start"] * R.FPS), round(o["p"]["dur"] * R.FPS)
         skip = max(0, f0 - self.a)
-        self.p = subprocess.Popen(["ffmpeg", "-v", "error", "-ss", f"{skip / R.FPS:.4f}", "-i", os.path.join(R.OVD, f"{o['id']}_{o['kind']}.mov"),
+        self.p = subprocess.Popen(["ffmpeg", "-v", "error", "-ss", f"{skip / R.FPS:.4f}", "-i", ov_file(R.OVD, o),
                                    "-f", "rawvideo", "-pix_fmt", "bgra", "-"], stdout=subprocess.PIPE)
 
     def blend(self, frame):

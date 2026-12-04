@@ -244,6 +244,10 @@ class Edit:
             after = [dict(x) for x in shots if x["end"] > b]
             if not before or not after:
                 continue
+            while len(before) > 1 and before[-1]["src"].startswith("plate:"):   # a hidden picture made plate: the graphic's plate replaces it
+                before.pop()
+            while len(after) > 1 and after[0]["src"].startswith("plate:"):    # (else it shows as a bare plate beside the graphic)
+                after.pop(0)
             if len(before) > 1 and a - before[-1]["start"] < 3.2:
                 c = round(a - MIN, 3)
                 if a - before[-2]["start"] > 5.5 and c - before[-2]["start"] >= MIN:

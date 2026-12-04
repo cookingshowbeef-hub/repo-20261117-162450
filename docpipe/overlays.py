@@ -4,7 +4,7 @@ Beat syntax:  "a1_07:picks"  onset of that phrase in line a1_07 (or the next two
 End: a beat (the graphic ends just before it) or "+5" (seconds after the start).
 OV rows: (gfx number, kind, [beats], end, props). Map cameras may name places from public/geo/<map>.json ("pts").
 Checks: every beat found, no two graphics overlapping (counter excepted), beats inside each graphic's life, full-screen kinds held
-at most overlay.full_hold s past their last beat.
+at most overlay.full_hold s past their last beat.  A row may set props full_hold=<s> for itself.
 """
 import json, os, re, sys
 from .ctx import tc
@@ -66,9 +66,9 @@ def run(P, args):
             t1 = t0 + float(end[1:]) if end.startswith("+") else beat(end) - (0.1 if ":" in end else 0)
         except KeyError as e:
             bad.append(f"GFX{gfx} {kind}: {e}"); continue
-        if kind in full and kind != "end_text":     # end_text keeps its own length (capping it hid the closing lines)
-            t1 = min(t1, ts[-1] + hold)
         p = dict(p)
+        if kind in full and kind != "end_text":     # end_text keeps its own length (capping it hid the closing lines)
+            t1 = min(t1, ts[-1] + p.pop("full_hold", hold))   # a row may set its own full_hold (hold to the end of its line)
         if kind == "map" and "cam" in p:
             g = json.load(open(os.path.join(geo, p["map"] + ".json")))
             p["cam"] = [[c[0], *(g["pts"][c[1]] if isinstance(c[1], str) else c[1:3]), *c[3:]] for c in p["cam"]]
