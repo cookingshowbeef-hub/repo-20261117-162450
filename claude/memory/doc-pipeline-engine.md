@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: project
   originSessionId: 7ee983ce-4097-40bb-ad30-b972c7a4ab37
-  modified: 2026-11-14T03:56:02.064Z
+  modified: 2026-12-03T02:59:15.991Z
 ---
 
 A shared engine lives in `D:\4. bot\documentary\06. Kịch bản & Công cụ Code - Scripts & Engine\03. Doc Pipeline - Quy trình Phim tài liệu\`.
@@ -25,4 +25,4 @@ Roles (user, 2026-11-16): the user writes and edits the script (Narration.md); C
 - `DOC_OUT=<dir>` makes dry runs that leave the project's 05_Renders alone.
 - API keys live only in `~/.docpipe/keys.env` (NAME=value lines; env vars win), set up 2026-11-17. No key is kept in code or in the project folders; ask the user before adding a missing one, and never print a key.
 
-Related: [[graphics-density]], [[music-coverage]], [[render-1080-default]].
+Related: [[graphics-density]], [[music-coverage]], [[project-4k-2997]], [[shared-sfx-library]].

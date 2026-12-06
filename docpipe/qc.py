@@ -25,11 +25,16 @@ def credits(P, args):
     px = sorted({PX[s[3:]]["user"] for s in used if s.startswith("px:")})
     pb = sorted({str(PB[s[3:]]["user"]) for s in used if s.startswith("pb:")})
     nasa = sorted({NASA.get(os.path.basename(s[5:]), {}).get("source", "") for s in used if s.startswith("nasa:")} - {""})
-    ai = re.compile(r"^(suno|vidiq)_")
-    gen = sorted({os.path.basename(m["file"]).split("_")[0] for m in plan["music"] if ai.match(os.path.basename(m["file"]))})
+    ai = re.compile(r"^(suno|vidiq)_", re.I)                  # SUNO_<film>_... since 02/12/2026
+    gen = sorted({os.path.basename(m["file"]).split("_")[0].lower() for m in plan["music"] if ai.match(os.path.basename(m["file"]))})
     tracks = sorted({re.sub(r"^\d+_[A-Za-z]+_(\d+bpm|free)_\d+m\d+s_", "", os.path.basename(m["file"]))[:-4].replace("_", " ") for m in plan["music"]
                      if not ai.match(os.path.basename(m["file"]))})
-    fs = sorted({FS[os.path.basename(x["file"])[:-4]]["author"] for x in plan["sfx"] if x["file"].startswith("freesound/") and os.path.basename(x["file"])[:-4] in FS})
+    from .ctx import SFX_LIBRARY                               # the shared SFX library's manifest (films since 03/12/2026)
+    lib_man = os.path.join(SFX_LIBRARY, "manifest.json")
+    LIB = json.load(open(lib_man, encoding="utf-8")) if os.path.exists(lib_man) else {}
+    in_lib = lambda f: os.path.normcase(os.path.dirname(f)) == os.path.normcase(SFX_LIBRARY)
+    fs = sorted({FS[os.path.basename(x["file"])[:-4]]["author"] for x in plan["sfx"] if x["file"].startswith("freesound/") and os.path.basename(x["file"])[:-4] in FS}
+                | {LIB[os.path.basename(x["file"])[:-4]]["author"] for x in plan["sfx"] if in_lib(x["file"]) and os.path.basename(x["file"])[:-4] in LIB})
     L = [f"# {P.cfg['title']} — credits for the video description", "", C["intro"], ""]
     if tracks or gen:
         L.append("## Music")

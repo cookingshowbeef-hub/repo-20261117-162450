@@ -1,19 +1,16 @@
 - [No OpenAI image generation](no-openai-image-generation.md) — user forbids using the OpenAI key to make images
 - [Documentary style direction](documentary-style-direction.md) — Netflix-doc craft with AI voice-over, no filmed interviews (now the netflix-cold default style)
 - [Music and motion tool choices](music-and-motion-tool-choices.md) — Suno via AI33 + BGM library (no vidIQ music); Remotion/HyperFrames graphics; vet b-roll
-- [Render 1080p by default](render-1080-default.md) — 1080p only; 4K only when the user asks
+- [Project 4K 29.97](project-4k-2997.md) — new films are 4K 29.97 fps projects (render 3840x2160, fps 29.97); old films 01-10 stay 1080p 30
+- [Project folder = voice code](project-folder-voice-code.md) — new folders "Voice12216. 80. Uganda - Quỳnh" (code, number, country, editor); doc.py Voice12216 <step>
+- [Shared SFX library](shared-sfx-library.md) — all SFX in Z:\...\06 - TÀI NGUYÊN KHÁC\Sound effect AI ("fs:<name>"); never point into another film's folder
 - [Graphics density](graphics-density.md) — netflix-cold default 2.5–3 graphics/min, pinned to the words; other styles set their own rate
 - [Music coverage](music-coverage.md) — netflix-cold default: near-continuous score ~15 dB under narration; 65% at -21 dB was 'lacking'
 - [Doc pipeline engine](doc-pipeline-engine.md) — shared doc.py engine + Vietnamese workflow guide for new films
-- [Stage per session](stage-per-session.md) — one stage per session via HANDOVER.md; no blocking questions mid-stage; orchestrator session chains stages
+- [Stage per session](stage-per-session.md) — one pipeline stage per session with HANDOVER.md; film 13 in one session cost ~70–110% of 5h
 - [Sonnet picks b-roll](sonnet-picks-broll.md) — contact sheets go to a Sonnet subagent (PICKER_SONNET.md); CLIP removed, don't re-propose
 - [Engine GitHub repo](engine-github-repo.md) — public repo of the engine (no secrets in it); new machines set up from its link; keys/settings in ~/.docpipe
 - [Premiere for new films](premiere-for-new-films.md) — new films go to Premiere via FCP7 XML; old Resolve films untouched
 - [Premiere editable text](premiere-editable-text.md) — XML Text generators editable, keyframes ignored; text_spec.py → V6+ text (film 17, no-Remotion films)
 - [Edit style presets](edit-style-presets.md) — films pick styles/<name>.json via film.json "style"; user gives script + optional style file (default netflix-cold); follow its rules/notes
 - [Muse MCP setup](muse-mcp-setup.md) — patched Muse-Chat-MCP in ~/.docpipe; 10s ~704x1248 clips, shim must stay off
-- [Voice "mr cu"](voice-mr-cu.md) — "giọng mr cu" = Vbee Sizo Nguyễn (vbee_n_hanoi_male_sizonguyen_education_vc)
-- [Film intake card](film-intake-card.md) — new script → doc.py intake + 2 AskUserQuestion rounds (language, voice id, style...) before new --intake
-- [Usage-saving models](usage-saving-models.md) — stage 1 Opus 5.5, stages 2-4 + subagents Sonnet 5.5 (full ids: CLI aliases = 5.0); SKILL.md kept short
-- [New timeline, no direct edit](new-timeline-not-direct-edit.md) — never edit inside Premiere/Resolve; rebuild writes timeline_vN, old ones kept
-- [Fonts and gfx styles](fonts-and-gfx-styles.md) — named fonts auto-downloaded (doc.py fonts get, free only, VI glyphs); gfx looks from skill doc-gfx-styles (Lemo, not in repo)

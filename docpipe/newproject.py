@@ -1,8 +1,10 @@
 """New project folder from templates/:
 
-  python doc.py new "<NN. Tên phim (xx Phút) - slug>" "FILM TITLE" [--script <file>] [--style <preset | style.json | brief>]
-  python doc.py new --intake phieu.json      the same from an answered film card (docpipe/intake.py): folder, title, script,
-                                             style, plus voice id/speed/language and music budget into film.json
+  python doc.py new "<mã voice>" "FILM TITLE" [--script <file>] [--style <preset | style.json | brief>]
+
+Folder name (user 03/12/2026) = the voice order code shortened to code, number, country and editor:
+  "Voice12216. 80. Uganda - Tiếng Anh - Daniel - Steady Broadcaster - Quỳnh" -> "Voice12216. 80. Uganda - Quỳnh"
+  (the short form, or an old "<NN. Tên phim (xx Phút) - slug>", is taken as it is). Later steps: doc.py Voice12216 <step>.
 
 --script: the user's narration. A .md/.txt goes in as 04_Scripts_Code/Narration.md (Claude still checks the engine format);
           any other file (.docx, .pdf ...) is kept as SCRIPT_SOURCE.<ext> for Claude to turn into Narration.md.
@@ -20,33 +22,28 @@ NODE_MODULES = next((p for p in (os.environ.get("DOC_NODE_MODULES"), os.path.joi
                                               "01. Bí mật Rừng Amazon (25 Phút 4K) - amazon_secrets_4k", "motion_v", "remotion", "node_modules"))
                      if p and os.path.isdir(p)), "")
 DIRS = ["01_Voice/lines", "02_B-Roll/candidates", "03_Images/commons", "04_Scripts_Code", "05_Renders/tests", "06_Graphics/render/ov",
-        "06_Graphics/remotion/public/geo", "07_Audio/freesound"]
+        "06_Graphics/remotion/public/geo", "07_Audio"]     # sound effects: the shared SFX library (ctx.SFX_LIBRARY), no per-film copy
 
 
-USAGE = ('usage: python doc.py new "<NN. Tên phim (xx Phút) - slug>" "FILM TITLE" [--script <file>] [--style <preset | file>]\n'
-         '       python doc.py new --intake phieu.json')
+USAGE = 'usage: python doc.py new "<mã voice, vd. Voice12216. 80. Uganda - Tiếng Anh - Daniel - Steady Broadcaster - Quỳnh>" "FILM TITLE" [--script <file>] [--style <preset | file>]'
 
 
 def parse(args):
     pos, opt, it = [], {}, iter(args)
     for a in it:
-        if a in ("--style", "--script", "--intake"):
+        if a in ("--style", "--script"):
             opt[a[2:]] = next(it, None) or sys.exit(USAGE)
         else:
             pos.append(a)
-    if opt.get("intake"):
-        from .intake import load_card
-        c = load_card(opt["intake"])
-        return c["folder"], c["title"], c["style"], c["script"], c
     if len(pos) > 2:
         opt.setdefault("style", pos[2])
     if len(pos) < 2:
         sys.exit(USAGE)
-    return pos[0], pos[1], opt.get("style") or "netflix-cold", opt.get("script"), None
+    return pos[0], pos[1], opt.get("style") or "netflix-cold", opt.get("script")
 
 
 def create(active, *args):
-    name, title, style_src, script, card = parse(args)
+    name, title, style_src, script = parse(args)
     from .style import load as load_style, adopt, BRIEF_EXT, _read
     if os.path.isfile(style_src):              # a file: check it can be used before making any folder
         if not style_src.lower().endswith((".json",) + BRIEF_EXT):
@@ -59,6 +56,8 @@ def create(active, *args):
         load_style(style_src)                  # unknown preset: stop now
     if script and not os.path.isfile(script):
         sys.exit(f"--script {script}: file not found")
+    from .ctx import folder_name, film_key
+    name = folder_name(name)                   # full voice order code -> 'Voice12216. 80. Uganda - Quỳnh'
     root = os.path.join(active, name)
     if os.path.exists(root):
         sys.exit(f"already exists: {root}")
@@ -79,9 +78,9 @@ def create(active, *args):
         else:
             shutil.copy2(script, os.path.join(code, "SCRIPT_SOURCE" + ext))
             script_note = f"script {os.path.basename(script)} -> 04_Scripts_Code/SCRIPT_SOURCE{ext}: Claude turns it into Narration.md"
-    slug = name.rsplit(" - ", 1)[-1] if " - " in name else re.sub(r"\W+", "_", title.lower())
+    slug = (film_key(name) if " - " in name else re.sub(r"\W+", "_", title.lower()))
     cfg_p = os.path.join(code, "film.json")
-    s = (open(cfg_p, encoding="utf-8").read().replace('"FILM TITLE"', json.dumps(title)).replace('"film_1080p.mp4"', json.dumps(f"{slug}_1080p.mp4"))
+    s = (open(cfg_p, encoding="utf-8").read().replace('"FILM TITLE"', json.dumps(title)).replace('"film_4k.mp4"', json.dumps(f"{slug}_4k.mp4"))
          .replace('"style": "netflix-cold"', json.dumps({"style": style_val})[1:-1]))
     open(cfg_p, "w", encoding="utf-8").write(s)
     for f in ("script_template.md", "overlay_spec.py") + (() if script else ("Narration.md",)):
@@ -97,10 +96,6 @@ def create(active, *args):
         print("  ! no Remotion node_modules: run  npm install  in templates/remotion  (or set DOC_NODE_MODULES), then make this project again")
     else:
         subprocess.run(["cmd", "/c", "mklink", "/J", os.path.join(rem, "node_modules"), NODE_MODULES], check=True, capture_output=True)
-    if card:                                   # voice, budget, PHIEU_PHIM.md, the first HANDOVER.md
-        from .intake import apply
-        apply(root, card)
-        script_note += f"\n  phiếu phim: giọng {card['voice']['id']} tốc độ {card['voice'].get('speed')}, {card['language']} -> film.json; 04_Scripts_Code/PHIEU_PHIM.md; 05_Renders/HANDOVER.md"
     from .ctx import Project
     from .style import write_gfx
     write_gfx(Project(root))                   # src/style.json for the Remotion graphics

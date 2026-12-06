@@ -1,21 +1,25 @@
 {
  "title": "FILM TITLE",
- "output": "film_1080p.mp4",
+ "output": "film_4k.mp4",
  "editor": "premiere",
+ "premiere": {"native": true},
  "style": "netflix-cold",
  "narration_md": "Narration.md",
  "template": "script_template.md",
  "sections": ["c0", "a1", "a2", "a3", "c9"],
  "acts_regex": "COLD OPEN|ACT \\w+|CLOSING",
  "no_card_acts": ["COLD OPEN"],
- "voice": {"id": "elevenlabs_lnieQLGTodpbhjpZtg1k", "speed": 0.95, "language": "en", "file_words": 3},
+ "voice": {"id": "elevenlabs_lnieQLGTodpbhjpZtg1k", "speed": 0.95, "language": "en"},
  "timing": {
+  "pause_min": 3.0,
+  "pause_flex": {"per_s": 0.1, "question": 1.5, "max": 6.0},
+  "section_pause": 20.0,
   "hold_before": {"c0_01": 6.0},
   "hold_after": {"c0_10": 7.9}
  },
  "edit": {"mode": "timed", "clip_cap": 2, "photo_cap": 3, "clip_gap": 60,
           "full_kinds": ["map"], "plate": "111418", "nasa_sequences": []},
- "render": {"width": 1920, "height": 1080, "fps": 30},
+ "render": {"width": 3840, "height": 2160, "fps": 29.97},
  "hud": null,
  "credits": {"extra": ["## Sources for on-screen figures", "- See FACT_CHECK.md in the project."]}
 }

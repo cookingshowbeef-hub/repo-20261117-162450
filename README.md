@@ -2,9 +2,9 @@
 
 > **Claude: nếu người dùng gửi link repo này để cài trên máy mới**, clone repo rồi làm theo [SETUP_CLAUDE.md](SETUP_CLAUDE.md) từ bước 1 đến bước 9. Hỏi người dùng các key API và đường dẫn thư mục; không in key ra, không commit key hay `settings.env`.
 
-Engine dùng chung, rút từ các phim **Aral V2**, **Pagpag** và **Oymyakon**, rồi bổ sung qua các phim sau: lời dẫn AI (ElevenLabs qua AI33), b-roll từ stock miễn phí và Wikimedia Commons, đồ họa Remotion, nhạc Suno qua AI33 cùng kho nhạc có sẵn, timeline dựng sẵn cho Adobe Premiere Pro (phim mới) hoặc DaVinci Resolve (phim cũ) để người dùng xem, chỉnh và xuất. Xuất 1080p.
+Engine dùng chung, rút từ các phim **Aral V2**, **Pagpag** và **Oymyakon**, rồi bổ sung qua các phim sau: lời dẫn AI (ElevenLabs qua AI33), b-roll từ stock miễn phí và Wikimedia Commons, đồ họa Remotion, nhạc Suno qua AI33 cùng kho nhạc có sẵn, timeline dựng sẵn cho Adobe Premiere Pro (phim mới) hoặc DaVinci Resolve (phim cũ) để người dùng xem, chỉnh và xuất. Phim mới là project 4K 29.97 fps (phim cũ 1080p). Tiếng động lấy từ một kho SFX chung.
 
-- **Bắt đầu một phim:** `python doc.py new "14. Tên phim (20 Phút) - slug" "FILM TITLE" --script kich_ban.md --style style.json` (không `--style` = mặc định `netflix-cold`; file style tự điền từ [styles/_template.json](styles/_template.json))
+- **Bắt đầu một phim:** `python doc.py new "Voice12216. 80. Uganda - Tiếng Anh - Daniel - Steady Broadcaster - Quỳnh" "FILM TITLE" --script kich_ban.md --style style.json` (thư mục tự đặt theo mã voice rút gọn: `Voice12216. 80. Uganda - Quỳnh`; không `--style` = mặc định `netflix-cold`; file style tự điền từ [styles/_template.json](styles/_template.json))
 - **Phong cách edit (style):** `python doc.py styles` liệt kê các preset (`netflix-cold`, `warm-vintage`, `clean-explainer`, `noir-crime`), `python doc.py <prj> style set <tên>` đổi phong cách. Chi tiết và cách tạo style mới: [docs/STYLES.md](docs/STYLES.md)
 - **Hướng dẫn từng bước:** [docs/QUY_TRINH.md](docs/QUY_TRINH.md)
 - **Chọn b-roll và ảnh bằng agent Sonnet:** [docs/PICKER_SONNET.md](docs/PICKER_SONNET.md)

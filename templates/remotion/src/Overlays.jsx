@@ -1,13 +1,12 @@
 // PAGPAG overlays: transparent graphics laid over the footage, timed to the narration.
 // Every component gets {dur, at:[s...]} (beat times relative to its start) plus its own text props.
 import React from 'react';
-import {AbsoluteFill, Easing, interpolate, useCurrentFrame} from 'remotion';
+import {AbsoluteFill, Easing, interpolate, useCurrentFrame, useVideoConfig} from 'remotion';
 import {PAL, SANS, SERIF, MONO, OUT, INOUT, RISE, em, SH, GRAIN_K, SCRIM} from './style';
 
-const FPS = 30;
 const k = (t, a, b, from = 0, to = 1, e = OUT) => interpolate(t, [a, b], [from, to], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: e});
 const BONE = PAL.text, DIM = PAL.dim, RUST = PAL.accent, RED = PAL.danger, ACC = PAL.accent_text, RED_T = PAL.danger_text;   // from the film's style (RUST = accent lines; ACC/RED_T = accent text on footage)
-const useT = () => useCurrentFrame() / FPS;
+const useT = () => useCurrentFrame() / useVideoConfig().fps;     // seconds, at the film's frame rate (30 or 29.97)
 
 // whole-overlay envelope
 const Env = ({dur, children, fin = 0.35, fout = 0.5}) => {

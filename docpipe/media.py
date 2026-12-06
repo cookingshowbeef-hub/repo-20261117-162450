@@ -130,7 +130,9 @@ def fetch(P, args):
                 if kind == "pexels":
                     v = api_get(f"https://api.pexels.com/videos/videos/{vid}", headers={"Authorization": PEX})
                     files = sorted((f for f in v["video_files"] if (f.get("width") or 0) >= 1920), key=lambda f: f["width"])
-                    url, w, user, page = files[0]["link"], files[0]["width"], v["user"]["name"], v["url"]
+                    # the smallest file at the film's width (4K films: 3840), else the largest there is
+                    f0 = next((f for f in files if f["width"] >= P.cfg["render"]["width"]), files[-1])
+                    url, w, user, page = f0["link"], f0["width"], v["user"]["name"], v["url"]
                     slug = re.sub(r"https://www.pexels.com/video/|-?\d+/?$", "", page).strip("/") or "clip"
                 else:
                     h = api_get("https://pixabay.com/api/videos/", params={"key": PIX, "id": vid})["hits"][0]
@@ -176,6 +178,7 @@ def commons(P, args):
         raise RuntimeError("Commons kept rate-limiting")
     mpath = os.path.join(root, "manifest.json")
     manifest = json.load(open(mpath, encoding="utf-8")) if os.path.exists(mpath) else {}
+    TW = 3840 if P.cfg["render"]["width"] >= 3840 else 1920         # 4K films ask for the 3840 thumbnail
     for topic, (queries, keep, must, minw) in spec.TOPICS.items():
         if args and topic not in args:
             continue
@@ -185,7 +188,7 @@ def commons(P, args):
             if got >= keep:
                 break
             j = get({"action": "query", "generator": "search", "gsrsearch": q, "gsrnamespace": 6, "gsrlimit": 40, "prop": "imageinfo",
-                     "iiprop": "url|size|mime|extmetadata", "iiurlwidth": 1920, "format": "json"})
+                     "iiprop": "url|size|mime|extmetadata", "iiurlwidth": TW, "format": "json"})
             for p in sorted(j.get("query", {}).get("pages", {}).values(), key=lambda p: p.get("index", 0)):
                 if got >= keep:
                     break
@@ -197,7 +200,7 @@ def commons(P, args):
                     continue                                                # must name the place / subject
                 if name in manifest or ii.get("mime") not in ("image/jpeg", "image/png") or ii.get("width", 0) < minw or not FREE.match(lic):
                     continue
-                url = ii["url"] if ii["width"] <= 1920 else (ii.get("thumburl") or ii["url"])   # originals are throttled hard; 1920 is a standard thumb step
+                url = ii["url"] if ii["width"] <= TW else (ii.get("thumburl") or ii["url"])   # originals are throttled hard; 1920 / 3840 are standard thumb steps
                 base, ext = os.path.splitext(name)
                 safe = re.sub(r"[^\w-]+", "_", base)[:60] + ext.lower()
                 if os.path.exists(os.path.join(root, topic, safe)):     # 60-char names collide (same species, same place): keep both
@@ -253,7 +256,10 @@ def sheets(P, args):
 def freesound(P, args):
     sys.stdout.reconfigure(encoding="utf-8")
     K = key("FREESOUND_API_KEY")
-    lib = P.p("07_Audio", "freesound"); os.makedirs(lib, exist_ok=True)
+    from .ctx import SFX_LIBRARY
+    lib = SFX_LIBRARY                    # one shared library for every film (user 03/12/2026); audio_spec uses "fs:<name>"
+    if not os.path.isdir(lib):
+        sys.exit(f"SFX library not found: {lib} (set DOCPIPE_SFX=<folder> in ~/.docpipe/settings.env)")
     S = requests.Session()
     F = "id,name,username,duration,license,url,num_downloads,avg_rating,num_ratings,previews,tags,description"
     if args[0] == "list":
@@ -266,13 +272,18 @@ def freesound(P, args):
             print(f'{x["id"]:>8} {x["duration"]:6.1f}s {x["num_downloads"]:6d}dl  {x["name"][:55]}  [{",".join(x["tags"][:7])}]')
         return
     name, sid = args[1], args[2]
+    mp = os.path.join(lib, "manifest.json")
+    man = json.load(open(mp, encoding="utf-8")) if os.path.exists(mp) else {}
+    if name in man:
+        if str(man[name].get("id")) == str(sid) and os.path.exists(os.path.join(lib, name + ".mp3")):
+            return print(f"{name} is already in the SFX library (use it as fs:{name})")
+        sys.exit(f"{name} is already in the SFX library as another sound (id {man[name].get('id')}): pick another name")
     r = S.get(f"https://freesound.org/apiv2/sounds/{sid}/", params={"token": K, "fields": F}, timeout=40); r.raise_for_status(); x = r.json()
     if "Creative Commons 0" not in x["license"] and "publicdomain/zero" not in x["license"]:
         sys.exit(f"{sid} is not CC0: {x['license']}")
     a = S.get(x["previews"]["preview-hq-mp3"], timeout=180); a.raise_for_status()
     open(os.path.join(lib, name + ".mp3"), "wb").write(a.content)
-    mp = os.path.join(lib, "manifest.json")
-    man = json.load(open(mp, encoding="utf-8")) if os.path.exists(mp) else {}
-    man[name] = dict(id=x["id"], name=x["name"], author=x["username"], license=x["license"], url=x["url"], duration=round(x["duration"], 1))
+    man[name] = dict(id=x["id"], name=x["name"], author=x["username"], license=x["license"], url=x["url"], duration=round(x["duration"], 1),
+                     first_film=os.path.basename(P.root))
     json.dump(man, open(mp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print("got", name, "<-", x["name"], f"({x['duration']:.1f}s)")

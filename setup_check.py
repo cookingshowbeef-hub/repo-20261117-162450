@@ -54,18 +54,6 @@ for k, use in [("AI33_API_KEY", "voice"), ("PEXELS_API_KEY", "b-roll"), ("PIXABA
     except Exception:
         row(False, f"{k} ({use})", f"ask the user for it; add {k}=... to {ctx.KEYS_FILE}")
 
-print("Claude skills (~/.claude/skills = copies of claude/skills in this repo)")
-for sk in sorted(os.listdir(os.path.join(HERE, "claude", "skills"))):
-    src, dst = (os.path.join(d, sk, "SKILL.md") for d in (os.path.join(HERE, "claude", "skills"), os.path.join(os.path.expanduser("~"), ".claude", "skills")))
-    same = os.path.isfile(dst) and open(src, encoding="utf-8").read() == open(dst, encoding="utf-8").read()
-    row(same, f"skill {sk}" + ("" if same or not os.path.isfile(dst) else " (older copy)"),
-        f'xcopy /E /I /Y "{os.path.dirname(src)}" "{os.path.dirname(dst)}"')
-lemo = os.path.join(os.path.expanduser("~"), ".docpipe", "lemo-styles")
-sys.path.insert(0, os.path.join(HERE, "tools"))
-from lemo_styles import DOC_SET  # noqa: E402
-have = [s for s in DOC_SET if os.path.isfile(os.path.join(lemo, s, "STYLE.md"))]
-row(len(have) == len(DOC_SET), f"graphics style references {len(have)}/{len(DOC_SET)} ({lemo})", f'python "{os.path.join(HERE, "tools", "lemo_styles.py")}"')
-
 print("Libraries and Resolve")
 row(os.path.isdir(os.path.join(ctx.AUDIO_LIBRARY, "SFX_Vault")), f"audio library {ctx.AUDIO_LIBRARY} (BGM_NoCopyright + SFX_Vault)",
     "optional: set DOCPIPE_LIBRARY=<folder> in settings.env; without it use Suno music + Freesound")

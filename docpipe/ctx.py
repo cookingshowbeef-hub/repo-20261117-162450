@@ -3,29 +3,12 @@
 A project is a folder with 01_Voice .. 07_Audio and 04_Scripts_Code/film.json. Steps read and write only inside it.
 DOC_OUT (env) redirects the 05_Renders outputs (timeline, overlays, edit, renders) to another folder, for dry runs.
 """
-import glob, importlib.util, json, os, re, sys
+import importlib.util, json, os, re, sys
 
 ENGINE_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOLS = os.path.join(os.path.dirname(ENGINE_ROOT), "02. Công cụ Авто & Engine - Python Tools")
 DOC_ROOT = os.path.dirname(os.path.dirname(ENGINE_ROOT))            # ...\documentary when the engine sits in its usual tree
 SETTINGS_FILE = os.environ.get("DOCPIPE_SETTINGS") or os.path.join(os.path.expanduser("~"), ".docpipe", "settings.env")
-
-
-def versioned(folder, stem, ext):
-    """a new timeline file that never replaces an earlier one (the user may have edited or imported it): <stem><ext> the first
-    time, then <stem>_v2<ext>, _v3... Returns (path, n)."""
-    if not os.path.exists(os.path.join(folder, stem + ext)):
-        return os.path.join(folder, stem + ext), 1
-    pat = re.compile(re.escape(stem) + r"_v(\d+)" + re.escape(ext) + "$")
-    n = max([int(m.group(1)) for f in os.listdir(folder) for m in [pat.match(f)] if m] + [1]) + 1
-    return os.path.join(folder, f"{stem}_v{n}{ext}"), n
-
-
-def latest(folder, stem, ext):
-    """the newest version written by versioned() (None if there is none)."""
-    pat = re.compile(re.escape(stem) + r"(?:_v(\d+))?" + re.escape(ext) + "$")
-    found = [(int(m.group(1) or 1), f) for f in (os.listdir(folder) if os.path.isdir(folder) else []) for m in [pat.match(f)] if m]
-    return os.path.join(folder, max(found)[1]) if found else None
 
 
 def setting(name, default=None):
@@ -48,6 +31,48 @@ PROJECTS = setting("DOCPIPE_PROJECTS") or _first_dir(os.path.join(DOC_ROOT, "04.
                                                      os.path.join(ENGINE_ROOT, "projects"))
 BGM_VAULT = setting("DOCPIPE_BGM") or os.path.join(DOC_ROOT, "02. Giọng đọc & Âm thanh - Voice & Audio", "03. Nhạc nền Phim tài liệu - BGM Tracks")
 AUDIO_LIBRARY = setting("DOCPIPE_LIBRARY", r"Y:\Data Footage\Discovery\Kien")      # holds BGM_NoCopyright and SFX_Vault
+# the shared sound-effect library (user 03/12/2026): every Freesound download lands here with manifest.json (licence, author),
+# and films use the files where they are, so a film never points into another film's folder
+SFX_LIBRARY = setting("DOCPIPE_SFX", r"Z:\Content 1 - Data 1\06 - TÀI NGUYÊN KHÁC\Sound effect AI")
+
+
+VOICE_ORDER = re.compile(r"^(Voice\d+)\.\s*(?:(\d+)\.\s*)?([^-]+?)\s+-\s+.*?\s*-\s*([^-]+?)\s*$")   # number optional (Voice12213. Route - ... - Thành)
+
+
+def folder_name(name):
+    """the project folder for a new film (user 03/12/2026): the voice order's code, number, country and editor.
+    'Voice12216. 80. Uganda - Tiếng Anh - Daniel - Steady Broadcaster - Quỳnh' -> 'Voice12216. 80. Uganda - Quỳnh'.
+    A name already in that form, or in the old '<NN>. <Film> (xx Phút) - slug' form, stays as it is."""
+    name = name.strip()
+    m = VOICE_ORDER.match(name)
+    if not m:
+        return name
+    num = f"{m.group(2)}. " if m.group(2) else ""
+    return f"{m.group(1)}. {num}{m.group(3).strip()} - {m.group(4).strip()}"
+
+
+def film_key(base):
+    """short ASCII id of a film for file names (Suno takes, output): 'Voice12216. 80. Uganda - Quỳnh' -> 'Voice12216-uganda';
+    old folders '05. Greece - Intro (1 Phút) - greece' -> '05-greece'."""
+    import unicodedata
+    m = re.match(r"^(Voice\d+)\.\s*(?:\d+\.\s*)?([^-]+?)\s+-", base)
+    if m:
+        country = unicodedata.normalize("NFKD", m.group(2)).encode("ascii", "ignore").decode()
+        return f"{m.group(1)}-" + (re.sub(r"[^A-Za-z0-9]+", "_", country).strip("_").lower() or "film")
+    num = base.split(".")[0].strip()
+    slug = base.rsplit(" - ", 1)[-1].strip() if " - " in base else base
+    return f"{num}-{slug}"
+
+
+def fps_of(v):
+    """film.json render.fps -> frames per second as used for timing: 29.97 means NTSC 30000/1001 exactly."""
+    v = float(v)
+    return 30000 / 1001 if abs(v - 29.97) < 0.01 else (int(v) if v.is_integer() else v)
+
+
+def fps_arg(fps):
+    """frame rate for ffmpeg's -r: 30000/1001 rather than a rounded decimal."""
+    return "30000/1001" if abs(fps - 30000 / 1001) < 1e-6 else str(fps)
 
 DEFAULTS = {
     "title": "UNTITLED",
@@ -74,7 +99,6 @@ DEFAULTS = {
     "gfx": {},                            # Remotion palette/fonts/motion (from the style; film.json may override)
     "rules": {"gfx_per_min": [2.5, 3.0], "music_coverage": 0.85, "music_under_voice_db": 15, "suno_cues": [4, 6]},
     "notes": {},
-    "budget": {"ai33_credits": None},     # Suno music cap per film; None = rules.suno_cues max x music.COST (docpipe/music.py)
     "commons_user_agent": "DocResearch/1.0 (documentary research script) python-requests",
 }
 
@@ -152,27 +176,10 @@ class Project:
             sys.exit(f"lk:{ref} is not in 02_B-Roll/local/index.json")
         return v["path"] if isinstance(v, dict) else v
 
-    def line_stem(self, line_id):
-        """file name (no extension) of a voice line already in 01_Voice/lines: "<id>" (films up to 19), or "<id>_<first words>"
-        (voice.file_words, newer films). None if the line has no file yet."""
-        d = self.p("01_Voice", "lines")
-        if any(os.path.exists(os.path.join(d, line_id + e)) for e in LINE_EXT):
-            return line_id
-        for e in LINE_EXT:
-            hit = sorted(glob.glob(os.path.join(glob.escape(d), f"{line_id}_*{e}")))
-            if hit:
-                return os.path.basename(hit[0])[:-len(e)]
-        return None
-
-    def line(self, line_id, ext=".wav"):
-        """path of a voice line file (.wav, .mp3, .words.json), whichever naming the film uses."""
-        return self.p("01_Voice", "lines", (self.line_stem(line_id) or line_id) + ext)
-
     def words(self, line_id):
-        return json.load(open(self.line(line_id, ".words.json"), encoding="utf-8"))
+        return json.load(open(self.p("01_Voice", "lines", f"{line_id}.words.json"), encoding="utf-8"))
 
 
-LINE_EXT = (".wav", ".mp3", ".words.json")              # the files of one voice line in 01_Voice/lines
 VO = re.compile(r"\{\{((?:[a-z]\d+_\d\d ?)+)\}\}")         # {{c0_01 c0_02}} = one V.O. block
 
 

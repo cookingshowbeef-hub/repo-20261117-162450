@@ -1,0 +1,29 @@
+{
+ "extends": "netflix-cold",
+ "label": "Kỳ quan sử thi (epic-wonders)",
+ "description": "Kiểu kênh 'kỳ quan / siêu dự án': hình sáng, nắng, bão hòa cao, ngả teal; gần như không chữ; cắt thẳng mỗi ~4 s khóa theo phách nhạc 120 bpm; nhạc điện ảnh không duck; chuyển chương bằng 'nín thở → bùng' (rút nhạc, riser, impact, dip to black).",
+ "_source": "Học từ 3 video mẫu cùng kênh (Z:\\Content 1 - Data 4, file 1- 2- 3-), phân tích 02/12/2026.",
+ "timing": {"gap_line": 1.1, "gap_block": 3.5, "act_card": 2.5, "end_text": 15.0},
+ "edit": {"target": 4.0, "min": 3.0, "max": 6.0, "fade": 0.3},
+ "overlay": {"full_hold": 3.0},
+ "render": {"grade": {"contrast": 0.22, "lift": 0, "cool": 0.02, "warm": 0.0, "saturation": 1.12, "vignette": 0.06, "letterbox": 0}},
+ "audio": {"lufs": -14, "duck_db": 0},
+ "voice": {"speed": 0.95},
+ "gfx": {
+  "palette": {"text": "#FFFFFF", "dim": "#CFE3EA", "accent": "#35C9D6", "accent_text": "#7FE6EE", "danger": "#FF5A4E", "danger_text": "#FF7A6E",
+              "warm": "#FFB347", "bg": "#06141C", "land": "#12303C", "sea": "#06141C"},
+  "motion": {"ease_out": [0.16, 1, 0.3, 1], "rise": {"dy": 18, "blur": 4, "len": 0.6}, "tracking": 0.9},
+  "text_shadow": "0 2px 14px rgba(0,0,0,0.6)",
+  "grain": 0.0,
+  "scrim": 0.8
+ },
+ "rules": {"gfx_per_min": [0.0, 0.6], "music_coverage": 0.98, "music_under_voice_db": 12.5, "suno_cues": [2, 3]},
+ "notes": {
+  "narration": "Tiếng Anh, giọng kể điện ảnh, tốc độ đọc bình thường (speed 0.95) nhưng NGHỈ DÀI: lời chỉ phủ ~50-55% thời lượng, sau mỗi câu để nhạc + hình thở 3-4 s (cả phim ~85-90 từ/phút). Giọng vào sau 3,5-4,5 s nhạc/hình. Mở đầu: 1 câu khẳng định lớn -> 2-3 câu hỏi tu từ ('Have you ever...?', 'Is there really a limit...?') -> liệt kê ví dụ -> khoảng nhạc dài 10-15 s -> câu chốt 'Join us as we explore...'. Mỗi chương mở bằng 1 câu ngắn gợi tò mò.",
+  "broll": "Sáng, nắng trong, bão hòa cao, nhiều xanh ngọc/teal; rất nét, cự ly vừa đến toàn cảnh (vẫn theo luật rõ nét, không mờ sương). Mỗi shot là MỘT chuyển động máy chậm, đều (drone đẩy tới, bay vòng, trượt ngang), không cảnh tĩnh. Shot mở phim: cú bay FPV tốc độ cao lao xuyên thành phố/vách đá 3-4 s, có zoom blur. Sau mỗi cú 'bùng' (xem sound) đặt shot rộng, đẹp nhất của chương.",
+  "edit": "Cắt thẳng ~88%; độ dài shot cố định ~4,0 s (3-6 s), điểm cắt đặt đúng phách mạnh của nhạc (120 bpm: 2 ô nhịp = 4 s). Chỉ 4 kiểu khác: fade in từ đen 0,5 s ở đầu phim; zoom blur xuyên cảnh (~10 khung) ở hook/FPV; dip to black 0,2-0,4 s ở mỗi lần đổi chương (đi cùng chỗ nhạc tắt); fade out ra đen ~1 s ở cuối. Không dissolve, flash, glitch, light leak, rung, letterbox.",
+  "graphics": "Gần như KHÔNG đồ họa: không tiêu đề chương, không lower-third, không chữ số liệu. Tối đa 1 màn HUD/giao diện công nghệ toàn khung (~3 s) cho chủ đề công nghệ. Thẻ tên phần (act_card) chỉ là khoảng dip to black + nhạc bùng, không chữ.",
+  "music": "1 cue Suno chính chạy liên tục (+1-2 cue phụ), cinematic hybrid epic: pad, đàn dây, piano, bộ gõ điện ảnh; TEMPO CỐ ĐỊNH 120 bpm (ghi rõ trong prompt) để khóa lưới cắt 4 s. Cấu trúc: intro nhẹ/có thể im -> đoạn A pad + bộ gõ nhẹ, trống tăng dần -> break (nhạc rút gần im 1,5-3 s) -> đoạn B mạnh hơn, trống đầy -> lặp break/drop mỗi ~30 s hoặc mỗi chương -> fade out 2-8 s cùng hình. KHÔNG duck: mức nhạc giữ nguyên khi có giọng, ~12-13 dB dưới giọng; mọi thay đổi mức là do break/drop của chính bản nhạc (keyframe gain), không theo giọng. Đo mức bằng: python tools/music_under_voice.py \"<thư mục dự án>\" 12.5 (không dùng mặc định 15).",
+  "sound": "SFX rất ít, chỉ ở điểm đổi chương, theo công thức 'nín thở -> bùng': (1) 1,5-2 s trước điểm cắt rút gain nhạc xuống ~-25 dB (gần im lặng, mix ~-44 dBFS); (2) riser/whoosh dải cao dâng 0,5-1 s, kết thúc đúng khung cắt; (3) đúng khung cắt: impact/boom trầm ~10 dB dưới giọng + nhạc vào lại mạnh hơn 10-13 dB (đoạn mới) + shot rộng; kèm dip to black 0,3 s nếu là đổi chương. 2-3 lần mỗi 100 s, lớn nhất đặt ngay trước câu chốt 'Join us'. Hook FPV: 1 whoosh lớn từ 0 s (rồi boom ở lần cắt đầu), HOẶC để gần im lặng đến lần cắt đầu rồi nhạc + boom đập vào. Điểm cắt thường: KHÔNG whoosh, KHÔNG tiếng môi trường (sóng, gió, xe), chỉ nhạc + giọng."
+ }
+}

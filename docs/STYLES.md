@@ -11,7 +11,7 @@ Thứ tự áp dụng: **mặc định của engine ← style ← `film.json`**.
 ## Người dùng đưa kịch bản kèm file style
 
 ```
-python doc.py new "18. Tên (20 Phút) - slug" "TITLE" --script kich_ban.md --style style_cua_toi.json
+python doc.py new "Voice12216. 80. Uganda - Tiếng Anh - Daniel - Steady Broadcaster - Quỳnh" "TITLE" --script kich_ban.md --style style_cua_toi.json
 ```
 
 | `--style` là | Engine làm gì |
@@ -24,14 +24,6 @@ python doc.py new "18. Tên (20 Phút) - slug" "TITLE" --script kich_ban.md --st
 `--script`: file `.md/.txt` vào thẳng `Narration.md`; file khác (`.docx`, `.pdf`) giữ là `SCRIPT_SOURCE.<ext>` để Claude chuyển.
 
 **Tự viết file style:** chép [`styles/_template.json`](../styles/_template.json), sửa giá trị, xóa dòng không cần (dòng bị xóa lấy từ style trong `"extends"`). Các khóa bắt đầu bằng `_` chỉ là ghi chú.
-
-## Font theo tên
-
-Người dùng chỉ cần nêu tên font, Claude tự tải: `python doc.py <prj> fonts get "<Family>" [--slot sans|serif|mono]`. Lệnh tải TTF từ Google Fonts vào `04_Scripts_Code/fonts/` và ghi `film.json` `gfx.fonts.<slot>` (phim tiếng Việt ghi thêm `gfx.fonts_vi.<slot>`).
-- Tải cho style dùng chung: `python doc.py fonts get "<Family>"` → `templates/remotion/public/fonts/`. Lệnh in sẵn khối `gfx.fonts` để dán vào `styles/<tên>.json`.
-- Font thương mại (Helvetica, Gotham…) không tải được: lệnh gợi ý bản miễn phí gần giống.
-- Phim tiếng Việt: lệnh từ chối font không có chữ Việt (`--force` để bỏ qua).
-- Tham khảo phong cách đồ họa (bộ 15 style Lemo-Opuscar): skill `doc-gfx-styles`.
 
 ## Lệnh khác
 
@@ -53,6 +45,7 @@ python doc.py <prj> style set style.json     # dùng style.json đã có trong 0
 | `warm-vintage` | lịch sử, tiểu sử, hoài niệm | Ấm như phim nhựa, hạt rõ; serif Lora; nhấn hổ phách; cảnh 4,4 s; 1,8–2,5 đồ họa/phút; piano và dây |
 | `clean-explainer` | giải thích, kinh tế, công nghệ | Sáng, bão hòa cao; chữ hiện nhanh, không mờ; nhấn vàng; cảnh 2,9 s; 3–4 đồ họa/phút; nhạc 95–115 bpm |
 | `noir-crime` | true crime, bí ẩn, chiến tranh | Gần đen trắng, tương phản cao, **letterbox 2.39**; chữ mono; nhấn đỏ; cảnh 4,2 s; nhạc 70%, drone |
+| `epic-wonders` ("kỳ quan sử thi") | kỳ quan, siêu dự án, kỹ thuật, đảo/địa danh lạ | Sáng, bão hòa cao, teal; **gần như không chữ**; cắt thẳng 4 s khóa phách nhạc 120 bpm; nhạc không duck, ~12,5 dB dưới giọng; đổi chương bằng "nín thở → bùng" (rút nhạc, riser, impact, dip to black). Học từ 3 video mẫu, 02/12/2026 |
 
 ## Cấu trúc một file style
 

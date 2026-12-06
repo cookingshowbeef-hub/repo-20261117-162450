@@ -2,10 +2,6 @@
 
   python doc.py new "<folder name>" "<FILM TITLE>" [--script <file>] [--style <preset | style.json | brief>]
                                                        new project (from templates/); no --style = netflix-cold
-  python doc.py new --intake phieu.json                new project from an answered film card (folder, title, script, style, voice)
-  python doc.py intake <script> [--save phieu.json]    the film card for a script: what Claude asks before a new film (read-only)
-  python doc.py voices [vi|en] [words] | check <id>    AI33 voices (ElevenLabs + Vbee), voices used before first
-  python doc.py [<prj>] fonts find <name> | get "<Family>" [--slot sans|serif|mono]   free fonts by name (Google Fonts)
   python doc.py styles                                 the edit styles in styles/ (docs/STYLES.md)
   python doc.py <project> <step> [args]
 
@@ -18,7 +14,8 @@ Steps, in order (see docs/QUY_TRINH.md):
   gfx [ids|stills [--all]]  Remotion renders; stills = only new/changed ones + review sheet _review_N.jpg                           (06_Graphics/render/ov/*.mov)
   edit               pictures on the clock                                       (05_Renders/edit.json)
   voicetrack         narration alone, for a rough cut                            (07_Audio/voice_only.wav)
-  music lib|make|get|credits  score: Suno cues via AI33 + the BGM library     (07_Audio/music/suno_*.mp3)
+  music lib|make|get|credits  score: Suno cues via AI33 + the BGM library     (07_Audio/music/SUNO_*.mp3)
+  music reg|sync|link|find|claim  Suno register for copyright claims          (~/.docpipe/suno/registry.csv)
   audio [preview|final]  music + SFX mix                                         (07_Audio/final_mix.wav)
   render [a b]       the film, or a section                                      (05_Renders/<output>, tests/section_a_b.mp4)
   patch a b [a b]    re-render sections into the existing film (~10 min, not a full render)
@@ -99,7 +96,9 @@ def gfx(P, args):
     from docpipe.style import write_gfx
     if write_gfx(P):                               # the film's style -> src/style.json (palette, fonts, motion)
         print(f"gfx: style {P.cfg.get('style') or '(none)'} -> 06_Graphics/remotion/src/style.json")
-    env = dict(os.environ, DOC_OUT=P.renders)
+    from docpipe.ctx import fps_of
+    R = P.cfg["render"]                            # graphics at the film's size (layout 1920x1080 x scale) and frame rate
+    env = dict(os.environ, DOC_OUT=P.renders, DOC_SCALE=str(R["width"] / 1920), DOC_FPS=repr(fps_of(R["fps"])))
     if args[:1] == ["stills"]:                     # only new or changed graphics, then one review sheet of just those
         force = "--all" in args
         ids, new, hp, kinds = changed_stills(P, rem, force)
@@ -120,15 +119,6 @@ def gfx(P, args):
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
-    if sys.argv[1:2] == ["intake"]:
-        from docpipe.intake import run as intake
-        return intake(sys.argv[2:])
-    if sys.argv[1:2] == ["fonts"]:
-        from docpipe.fonts import run as fonts
-        return fonts(None, sys.argv[2:])
-    if sys.argv[1:2] == ["voices"]:
-        from docpipe.intake import voices
-        return voices(None, sys.argv[2:])
     if len(sys.argv) < 3 and sys.argv[1:] != ["styles"]:
         sys.exit(__doc__)
     if sys.argv[1] == "styles":
@@ -144,8 +134,7 @@ def main():
     steps = {"voice": voice.run, "voicetrack": voice.track, "timeline": timeline.run, "script": timeline.script, "overlays": overlays.run,
              "gfx": gfx, "edit": edit.run, "music": music.run, "audio": audio.run, "render": render.run, "patch": render.patch, "credits": qc.credits, "qc": qc.qc,
              "search": media.search, "pick": media.pick, "fetch": media.fetch, "commons": media.commons, "sheets": media.sheets,
-             "freesound": media.freesound, "review": premiere.premiere if P.cfg.get("editor") == "premiere" else resolve.review, "premiere": premiere.premiere, "notes": resolve.notes, "push": resolve.push, "pull": resolve.pull, "style": style.run,
-             "fonts": lambda P, a: __import__("docpipe.fonts", fromlist=["run"]).run(P, a)}
+             "freesound": media.freesound, "review": premiere.premiere if P.cfg.get("editor") == "premiere" else resolve.review, "premiere": premiere.premiere, "notes": resolve.notes, "push": resolve.push, "pull": resolve.pull, "style": style.run}
     if step == "lint":
         from docpipe import lint
         return lint.run(P, args)

@@ -1,6 +1,6 @@
 # Quy trình làm phim tài liệu (rút từ Aral V2, Pagpag, Oymyakon)
 
-Phong cách: phim tài liệu kiểu Netflix, **lời dẫn AI**, không phỏng vấn quay thật. Tư liệu là stock miễn phí (Pexels, Pixabay), ảnh Wikimedia Commons, ảnh NASA và đồ họa Remotion. Mặc định xuất **1080p**; chỉ xuất 4K khi được yêu cầu.
+Phong cách: phim tài liệu kiểu Netflix, **lời dẫn AI**, không phỏng vấn quay thật. Tư liệu là stock miễn phí (Pexels, Pixabay), ảnh Wikimedia Commons, ảnh NASA và đồ họa Remotion. Phim mới (từ 03/12/2026) là project **4K 29.97 fps** (3840×2160, `render.fps` 29.97); phim cũ giữ 1080p 30.
 
 Mọi bước chạy bằng một lệnh, từ thư mục engine:
 
@@ -11,26 +11,13 @@ python doc.py <dự án> <bước> [tham số]
 
 `<dự án>` có thể là số thư mục (`11`), một phần tên (`Oymyakon`) hoặc đường dẫn đầy đủ. Gõ `python doc.py` không kèm gì để xem danh sách bước.
 
-**Chạy đêm (nhiều kịch bản, lần lượt):** điền `D:\4. bot\documentary\08. Chạy đêm - Overnight\queue.json` (chạy lệnh dưới lần đầu là có file mẫu), kiểm tra bằng `python tools/overnight.py --dry-run`, rồi chạy `python tools/overnight.py` trước khi ngủ.
-- Mỗi phim đi qua chặng 1 → 2 → 3, mỗi chặng một session `claude -p`, không hỏi gì. Hết hạn mức thì script chờ rồi chạy tiếp. Phim bị chặn thì script sang phim kế.
-- Sáng đọc `overnight_report.md` cạnh hàng đợi: phim đến chặng nào, việc chờ bạn. Mỗi session có log trong `logs/`.
-- Chặng 4 (góp ý) vẫn làm cùng bạn.
-- Cần đăng nhập Claude CLI một lần: `claude auth login`.
-
 ---
 
 ## 0. Tạo dự án
 
-**Cách chuẩn: phiếu phim.** Nhận kịch bản thì Claude chưa tạo dự án. Claude chạy `python doc.py intake "<kịch bản>" --save phieu.json` (chỉ đọc), cho bạn xem phiếu, rồi hỏi 2 lượt:
-- **Lượt 1:** ngôn ngữ, style, lời dẫn giữ nguyên hay sửa nhẹ, cách chạy (ngay / tự chuyển chặng / qua đêm).
-- **Lượt 2:** giọng (id AI33), tựa và thư mục, stock trả phí, ngân sách nhạc.
-
-Sau đó Claude chạy `python doc.py new --intake phieu.json`. Lệnh này ghi giọng, tốc độ, ngôn ngữ và ngân sách vào `film.json`, tạo `04_Scripts_Code/PHIEU_PHIM.md`, và mở `05_Renders/HANDOVER.md` với các quyết định. Sau phiếu phim, không chặng nào hỏi lại.
-- Xem giọng: `python doc.py voices vi` (hoặc `en`, thêm từ khóa). Giọng phim trước đã dùng có dấu `*`.
-- Nghe thử một giọng: `python doc.py voices check <id>`.
-
 ```
-python doc.py new "12. Tên phim (20 Phút) - slug" "FILM TITLE" --script kich_ban.md --style <preset | style.json | brief>
+python doc.py new "Voice12216. 80. Uganda - Tiếng Anh - Daniel - Steady Broadcaster - Quỳnh" "FILM TITLE" --script kich_ban.md --style <preset | style.json | brief>
+# tên thư mục = mã voice rút gọn: "Voice12216. 80. Uganda - Quỳnh" (mã, số, nước, người edit); lệnh sau: doc.py Voice12216 <bước>; file ra/Suno dùng mã Voice12216-uganda
 python doc.py styles                       # các phong cách có sẵn
 ```
 
@@ -67,10 +54,10 @@ python doc.py 12 timeline         # xếp các câu lên trục thời gian củ
 python doc.py 12 script           # xuất kịch bản đọc được, có lời thoại và GFX đã đánh số
 ```
 
-- Tên file mỗi câu là mã câu kèm 3 từ đầu: `01_Voice/lines/a10_01_venice_floats_on.wav` (`.mp3`, `.words.json`), đặt bằng `"voice": {"file_words": 3}` trong `film.json` của phim mới. Phim đến số 19 không có khóa này nên giữ tên `a10_01.wav`; engine đọc được cả hai kiểu. Câu đã có file thì giữ tên cũ; `voice <id>` làm lại thì đặt tên theo chữ mới trong `Narration.md`.
 - Giọng mặc định là người đọc của Amazon, Pagpag và Oymyakon (AI33/ElevenLabs), tốc độ 0.95.
 - Nghe lại cả bài. Câu nào đọc sai tên riêng thì sửa chữ trong `Narration.md` cho dễ đọc rồi chạy `voice <id>` để làm lại câu đó.
-- Khoảng nghỉ: 0,75 s giữa các câu, 1,8 s giữa các khối, 5,5 s cho thẻ phần.
+- Khoảng nghỉ (phim cũ): 0,75 s giữa các câu, 1,8 s giữa các khối, 5,5 s cho thẻ phần.
+- **Phim mới (từ 05/12/2026, người dùng yêu cầu):** giữa hai câu nghỉ **ít nhất 3 s**, độ dài thay đổi theo câu (`timing.pause_min` 3.0; `pause_flex` cộng 0,1 s cho mỗi giây của câu vừa đọc và +1,5 s sau câu hỏi/câu cảm, tối đa 6 s). Hết một phần (Intro, một file voice) nghỉ **20 s** (`timing.section_pause` 20.0) trước phần sau, và 20 s đó phải có hình (thẻ chương, montage, nhạc lên). Các khóa này chỉ kéo dài khoảng nghỉ; `hold_after` vẫn cộng thêm cho những chỗ cần nghỉ lâu. Template `film.json` đã bật sẵn.
 - Chỗ cần im lặng có chủ ý thì thêm vào `hold_after`. Ví dụ Oymyakon: tựa đề phim cần 7,9 s (5,5 s thẻ tựa, khoảng đen, rồi Part One hiện lên), còn khoảnh khắc −60 có 3,5 s im lặng.
 
 ## 3. Tìm tư liệu
@@ -83,7 +70,7 @@ python doc.py 12 pick px:123="truck at night" pb:45="campfire"   # chỉ chọn 
 python doc.py 12 pick px:678="Yakutsk street" --where "Yakutsk"   # clip thật sự quay ở nơi đó
 python doc.py 12 fetch                         # tải clip đã chọn
 python doc.py 12 commons                       # ảnh Commons theo media_spec.TOPICS + bảng ảnh có đánh số
-python doc.py 12 freesound list "ice cracking" 2 30   /   freesound get ice_cracking 12345
+python doc.py 12 freesound list "ice cracking" 2 30   /   freesound get ice_cracking 12345   # tải vào kho SFX chung (ctx.SFX_LIBRARY), dùng "fs:ice_cracking"; không trỏ sang SFX của phim khác
 ```
 
 - **Người xem bảng ảnh là agent Sonnet**, không phải phiên chính: làm bảng nhỏ bằng `python tools/mini_sheets.py "<dự án>" <set> 4`, rồi giao 2–3 bộ (hoặc một nhóm chủ đề Commons) cho mỗi agent theo mẫu trong [PICKER_SONNET.md](PICKER_SONNET.md). Agent chạy `pick`, ghi ghi chú vào `candidates/<set>/picker_notes.md` và `commons/sheets/usable.md`, chỉ trả về tóm tắt ngắn.
@@ -167,13 +154,19 @@ python doc.py 12 music make a5_famine "Somber orchestral underscore about famine
 python doc.py 12 music get a5_famine <task_id>                   # lấy bài khi make hết 10 phút chờ
 ```
 
-- `music make` tạo nhạc **không lời** (engine tự thêm câu "no vocals…" vào cuối prompt, tổng tối đa 500 ký tự). Mỗi lần ra **2 bản**: `07_Audio/music/suno_<cue>_1.mp3` và `_2.mp3`, dài khoảng 3 phút, kèm `suno_manifest.json` ghi prompt, task và credit. Giá khoảng 3.600 credit AI33 mỗi lần.
-- **Ngân sách, để không phải hỏi giữa chặng:** `music make` tự chặn (in `BUDGET:`, exit 2, chưa trừ credit) khi số dư AI33 dưới một cue (4.000), hoặc khi tiền nhạc Suno của phim (theo `suno_manifest.json`) cộng thêm một cue sẽ vượt `film.json` `"budget": {"ai33_credits": N}`. Không ghi N thì mức trần bằng số cue Suno tối đa của style × 4.000 (`netflix-cold`: 24.000). Bị chặn thì lấy bài trong kho (`music lib`) và ghi vào `HANDOVER.md`. `music credits` in cả số dư lẫn phần phim đã dùng.
+- `music make` tạo nhạc **không lời** (engine tự thêm câu "no vocals…" vào cuối prompt, tổng tối đa 500 ký tự). Mỗi lần ra **2 bản**: `07_Audio/music/SUNO_<số-slug phim>_<cue>_t1.mp3` và `_t2.mp3` (vd. `SUNO_05-greece_c0_main_t2.mp3`; phim trước 02/12/2026 giữ tên cũ `suno_<cue>_1.mp3`), dài khoảng 3 phút, kèm `suno_manifest.json` ghi prompt, task và credit. Giá khoảng 3.600 credit AI33 mỗi lần.
 - Prompt viết bằng tiếng Anh, tả cảm xúc, nhạc cụ, tốc độ (bpm) và diễn tiến; không ghi tên nghệ sĩ hay tên phim. Nghe cả hai bản, chọn một, ghi bản đã chọn vào `HANDOVER.md`.
 - Trong `audio_spec.MUSIC`, ghi tên file Suno (`suno_a5_famine_1.mp3`) hoặc tên file trong kho (`06_EmotionalPiano_64bpm_04m09s_Immersed.mp3`) như nhau. Bài Suno đo khoảng −14 đến −15 LUFS, bài kho −14 đến −18 LUFS (`music make` in ra số đo): đặt gain sao cho mọi cue ở khoảng −19 LUFS trước khi hạ dưới giọng.
 - Suno báo lỗi do bộ lọc nội dung thì không gửi lại nguyên prompt; viết lại cho trung tính hơn hoặc lấy bài trong kho.
 - `credits` tự tách nhạc AI ("Original score: AI-generated cues (Suno)") khỏi danh sách bài Kevin MacLeod.
 - Bản quyền thương mại của nhạc Suno mua qua AI33 chưa được AI33 xác nhận bằng văn bản; hỏi họ trước khi bật kiếm tiền trên kênh.
+
+**Sổ nhạc Suno (từ 02/12/2026)**: mọi bản Suno của mọi phim nằm trong một sổ chung `~/.docpipe/suno/registry.csv` (mở bằng Excel). Mỗi dòng: mã bài, phim, cue, take, trạng thái, link video, ngày tạo, mã task AI33, mã bài Suno (clip_id), credit, prompt, ghi chú, đường dẫn.
+- `music make` tự ghi vào sổ, gắn thẻ ID3 vào file mp3 (mã bài, task, clip, ngày) và lưu dấu vân tay âm thanh. `premiere` tự đánh dấu bản đang dùng (`used`), bản kia là dự phòng (`spare`).
+- Đăng video xong: `doc.py <prj> music link <link YouTube>`, ghi link vào các bản phim đó đang dùng.
+- Bị claim: tải video, cắt đoạn bị claim (10–20 s) → `doc.py <prj> music find <file> --from <giây> --len 15`. Lệnh tìm ra bài và đúng giây trong bài, kể cả khi có giọng đọc đè lên.
+- Rồi `doc.py <prj> music claim <tên file> "<ghi chú claim>"`: đánh dấu `claimed`, bản cùng task thành `retired` (không dùng lại), in bằng chứng để kháng nghị (task, clip_id, ngày, prompt, credit). Không kháng nghị được thì thay bằng bài khác trong Premiere và xuất lại.
+- `music reg <từ khóa>`: tìm trong sổ. `music sync`: quét lại mọi `suno_manifest.json` trong DOCPIPE_PROJECTS (thêm phim cũ, điền clip_id từ AI33).
 
 ```
 python doc.py 12 audio            # chép file vào 07_Audio, ghi audio_plan.json, báo % lời dẫn có nhạc nền
@@ -192,7 +185,6 @@ Phim tạo bằng `doc.py new` có `"editor": "premiere"` trong `film.json`, nê
 
 ```
 python doc.py 16 premiere                      # Claude: 05_Renders/premiere/timeline.xml + mọi thứ nó cần (vài phút)
-                                               # dựng lại: timeline_v2.xml, timeline_v3.xml... (không ghi đè bản cũ)
 python doc.py 16 qc "<file Premiere xuất ra>"  # Claude: QC trên bản cuối
 ```
 
@@ -205,7 +197,6 @@ python doc.py 16 qc "<file Premiere xuất ra>"  # Claude: QC trên bản cuối
 | V3 | Vignette (kèm viền letterbox nếu style có `letterbox`) · V4 đồ họa Remotion (nền trong suốt) · V5 lớp phủ HUD nếu phim có |
 | A1 | Từng câu thoại · A2 trở đi: nhạc rồi tiếng động, đã bake độ to, fade, ducking; tổng −14 LUFS |
 | Marker | Mỗi khối lời dẫn một marker, kèm nguyên văn câu thoại |
-| Bin | `Render` (plate, vignette, đồ họa, HUD), `Footage`, `SFX`, `Music`, `Voice`. Mỗi file một master clip, timeline trỏ vào đó; clip giọng tên `a1_01 Ba từ đầu`. Màu nhãn: video Iris, ảnh Lavender, âm thanh Caribbean |
 
 **Người dùng làm:**
 1. **File › Import…**, chọn `05_Renders/premiere/timeline.xml`. Mở sequence trong bin mới (double-click).
@@ -247,7 +238,7 @@ Resolve thường để **V1 trống** (khung của file), nên các lớp lùi 
 2. Ở hộp thoại **Load XML**: tick **Automatically import source clips into media pool** và **Use sizing information**, rồi bấm OK. Đợi Resolve nạp media xong.
 3. **Gắn màu:** ở trang **Color**, chọn mọi clip trên track hình (V1, hoặc V2 nếu V1 trống) (bấm vào dải clip, Ctrl+A), chuột phải › **LUTs** › **docpipe** › `<TÊN_PHIM>_grade`. Chỉ áp cho track hình, không áp cho đồ họa.
 4. Xem phim. Chỗ cần sửa: bấm **M** để đặt marker, nhấp đúp vào marker và ghi góp ý vào ô Notes.
-5. Xem xong: **File › Export › Timeline Markers to EDL…**, gửi file `.edl` cho Claude. Claude chạy `notes`, sửa kế hoạch, rồi xuất một timeline mới (`timeline_vN.fcpxml`, bản cũ giữ nguyên) cho vòng xem tiếp theo. Claude không sửa trực tiếp trong Resolve hay Premiere.
+5. Xem xong: **File › Export › Timeline Markers to EDL…**, gửi file `.edl` cho Claude. Claude chạy `notes`, sửa kế hoạch, rồi xuất một `timeline.fcpxml` mới cho vòng xem tiếp theo.
 6. Khi đã ưng: ở trang **Fairlight**, thêm **Limiter** vào Main bus, ceiling −1 dB. Hoặc ở trang **Deliver**, tick **Normalize Audio Levels**, chọn YouTube −14 LUFS, true peak −1.
 7. Ở trang **Deliver**, chọn định dạng tùy ý (gợi ý: MP4, H.264 hoặc H.265, 1920×1080, 30 fps, AAC 320 kb/s). Add to Render Queue › Render All. Gửi Claude đường dẫn file để chạy `qc` và `credits`.
 

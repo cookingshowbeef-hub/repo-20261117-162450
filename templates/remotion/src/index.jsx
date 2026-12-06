@@ -17,8 +17,13 @@ const Gfx = (p) => {
   const C = FILM[p.kind] || OVERLAYS[p.kind];
   return C ? <C {...p} /> : <AbsoluteFill style={{background: 'magenta'}} />;
 };
+// Layout is always 1920x1080 (every component is drawn in those units); render_ov.mjs renders it at the film's size with
+// Remotion's scale (4K = 2x, sharp vector/text, no upscaling) and at the film's frame rate (props.fps: 30 or 29.97).
 const Root = () => (
   <Composition id="Gfx" component={Gfx} fps={30} width={1920} height={1080} durationInFrames={90} defaultProps={{kind: 'title', dur: 4, at: [0]}}
-    calculateMetadata={({props}) => ({durationInFrames: Math.max(1, Math.round(props.dur * 30))})} />
+    calculateMetadata={({props}) => {
+      const fps = props.fps || 30;
+      return {fps, durationInFrames: Math.max(1, Math.round(props.dur * fps))};
+    }} />
 );
 registerRoot(Root);

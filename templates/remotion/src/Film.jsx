@@ -1,13 +1,12 @@
 // Film graphics (library from POLE OF COLD; palette, fonts and motion come from the film's style via ./style), 1920x1080 @30. Bone-white type, ice-blue accent, red for danger, film grain on full-frame cards.
 // Every component gets {dur, at:[s...]} (beat times from its start, pinned to the narration) plus its own props.
 import React, {useEffect, useState} from 'react';
-import {AbsoluteFill, Easing, Img, Sequence, continueRender, delayRender, interpolate, random, staticFile, useCurrentFrame} from 'remotion';
+import {AbsoluteFill, Easing, Img, Sequence, continueRender, delayRender, interpolate, random, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
 import {PAL, SANS, SERIF, MONO, OUT, INOUT, RISE, em, SH, GRAIN_K, SCRIM} from './style';
 
-const FPS = 30;
 const k = (t, a, b, from = 0, to = 1, e = OUT) => interpolate(t, [a, b], [from, to], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: e});
 export const BONE = PAL.text, DIM = PAL.dim, ICE = PAL.accent, ICE_T = PAL.accent_text, RED = PAL.danger, WARM = PAL.warm, BG = PAL.bg, LAND = PAL.land, SEA = PAL.sea;   // from the film's style
-const useT = () => useCurrentFrame() / FPS;
+const useT = () => useCurrentFrame() / useVideoConfig().fps;      // seconds, at the film's frame rate (30 or 29.97)
 const fadeOut = (t, dur, len = 0.6) => 1 - k(t, dur - len, dur, 0, 1, INOUT);
 
 const Grain = ({o: o0 = 0.06}) => {
@@ -66,6 +65,7 @@ const Title = ({dur, bg = BG, title = 'FILM TITLE', subtitle = ''}) => {
 };
 const EndText = ({dur, lines, title, subtitle}) => {
   const t = useT();
+  const FPS = useVideoConfig().fps;
   const tt = dur - 5.0;
   return (
     <AbsoluteFill style={{background: '#000'}}>

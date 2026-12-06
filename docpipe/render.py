@@ -10,14 +10,16 @@ Audio: 07_Audio/final_mix.wav if it exists, else voice_only.wav (rough cut).
 """
 import glob, importlib, json, os, shutil, subprocess, sys
 import cv2, numpy as np
-from .resolve import ov_file
+from .ctx import fps_arg
+from .resolve import shot_speed
 
 
 class Renderer:
     def __init__(self, P):
         self.P = P
         R = P.cfg["render"]
-        self.W, self.H, self.FPS, self.FADE = R["width"], R["height"], R["fps"], R["fade_frames"]
+        from .ctx import fps_of
+        self.W, self.H, self.FPS, self.FADE = R["width"], R["height"], fps_of(R["fps"]), R["fade_frames"]   # 29.97 -> 30000/1001
         self.SHOTS = P.load_out("edit.json")
         self.TL = P.timeline()
         self.OVS = P.load_out("overlays.json")
@@ -84,16 +86,13 @@ class Renderer:
             M = np.float32([[W / ww, 0, W / 2 - px * W / ww], [0, H / wh, H / 2 - py * H / wh]])
             yield cv2.warpAffine(big, M, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
 
-    def video(self, path, n):
+    def video(self, path, n, want=1.0):
+        from .resolve import clip_timing                             # same in-point/speed as the Premiere/Resolve timelines
         cap = cv2.VideoCapture(path)
         fps = cap.get(cv2.CAP_PROP_FPS) or 30
         nf = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-        cdur, dur = nf / fps, n / self.FPS
-        k = self.USES.get(path, 0); self.USES[path] = k + 1          # a re-used clip starts further in
-        room = max(0.0, cdur - 0.3 - dur)
-        a = min(0.4, room) + room * [0.0, 0.5, 0.85][k % 3] * (0.9 if room > 0.4 else 0)
-        span = min(dur, cdur - a - 0.05)
-        speed = max(min(1.0, span / dur) if dur > 0 else 1.0, 0.5)   # short clip: slow it down to fit
+        cdur = nf / fps
+        a, speed, _ = clip_timing(path, n, self.FPS, self.USES, want)   # re-used clip starts further in; short clip slowed
         idx, frame = -1, None
         for i in range(n):
             want = min(int(min(a + i / self.FPS * speed, cdur - 0.05) * fps), nf - 1)
@@ -122,10 +121,10 @@ class Renderer:
         if kind in ("file", "lk"):
             path = self.P.p(ref) if kind == "file" else self.P.local(ref)
             if path.lower().endswith((".mp4", ".mov", ".webm", ".mkv")):
-                return self.video(path, n)
+                return self.video(path, n, shot_speed(self.P, s))
             return self.photo(imread(path), n, k, s["treatment"] or "in")
         folder = {"px": "pexels", "pb": "pixabay"}[kind]
-        return self.video(glob.glob(self.P.p("02_B-Roll", folder, f"{ref}_*.mp4"))[0], n)
+        return self.video(glob.glob(self.P.p("02_B-Roll", folder, f"{ref}_*.mp4"))[0], n, shot_speed(self.P, s))
 
     def hud(self):
         spec = self.P.cfg.get("hud")
@@ -142,7 +141,7 @@ class Renderer:
         F0, F1 = round(a * FPS), round(b * FPS)
         mix = self.P.p("07_Audio", "final_mix.wav")
         mix = mix if os.path.exists(mix) else self.P.p("07_Audio", "voice_only.wav")
-        vin = ["-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-"]
+        vin = ["-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", fps_arg(FPS), "-i", "-"]
         venc = ["-c:v", "libx264", "-preset", "medium", "-crf", str(self.P.cfg["render"]["crf"]), "-pix_fmt", "yuv420p", "-profile:v", "high"]
         if picture_only:
             cmd = ["ffmpeg", "-nostdin", "-v", "error", "-y", *vin, *venc, "-g", "15", "-movflags", "+faststart", out]   # short GOP: scrubs well in Resolve
@@ -193,7 +192,7 @@ class Overlay:
         self.W, self.H = R.W, R.H
         self.a, self.n = round(o["start"] * R.FPS), round(o["p"]["dur"] * R.FPS)
         skip = max(0, f0 - self.a)
-        self.p = subprocess.Popen(["ffmpeg", "-v", "error", "-ss", f"{skip / R.FPS:.4f}", "-i", ov_file(R.OVD, o),
+        self.p = subprocess.Popen(["ffmpeg", "-v", "error", "-ss", f"{skip / R.FPS:.4f}", "-i", os.path.join(R.OVD, f"{o['id']}_{o['kind']}.mov"),
                                    "-f", "rawvideo", "-pix_fmt", "bgra", "-"], stdout=subprocess.PIPE)
 
     def blend(self, frame):

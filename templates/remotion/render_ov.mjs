@@ -16,19 +16,23 @@ const ovs = JSON.parse(fs.readFileSync(path.join(process.env.DOC_OUT || path.joi
 const args = process.argv.slice(2);
 const stills = args[0] === 'stills';
 const pick = ovs.filter((o) => !args.length || stills ? (args.length < 2 || args.includes(o.id)) : args.includes(o.id));
+// the film's size and frame rate (doc.py gfx sets them from film.json render): layout stays 1920x1080, scale 2 = 4K
+const SCALE = Number(process.env.DOC_SCALE || 1);
+const FPS = Number(process.env.DOC_FPS || 30);
 const serveUrl = await bundle({entryPoint: path.join(HERE, 'src', 'index.jsx')});
 let done = 0;
 for (const o of pick) {
-  const comp = await selectComposition({serveUrl, id: 'Gfx', inputProps: o.p});
+  const props = {...o.p, fps: FPS};
+  const comp = await selectComposition({serveUrl, id: 'Gfx', inputProps: props});
   const name = `${o.id}_${o.kind}`;
-  if (stills) {
-    const f = Math.min(comp.durationInFrames - 20, Math.round((Math.max(...o.p.at) + 1.6) * 30));
-    await renderStill({serveUrl, composition: comp, inputProps: o.p, frame: Math.max(0, f), imageFormat: 'png', output: path.join(OUT, 'stills', `${name}.png`)});
+  if (stills) {                                   // review stills stay 1920x1080 (fast; the sheet shrinks them anyway)
+    const f = Math.min(comp.durationInFrames - 20, Math.round((Math.max(...o.p.at) + 1.6) * comp.fps));
+    await renderStill({serveUrl, composition: comp, inputProps: props, frame: Math.max(0, f), imageFormat: 'png', output: path.join(OUT, 'stills', `${name}.png`)});
     continue;
   }
   const t0 = Date.now();
-  await renderMedia({serveUrl, composition: comp, inputProps: o.p, outputLocation: path.join(OUT, name + '.mov'), concurrency: 6,
-    codec: 'prores', proResProfile: '4444', imageFormat: 'png', pixelFormat: 'yuva444p10le'});
-  console.log(`${name} ${comp.durationInFrames}f ${((Date.now() - t0) / 1000).toFixed(0)}s  (${++done}/${pick.length})`);
+  await renderMedia({serveUrl, composition: comp, inputProps: props, outputLocation: path.join(OUT, name + '.mov'), concurrency: SCALE > 1 ? 4 : 6,
+    scale: SCALE, codec: 'prores', proResProfile: '4444', imageFormat: 'png', pixelFormat: 'yuva444p10le'});
+  console.log(`${name} ${comp.durationInFrames}f ${comp.width * SCALE}x${comp.height * SCALE}@${comp.fps.toFixed(2)} ${((Date.now() - t0) / 1000).toFixed(0)}s  (${++done}/${pick.length})`);
 }
 console.log(`${pick.length} overlays done`);

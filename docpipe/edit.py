@@ -8,6 +8,7 @@ Asset codes in script_template.md VISUAL lines, in narration order:
   lk:<id>                         local footage: id -> absolute path in 02_B-Roll/local/index.json (paths with spaces/Vietnamese)
   <code>@"phrase"                 word anchor: the picture comes in 0.15 s before that phrase is spoken in the block's lines
   <code>@+2.4                      time mark: the picture comes in 2.4 s after the block's first line starts
+  <code>@-6.0                      time mark in the pause before the block's first line (pause rhythm: pause_min/section_pause)
 edit.mode "timed" (recommended): every picture starts at its mark and lasts until the next one; the first picture of a block
 opens it, unmarked pictures share the stretch between marks evenly. Nothing is moved, dropped or filled from a pool: a shot under
 edit.timed_min s, marks out of order or a phrase missing from the transcript stop the build with the line named; shots longer than
@@ -27,7 +28,7 @@ from .ctx import VO
 
 ASSET = re.compile(r"photo:(\w+)((?:#\d+(?:, )?)+)|(px|pb):(\d+)|nasa:(\w+)|file:([^\s;,)@]+)|lk:([\w-]+)")
 # word anchor: px:123@"double rainbow" = this picture comes in when that phrase is spoken (in this block's lines)
-ANCHOR = re.compile(r'((?:px|pb):\d+|photo:\w+#\d+|nasa:\w+|file:[^\s;,)@]+|lk:[\w-]+)@(?:"([^"]+)"|\+(\d+(?:\.\d+)?))')
+ANCHOR = re.compile(r'((?:px|pb):\d+|photo:\w+#\d+|nasa:\w+|file:[^\s;,)@]+|lk:[\w-]+)@(?:"([^"]+)"|([+-]\d+(?:\.\d+)?))')
 anchor_val = lambda m: m.group(2) if m.group(2) is not None else float(m.group(3))
 norm = lambda w: re.sub(r"[^\w']", "", unicodedata.normalize("NFC", w).lower().replace("’", "'"))   # Unicode-aware (Vietnamese diacritics)
 is_clip = lambda a: a.split(":")[0] in ("px", "pb", "lk") or (a.startswith("file:") and a.lower().endswith((".mp4", ".mov", ".webm", ".mkv")))
@@ -73,7 +74,7 @@ class Edit:
             lo = 0.0 if k == 0 else shots[-1]["end"]
             hi = blocks[k + 1]["start"] - 0.05 if k + 1 < len(blocks) else self.TL["end"]
             if k + 1 < len(blocks) and blocks[k + 1]["act"] != b["act"]:
-                hi = blocks[k + 1]["start"] - self.P.cfg["timing"]["next_act_lead"]
+                hi = self.LN[blocks[k + 1]["lines"][0]]["start"] - self.P.cfg["timing"]["next_act_lead"]   # first line, not block start (pause rhythm puts the silence inside the block)
             if k and assets is groups[k - 1]:                        # no VISUAL line of its own: the last picture holds on
                 shots[-1]["end"] = round(hi, 3)
                 continue
@@ -89,7 +90,7 @@ class Edit:
                 t = self.word_time(b, v, strict=False)
                 if t is None:
                     errs.append(f"{ids}: {a} phrase {v!r} is not in the transcript"); continue
-                t, marks[i] = round(t - 0.15, 3), (f'"{v}"' if isinstance(v, str) else f"+{v}")
+                t, marks[i] = round(t - 0.15, 3), (f'"{v}"' if isinstance(v, str) else f"{v:+g}")
                 if i == 0:
                     if shots and t > lo:                             # first picture marked later: the previous picture holds until it
                         shots[-1]["end"] = T[0] = t
@@ -244,10 +245,6 @@ class Edit:
             after = [dict(x) for x in shots if x["end"] > b]
             if not before or not after:
                 continue
-            while len(before) > 1 and before[-1]["src"].startswith("plate:"):   # a hidden picture made plate: the graphic's plate replaces it
-                before.pop()
-            while len(after) > 1 and after[0]["src"].startswith("plate:"):    # (else it shows as a bare plate beside the graphic)
-                after.pop(0)
             if len(before) > 1 and a - before[-1]["start"] < 3.2:
                 c = round(a - MIN, 3)
                 if a - before[-2]["start"] > 5.5 and c - before[-2]["start"] >= MIN:
@@ -303,7 +300,7 @@ class Edit:
             lo = 0.0 if k == 0 else shots[-1]["end"]
             hi = blocks[k + 1]["start"] - 0.05 if k + 1 < len(blocks) else self.TL["end"]
             if k + 1 < len(blocks) and blocks[k + 1]["act"] != b["act"]:
-                hi = blocks[k + 1]["start"] - self.P.cfg["timing"]["next_act_lead"]
+                hi = self.LN[blocks[k + 1]["lines"][0]]["start"] - self.P.cfg["timing"]["next_act_lead"]   # first line, not block start (pause rhythm puts the silence inside the block)
             span = hi - lo
             nasa_seq = bool(seqs) and all(a.startswith(seqs) for a in assets)
             n = max(1, min(max(round(span / E["target"]), math.ceil(span / E["max"])), int(span // E["min"])))

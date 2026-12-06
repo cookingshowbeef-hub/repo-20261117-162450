@@ -2,7 +2,6 @@
 before the final render, then the comments come back here as a list of fixes.
 
   doc.py <prj> review [--force]   -> 05_Renders/review/: timeline.fcpxml + its media, then File > Import > Timeline in Resolve
-  (a timeline already there is never replaced: later builds write timeline_v2.fcpxml + timeline_video_v2.fcpxml, ...)
   doc.py <prj> notes <file.edl>   Resolve's "File > Export > Timeline Markers to EDL" -> 05_Renders/review/REVIEW_NOTES.md
 
 Timeline (all on the film clock, 30 fps), built from the source files: nothing is rendered but the HUD.
@@ -24,6 +23,7 @@ def escape(x):
     """XML-escape for attribute values too: a narration line with "quotes" broke Resolve's parser (DOM parser error)."""
     return _esc(x, {'"': "&quot;"})
 import numpy as np, cv2
+from .ctx import fps_arg
 
 
 def fr(t, fps):
@@ -32,7 +32,11 @@ def fr(t, fps):
 
 def rt(n, fps):
     """frames -> FCPXML rational time."""
-    return f"{n * 100}/{fps * 100}s" if n else "0s"
+    if not n:
+        return "0s"
+    if abs(fps - 30000 / 1001) < 1e-6:                               # 29.97 (films since 03/12/2026)
+        return f"{n * 1001}/30000s"
+    return f"{n * 100}/{round(fps * 100)}s"
 
 
 def url(path):
@@ -69,7 +73,7 @@ def hud_clip(P, R, path):
     ww, wh = W // k, H // k
     x0 = min(max(0, (bx0 + bx1) // 2 - ww // 2), W - ww)
     y0 = min(max(0, (by0 + by1) // 2 - wh // 2), H - wh)
-    enc = subprocess.Popen(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{ww}x{wh}", "-r", str(FPS), "-i", "-",
+    enc = subprocess.Popen(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{ww}x{wh}", "-r", fps_arg(FPS), "-i", "-",
                             "-c:v", "png", "-pix_fmt", "rgba", path], stdin=subprocess.PIPE)
     empty = np.zeros((wh, ww, 4), np.uint8).tobytes()
     for i in range(n):
@@ -194,18 +198,37 @@ def src_info(path):
     return _SRC[path]
 
 
-def clip_timing(path, n, FPS, uses):
-    """the renderer's in-point and speed for a stock clip (render.Renderer.video): (in seconds, speed, clip seconds)."""
+def shot_speed(P, s):
+    """wanted playback speed of a stock clip (>1 = sped up). film.json "edit": {"speed": 1.3, "speed_by": {key: speed}};
+    speed_by keys, most specific first: the shot's picture code ("lk:u0662"), a voice line of its block ("c0_04"), the line's
+    section ("c0"), the act ("COLD OPEN"). Default 1.0 (old behaviour: only slowed down when the clip is too short). Clamped to 1.0-2.0."""
+    E = P.cfg.get("edit", {})
+    by = E.get("speed_by") or {}
+    if by:
+        if not hasattr(P, "_block_lines"):
+            P._block_lines = {b["id"]: b["lines"] for b in (P.timeline() or {}).get("blocks", [])}
+        lines = P._block_lines.get(s.get("block"), [])
+        keys = [s.get("src")] + lines + [l.rsplit("_", 1)[0] for l in lines] + [s.get("act")]
+        for k in keys:
+            if k and k in by:
+                return min(max(float(by[k]), 1.0), 2.0)
+    return min(max(float(E.get("speed", 1.0)), 1.0), 2.0)
+
+
+def clip_timing(path, n, FPS, uses, want=1.0):
+    """the renderer's in-point and speed for a stock clip (render.Renderer.video): (in seconds, speed, clip seconds).
+    want > 1 plays the clip faster (Time Remap) when it is long enough; a short clip falls back to what fits (down to 0.5)."""
     cap = cv2.VideoCapture(path)
     fps = cap.get(cv2.CAP_PROP_FPS) or 30
     nf = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
     cap.release()
     cdur, dur = nf / fps, n / FPS
+    need = dur * want
     k = uses.get(path, 0); uses[path] = k + 1
-    room = max(0.0, cdur - 0.3 - dur)
+    room = max(0.0, cdur - 0.3 - need)
     a = min(0.4, room) + room * [0.0, 0.5, 0.85][k % 3] * (0.9 if room > 0.4 else 0)
-    span = min(dur, cdur - a - 0.05)
-    speed = max(min(1.0, span / dur) if dur > 0 else 1.0, 0.5)
+    span = min(need, cdur - a - 0.05)
+    speed = max(min(want, span / dur) if dur > 0 else 1.0, 0.5)
     return a, speed, cdur
 
 
@@ -240,6 +263,15 @@ class Lanes:
 LUT_DIR = r"C:\ProgramData\Blackmagic Design\DaVinci Resolve\Support\LUT\docpipe"
 
 
+def lut_slug(P):
+    """ASCII name for the grade LUT (file name + .cube TITLE): the film title, or the output file's stem when the title has no Latin
+    letters (Korean/Chinese titles collapsed to "docpipe_grade.cube" and wrote the TITLE line in cp1252, Voice12213)."""
+    s = re.sub(r"[^A-Za-z0-9_]+", "_", P.cfg["title"]).strip("_")
+    if len(re.sub(r"[^A-Za-z]", "", s)) < 3:
+        s = re.sub(r"[^A-Za-z0-9_]+", "_", os.path.splitext(P.cfg.get("output") or "film")[0]).strip("_")
+    return s or "film"
+
+
 def grade_lut(P, path, n=33):
     """render.Renderer.grade without the vignette (S-curve per channel with the cool tint, then saturation) as a 3D .cube LUT."""
     from .style import curve as style_curve
@@ -247,7 +279,7 @@ def grade_lut(P, path, n=33):
     curve = dict(zip("bgr", style_curve(g)))
     v = np.linspace(0, 255, n)
     f = lambda c, t: np.interp(t, np.arange(256), curve[c]) / 255.0
-    lines = [f'TITLE "{P.cfg["title"]} grade"', f"LUT_3D_SIZE {n}", "DOMAIN_MIN 0 0 0", "DOMAIN_MAX 1 1 1"]
+    lines = [f'TITLE "{lut_slug(P)} grade"', f"LUT_3D_SIZE {n}", "DOMAIN_MIN 0 0 0", "DOMAIN_MAX 1 1 1"]
     for bi in v:                               # .cube: red changes fastest
         for gi in v:
             for ri in v:
@@ -255,7 +287,7 @@ def grade_lut(P, path, n=33):
                 y = 0.299 * r + 0.587 * g_ + 0.114 * b_
                 s_ = g["saturation"]
                 lines.append("%.6f %.6f %.6f" % tuple(np.clip(s_ * c + (1 - s_) * y, 0, 1) for c in (r, g_, b_)))
-    open(path, "w").write("\n".join(lines) + "\n")
+    open(path, "w", encoding="ascii", newline="\n").write("\n".join(lines) + "\n")
 
 
 def vignette_png(P, path, W, H):
@@ -266,14 +298,6 @@ def vignette_png(P, path, W, H):
     cv2.imencode(".png", np.dstack([np.zeros((H, W, 3), np.uint8), a]))[1].tofile(path)   # tofile: cv2.imwrite fails silently on non-ASCII paths
 
 
-def ov_file(ovd, o):
-    """a graphic's render: the newest of <id>_<kind>.mov and <id>_<kind>.v<N>.mov (render_ov.mjs with OV_VERSION=N writes the
-    latter when Resolve holds the old file open and Windows refuses to replace it)."""
-    base = os.path.join(ovd, f"{o['id']}_{o['kind']}.mov")
-    alt = glob.glob(os.path.join(glob.escape(ovd), f"{o['id']}_{o['kind']}.v*.mov"))
-    return max(([base] if os.path.exists(base) else []) + alt, key=os.path.getmtime, default=base)
-
-
 def voice_activity(P, R, rate=1000):
     """the mix's ducking control (audio.mix): voice present (|x| > 0.01), 0.4 s moving average, x3, clipped — at `rate` Hz."""
     from .audio import load
@@ -281,7 +305,7 @@ def voice_activity(P, R, rate=1000):
     act = np.zeros(n, np.float32)
     hop = 48000 // rate
     for l in R.TL["lines"]:
-        x = np.abs(load(P.line(l["id"]))[:, 0]) > 0.01
+        x = np.abs(load(P.p("01_Voice", "lines", f"{l['id']}.wav"))[:, 0]) > 0.01
         m = len(x) // hop
         b = x[:m * hop].reshape(m, hop).mean(1)
         s0 = int(l["start"] * rate)
@@ -289,15 +313,10 @@ def voice_activity(P, R, rate=1000):
     w = int(0.4 * rate)
     c = np.concatenate([[0], np.cumsum(act, dtype=np.float64)])
     i = np.arange(n)
-    act = np.clip((c[np.minimum(i + w // 2, n)] - c[np.maximum(i - w // 2, 0)]) / w * 3, 0, 1).astype(np.float32)
-    S = P.cfg["audio"].get("duck_smooth")
-    if S:
-        from .audio import duck_smooth
-        act = duck_smooth(act, rate, S)
-    return act
+    return np.clip((c[np.minimum(i + w // 2, n)] - c[np.maximum(i - w // 2, 0)]) / w * 3, 0, 1).astype(np.float32)
 
 
-def bake_audio(P, R, D, A):
+def bake_audio(P, R, D, A, out=None):
     """every audio element on the film clock as its own file, with what the mix does to it baked in: its level, fades, loops, and
     the ducking under the voice (music duck_db, effects sfx_duck_db, following the voice as in the mix), all scaled so the voice
     sits at audio.voice_rms. Voice lines on A1, music cues on A2+, sound effects after. Returns [{path, frame, frames, track, lane, name, role}]."""
@@ -306,19 +325,21 @@ def bake_audio(P, R, D, A):
     from .audio import load
     FPS, SR, RATE = R.FPS, 48000, 1000
     plan = json.load(open(P.p("07_Audio", "audio_plan.json"), encoding="utf-8"))
-    out = os.path.join(D, "audio")
+    out = out or os.path.join(D, "audio")
     os.makedirs(out, exist_ok=True)
     act = voice_activity(P, R, RATE)
-    vs = [load(P.line(l["id"])) for l in R.TL["lines"]]
+    vs = [load(P.p("01_Voice", "lines", f"{l['id']}.wav")) for l in R.TL["lines"]]
     allv = np.concatenate(vs)
     k = 10 ** (A["voice_rms"] / 20) / np.sqrt(np.mean(allv[np.abs(allv[:, 0]) > 0.01] ** 2))
     items, jobs = [], []
 
     def job(src, t_in, off, dur, gain_db, fi, fo, duck_db, label):
-        key = hashlib.md5(f"v2|{json.dumps(A['duck_smooth']) + '|' if A.get('duck_smooth') else ''}{src}|{t_in:.3f}|{off:.3f}|{dur:.3f}|{gain_db:.2f}|{fi}|{fo}|{duck_db}|{k:.6f}".encode()).hexdigest()[:10]
+        key = hashlib.md5(f"v2|{src}|{t_in:.3f}|{off:.3f}|{dur:.3f}|{gain_db:.2f}|{fi}|{fo}|{duck_db}|{k:.6f}".encode()).hexdigest()[:10]
         dst = os.path.join(out, f"{re.sub(r'[^A-Za-z0-9_]+', '_', label)[:40]}_{key}.wav")
         jobs.append((dst, src, t_in, off, dur, gain_db, fi, fo, duck_db))
+        params[dst] = dict(src=src, t_in=t_in, off=off, dur=dur, gain_db=float(gain_db), fi=float(fi), fo=float(fo), duck_db=float(duck_db or 0), k=float(k))
         return dst
+    params = {}
 
     cache = {}
 
@@ -341,11 +362,10 @@ def bake_audio(P, R, D, A):
         subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", "-", "-c:a", "pcm_s24le", dst],
                        input=seg.tobytes(), check=True)
     for l, x in zip(R.TL["lines"], vs):
-        p = P.line(l["id"])
-        nm = os.path.basename(p)[:-4]              # "a10_01", or "a10_01_venice_floats_on" (voice.file_words)
+        p = P.p("01_Voice", "lines", f"{l['id']}.wav")
         d = len(x) / SR
-        items.append(dict(path=job(p, l["start"], 0, d, 0, 0, 0.02, 0, nm), frame=fr(l["start"], FPS), frames=max(1, int(d * FPS)),
-                          track=1, lane=-1, name=nm, role="dialogue"))
+        items.append(dict(path=job(p, l["start"], 0, d, 0, 0, 0.02, 0, l["id"]), frame=fr(l["start"], FPS), frames=max(1, int(d * FPS)),
+                          track=1, lane=-1, name=l["id"], role="dialogue"))
     ml = Lanes(2, 1)
     for m in plan["music"]:
         p = P.p("07_Audio", m["file"])
@@ -381,7 +401,9 @@ def bake_audio(P, R, D, A):
             cache[j[1]] = load(j[1])
     with ThreadPoolExecutor(4) as ex:
         list(ex.map(run, jobs))
-    level_to_target(P, R, items, A["lufs"])
+    g = level_to_target(P, R, items, A["lufs"])
+    for x in items:      # what was baked, for timelines that point at the source files instead (premiere native)
+        x["mix"] = dict(params[x["path"]], g_final=g or 0.0)
     return items
 
 
@@ -414,6 +436,7 @@ def level_to_target(P, R, items, lufs):
     over = tp > -1.0
     print(f"   audio: {I:.1f} LUFS before, scaled {g:+.1f} dB to {lufs} LUFS; true peak {tp:.1f} dBFS"
           + (" — OVER -1 dBTP: Resolve: Deliver > 'Normalize Audio Levels' (true peak -1) or a limiter on the main bus; Premiere: Export > Effects > Loudness Normalization (true peak -1)" if over else ""))
+    return float(g) if abs(g) > 0.2 else 0.0
 
 
 def review(P, args):
@@ -524,7 +547,7 @@ def review(P, args):
             else:
                 path = glob.glob(P.p("02_B-Roll", {"px": "pexels", "pb": "pixabay"}[kind], f"{ref}_*.mp4"))[0]
             if path.lower().endswith((".mp4", ".mov", ".webm", ".mkv")):
-                t0, speed, cdur = clip_timing(path, n, FPS, uses)
+                t0, speed, cdur = clip_timing(path, n, FPS, uses, shot_speed(P, s))
                 si = src_info(path)
                 vw, vh = si["w"], si["h"]
                 f_cov = max(W / vw, H / vh) / min(W / vw, H / vh)
@@ -532,7 +555,7 @@ def review(P, args):
                 sf = lambda t: si["tc"] + min(round(t * si["num"] / si["den"]), si["frames"] - 1)   # seconds -> source frame
                 st = f"{sf(t0) * si['den']}/{si['num']}s"
                 tm = ""
-                if speed < 0.999:
+                if abs(speed - 1) > 0.001:
                     slowed += 1
                     tm = (f'\n    <timeMap><timept time="0s" value="{st}" interp="linear"/>'
                           f'<timept time="{rt(n, FPS)}" value="{sf(t0 + n / FPS * speed) * si["den"]}/{si["num"]}s" interp="linear"/></timeMap>')
@@ -560,7 +583,7 @@ def review(P, args):
         clips.append(f'   <asset-clip ref="{asset(vig, still=True)}" lane="2" offset="0s" start="0s" duration="{rt(end, FPS)}" name="vignette"/>')
 
     for o in R.OVS:
-        f = ov_file(R.OVD, o)
+        f = os.path.join(R.OVD, f"{o['id']}_{o['kind']}.mov")
         if not os.path.exists(f):
             print("  ! missing graphic", f); continue
         a, n = fr(o["start"], FPS), fr(o["p"]["dur"], FPS)
@@ -604,10 +627,7 @@ def review(P, args):
         shutil.copy2(lut, os.path.join(LUT_DIR, lname))
     except OSError as e:
         print(f"   ! could not copy the LUT into Resolve's LUT folder ({e}); use 05_Renders/review/grade.cube")
-    from .ctx import versioned
-    tl, ver = versioned(D, "timeline", ".fcpxml")       # never replace an earlier timeline: the user may have imported or edited it
-    tv = os.path.join(D, "timeline_video" + (f"_v{ver}" if ver > 1 else "") + ".fcpxml")
-    title = escape(P.cfg["title"] + (f" v{ver}" if ver > 1 else ""))
+    title = escape(P.cfg["title"])
     xml = f"""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE fcpxml>
 <fcpxml version="1.10">
@@ -631,19 +651,19 @@ def review(P, args):
  </library>
 </fcpxml>
 """
-    open(tl, "w", encoding="utf-8").write(xml)
-    open(tv, "w", encoding="utf-8").write("\n".join(l for l in xml.split("\n") if 'audioRole="' not in l))
+    open(os.path.join(D, "timeline.fcpxml"), "w", encoding="utf-8").write(xml)
+    open(os.path.join(D, "timeline_video.fcpxml"), "w", encoding="utf-8").write("\n".join(l for l in xml.split("\n") if 'audioRole="' not in l))
     json.dump([dict(id=x["id"], src=x["src"], frame=fr(x["start"], FPS)) for x in R.SHOTS if fr(x["end"], FPS) > fr(x["start"], FPS)],
               open(os.path.join(D, "shots.json"), "w", encoding="utf-8"), ensure_ascii=False)
     json.dump({"made": os.path.getmtime(P.out("edit.json")), "frames": end, "mode": "rendered" if rendered else "components"},
               open(os.path.join(D, "review.json"), "w"))
     if rendered:
-        print(f"-> {tl}: rendered picture, {len(R.OVS)} graphics, 3 stems, {len(blocks)} block markers")
+        print(f"-> {os.path.join(D, 'timeline.fcpxml')}: rendered picture, {len(R.OVS)} graphics, 3 stems, {len(blocks)} block markers")
     else:
-        print(f"-> {tl}: {len(R.SHOTS)} shots from their sources ({slowed} slowed clips), {len(R.OVS)} graphics, "
+        print(f"-> {os.path.join(D, 'timeline.fcpxml')}: {len(R.SHOTS)} shots from their sources ({slowed} slowed clips), {len(R.OVS)} graphics, "
               f"{nl} voice lines, {nmus} music cues, {nsfx} sound effects, {len(blocks)} block markers")
         print("   grade: grade.cube on every shot (push applies it), vignette.png above the shots; audio carries the mix's levels and ducking")
-        print(f"   next: doc.py <prj> push   (or File > Import > Timeline... > {os.path.basename(tl)} by hand; earlier versions kept)")
+        print("   next: doc.py <prj> push   (or File > Import > Timeline... > timeline.fcpxml by hand)")
 
 
 TC = re.compile(r"(\d\d):(\d\d):(\d\d)[:;](\d\d)")
@@ -717,9 +737,8 @@ def push(P, args):
     sys.stdout.reconfigure(encoding="utf-8")
     import time
     D = P.out("review")
-    from .ctx import latest
-    fx = latest(D, "timeline_video", ".fcpxml")                     # the newest review build
-    if not fx:
+    fx = os.path.join(D, "timeline_video.fcpxml")
+    if not os.path.exists(fx):
         sys.exit("no review timeline yet: run  doc.py <prj> review  first")
     FPS = P.cfg["render"]["fps"]
     r = resolve_app()

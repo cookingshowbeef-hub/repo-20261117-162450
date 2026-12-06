@@ -23,7 +23,16 @@ def run(P, args):
     T = P.cfg["timing"]
     NARR = {p["id"]: p for p in P.load("01_Voice", "narration.json")}
     gl, gb = T["gap_line"], T["gap_block"]
+    # minimum silences (user 05/12/2026, new films): pause_min between any two lines, longer after long lines and questions
+    # (pause_flex), and section_pause between the last word of a section and the first word of the next (intro -> part 1 ...).
+    # They only raise a gap, never shorten one; hold_after / hold_before still add per line on top.
+    pmin, flex, spause = T.get("pause_min", 0.0), T.get("pause_flex") or {}, T.get("section_pause", 0.0)
+
+    def pause_after(p):
+        extra = flex.get("per_s", 0.0) * p["duration"] + (flex.get("question", 0.0) if p["text"].rstrip().endswith(("?", "!")) else 0.0)
+        return pmin + min(extra, max(flex.get("max", pmin) - pmin, 0.0))
     t, lines, blocks, acts, prev = 0.0, [], [], [], None
+    last = None                                          # (end time, narration entry) of the line before
     G = groups(P)
     for k, (act, ids) in enumerate(G):
         if act != prev:
@@ -38,7 +47,11 @@ def run(P, args):
         b0 = t
         for i in ids:
             t += T["hold_before"].get(i, 0)
+            if last:
+                need = spause if NARR[i]["section"] != last[1]["section"] else pause_after(last[1])
+                t = max(t, last[0] + T["hold_after"].get(last[1]["id"], 0) + need)
             d = NARR[i]["duration"]
+            last = (t + d, NARR[i])
             lines.append(dict(id=i, section=NARR[i]["section"], block=f"K{k:02d}", start=round(t, 3), end=round(t + d, 3), text=NARR[i]["text"]))
             t += d + T["hold_after"].get(i, 0) + gl
         blocks.append(dict(id=f"K{k:02d}", act=act, start=round(b0, 3), end=round(t - gl, 3), lines=ids))

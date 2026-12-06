@@ -13,7 +13,7 @@ Chạy `python doc.py <dự án> qc` trước. Mọi dòng **FIX** trong `05_Ren
 - [ ] Đồ họa toàn màn hình không đứng yên quá 6 s sau nhịp cuối.
 - [ ] Giữa thẻ tựa và thẻ phần đầu có ≥ 1,5 s màn đen.
 - [ ] Nhạc phủ ≥ 85% lời dẫn. Bản trộn cuối đạt −14 ±1 LUFS, true peak ≤ −1,5 dBFS.
-- [ ] Phim xuất ra 1920×1080, đúng số khung hình.
+- [ ] Phim xuất đúng khung của film.json (phim mới 3840×2160 @29.97, phim cũ 1920×1080 @30), đúng số khung hình.
 
 ## B. Mắt kiểm tra (xem hết phim, ghi lỗi kèm mốc thời gian)
 

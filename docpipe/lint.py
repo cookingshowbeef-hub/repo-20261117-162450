@@ -70,7 +70,7 @@ def media(P):
     if spec is not None:
         have = {f for _, _, fs in os.walk(VAULT) for f in fs} | set(os.listdir(P.p("07_Audio", "music")) if os.path.isdir(P.p("07_Audio", "music")) else [])
         for m in getattr(spec, "MUSIC", []):
-            if m[1] not in have:
+            if m[1] not in have and not (os.path.isabs(m[1]) and os.path.exists(m[1])):
                 errs.append(f"music {m[0]}: {m[1]} is neither in 07_Audio/music nor in the BGM library")
     return errs
 
