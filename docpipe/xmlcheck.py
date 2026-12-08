@@ -104,6 +104,11 @@ def check(path, plan=None):
                         vs = [int(x.group(1) or 1) for f in os.listdir(os.path.dirname(p)) for x in [re.match(re.escape(m.group(1)) + r"(?:\.v(\d+))?\.mov$", f)] if x]
                         if vs and max(vs) > int(m.group(2) or 1):
                             add("WARNING", f"{name} {cn}: uses {os.path.basename(p)}, a newer .v{max(vs)} exists")
+                    gid = (re.match(r"(G\d+)_", os.path.basename(p)) or [None, None])[1]
+                    want = ((plan or {}).get("selected") or {}).get(gid)
+                    if want and os.path.normcase(os.path.basename(p)) != os.path.normcase(os.path.basename(want[0])):
+                        add("WARNING", f"{name} {cn}: OUTPUT_VERSION uses {os.path.basename(p)}, the chosen output is "
+                                       f"{os.path.basename(want[0])} ({want[1]}): rebuild the timeline (doc.py <prj> premiere)")
                 spans.append((st, en, cn))
             spans.sort()
             for (a0, a1, an), (b0, b1, bn) in zip(spans, spans[1:]):
@@ -125,6 +130,31 @@ def check(path, plan=None):
     return rep
 
 
+def selected_outputs(P, rows):
+    """{graphic id: (file, why)} of the render chosen for the timeline: approvals.json "graphics" (the person's pick), else the
+    job runner's result.json output, else the newest render (what doc.py premiere / review put in)."""
+    from .resolve import ov_file
+    ap = ((json.load(open(P.out("approvals.json"), encoding="utf-8")) if os.path.exists(P.out("approvals.json")) else {})
+          .get("graphics") or {})
+    ovd = P.p("06_Graphics", "render", "ov")
+    out = {}
+    for o in rows:
+        pick = (ap.get(o["id"]) or {}).get("file")
+        if pick:
+            out[o["id"]] = (pick, "approvals.json")
+            continue
+        res = P.p("06_Graphics", "jobs", f"{o['id']}.result.json")
+        try:
+            f = (json.load(open(res, encoding="utf-8")).get("output") or "") if os.path.exists(res) else ""
+        except ValueError:
+            f = ""
+        if f and os.path.exists(P.p(f)) and os.path.getmtime(P.p(f)) >= os.path.getmtime(ov_file(ovd, o)) - 1:
+            out[o["id"]] = (f, "job result.json")
+        elif os.path.exists(ov_file(ovd, o)):
+            out[o["id"]] = (ov_file(ovd, o), "newest render")
+    return out
+
+
 def run(P, args):
     js = "--json" in args
     args = [a for a in args if a != "--json"]
@@ -136,7 +166,8 @@ def run(P, args):
         path = max(xs, key=num) if xs else sys.exit("no 05_Renders/premiere/timeline*.xml: run doc.py <prj> premiere")
     plan = None
     try:                                               # the graphics plan, to tell a planned overflow from a stray one
-        plan = {"rows": {o["id"]: o for o in P.load_out("overlays.json")}, "end": P.timeline().get("end")}
+        rows = P.load_out("overlays.json")
+        plan = {"rows": {o["id"]: o for o in rows}, "end": P.timeline().get("end"), "selected": selected_outputs(P, rows)}
     except (OSError, ValueError, KeyError):
         pass
     rep = check(path, plan)

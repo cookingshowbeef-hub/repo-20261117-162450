@@ -1,6 +1,7 @@
 // V3 adaptive families. A graphic uses a family layout when it names one (overlay meta layout_variant) or when it is a V3
 // row (has meta, p.v3) and the film's style sets a default variant for that family (design.variants) and the film has no
 // component of its own for the kind. Rows written before V3 carry the old props, so they keep the old component.
+// V3.0-rc2: in a "gfx_routing": "v3" film doc.py overlays writes family + layout_variant (or legacy) into p.v3 for every row.
 // Otherwise render() returns null and the legacy component of that kind is used (old films and old specs look the same).
 // An unknown variant is never swapped for another layout: it renders a visible error and warns UNKNOWN_VARIANT (a QA blocker).
 import React from 'react';
@@ -42,6 +43,7 @@ const wrapper = (name, variant) => {
 const family = (name) => ({
   render(p) {
     const v3 = p.v3 || {};
+    if (v3.legacy) return null;                          // the engine routed this row to the old component on purpose
     const explicit = v3.layout_variant;
     const fromStyle = DESIGN?.variants?.[name];
     if (!explicit && (!fromStyle || !p.v3 || FILM_EXTRA[p.kind])) return null;

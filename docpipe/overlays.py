@@ -4,7 +4,10 @@ Beat syntax:  "a1_07:picks"  onset of that phrase in line a1_07 (or the next two
 End: a beat (the graphic ends just before it) or "+5" (seconds after the start).
 OV rows: (gfx number, kind, [beats], end, props[, meta]). Map cameras may name places from public/geo/<map>.json ("pts").
 meta (V3, optional): design plan of the graphic - family, layout_variant, visual_purpose, design_level, engine, ... (see
-docpipe/gfxplan.py); validated here, written to overlays.json "meta" and to the props as p.v3. Rows without it are unchanged.
+docpipe/gfxplan.py); validated here, written to overlays.json "meta" and to the props as p.v3.
+Routing (rc2): every row gets overlays.json "route" (level L1-L4, family/custom/legacy, state). In a "gfx_routing": "v3" film
+the route is also written into p.v3 (family + layout_variant, or legacy), so no row needs hand-written meta; NEEDS_DESIGN rows
+are listed here and refused by doc.py gfx / runjob until they are designed. "compat" films (made before rc2) draw as before.
 Checks: every beat found, no two graphics overlapping (counter excepted), beats inside each graphic's life, full-screen kinds held
 at most overlay.full_hold s past their last beat.  A row may set props full_hold=<s> for itself.
 """
@@ -61,7 +64,10 @@ def run(P, args):
     full, hold = P.cfg["edit"]["full_kinds"], P.cfg["overlay"]["full_hold"]
     geo = P.p("06_Graphics", "remotion", "public", "geo")
     out, bad = [], []
-    from .gfxplan import check_meta
+    from .gfxplan import check_meta, route, routing_mode
+    mode = routing_mode(P)
+    sj = P.p("06_Graphics", "remotion", "src", "style.json")
+    design = (json.load(open(sj, encoding="utf-8")).get("design") or {}) if os.path.exists(sj) else {}
     for row in spec.OV:
         gfx, kind, beats, end, p = row[:5]
         meta = row[5] if len(row) > 5 else None
@@ -95,6 +101,16 @@ def run(P, args):
                     bad.append(f"GFX{gfx} {kind} animation_beats: {e}")
             o["meta"] = m
             o["p"]["v3"] = dict(m, family=m.get("family", kind))
+        r = route(P, gfx, kind, meta, o["p"], design)          # V3.0-rc2: every row gets a level and a way to be drawn
+        o["route"] = {k: v for k, v in r.items() if k != "props"}
+        if mode == "v3":
+            v3 = dict(o["p"].get("v3") or {}, design_level=r["level"])
+            if r["engine"] == "family":
+                o["p"].update({k: v for k, v in r["props"].items() if k not in o["p"]})   # family names of old props
+                v3.update(family=r["family"], layout_variant=r["layout_variant"])
+            elif r["engine"] == "legacy":
+                v3["legacy"] = r["note"]                        # the families router leaves it to the old component
+            o["p"]["v3"] = v3
         out.append(o)
     out.sort(key=lambda o: o["start"])
     for a, b in zip(out, out[1:]):
@@ -118,6 +134,19 @@ def run(P, args):
             print(f"{o['id']} {tc(o['start']):>7}-{tc(o['end']):>7} {o['kind']:12s} beats {o['p']['at']}")
     end = P.timeline()["end"]
     print(f"{len(out)} graphics ({len(out) / (end / 60):.1f}/min, {sum(o['p']['dur'] for o in out) / 60:.1f} min on screen) + {len(cnt)} counter events")
+    rc = {}
+    for o in out:
+        rc.setdefault(o["route"]["state"], []).append(o["id"])
+    lv = {}
+    for o in out:
+        lv[o["route"]["level"]] = lv.get(o["route"]["level"], 0) + 1
+    print(f"routing {mode}: " + ", ".join(f"L{k} {v}" for k, v in sorted(lv.items())) + " | "
+          + ", ".join(f"{k} {len(v)}" for k, v in sorted(rc.items())))
+    for o in out:
+        r = o["route"]
+        if mode == "v3" and r["state"] != "OK" or "-v" in args:
+            print(f"  {o['id']} {o['kind']:12s} L{r['level']} {r['state']:17s} {r.get('family') or r['engine'] or '-'}"
+                  f"{'/' + r['layout_variant'] if r.get('layout_variant') else ''}  ({r['why']}; {r['note']})")
     for b in bad:
         print("  !", b)
     if bad:

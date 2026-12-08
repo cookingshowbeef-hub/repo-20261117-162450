@@ -39,7 +39,7 @@ Media: search <set> | pick px:1=desc ... [--where X] | fetch | commons [topics] 
 Muse (stage 2 last fallback): muse gaps [--handover] | muse add <raw.mp4> <name> --block K.. --prompt "..." | muse keep|drop <name> | muse list
 <project> may be a full path or the folder name (or its number, e.g. 11) inside the projects folder (DOCPIPE_PROJECTS, default ../../04. Dự án đang Edit - Active Projects).
 """
-import os, subprocess, sys
+import os, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -120,6 +120,22 @@ def gfx(P, args):
         n = review_sheet(P, ids, kinds)
         return print(f"stills: {len(ids)} new/changed of {len(new)} -> {n} review sheet(s) 06_Graphics/render/ov/stills/_review_N.jpg"
                      f" ({', '.join(ids[:12])}{' ...' if len(ids) > 12 else ''})")
+    from docpipe.gfxplan import routing_mode
+    if routing_mode(P) == "v3":                    # rc2 gate: no animation for a graphic that is not designed yet
+        from docpipe.jobs import quality
+        rows = P.load_out("overlays.json")
+        named = [a for a in args if re.fullmatch(r"G\d+", a)]
+        stop = []
+        for o in rows:
+            if named and o["id"] not in named:
+                continue
+            _, block, _ = quality(P, o["id"], o)
+            stop += [f"{o['id']} {o['kind']}: {b}" for b in block]
+        if stop:
+            print("gfx: not rendered - these graphics are not designed yet (V3 quality gate):")
+            for x in stop:
+                print("  !", x)
+            sys.exit("render the others by name (doc.py <prj> gfx G01 G03 ...), or design these first (style frame + job <id> --design-qa)")
     subprocess.run([node, "render_ov.mjs", *args], cwd=rem, check=True, env=env)
 
 

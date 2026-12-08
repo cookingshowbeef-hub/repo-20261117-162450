@@ -42,6 +42,24 @@ def techniques(eng):
     return [{k: t[k] for k in keep if k in t} for t in tr if t["id"] in names]
 
 
+def quality_lines(q):
+    """the level, its minimum and the forbidden shortcuts, as brief lines."""
+    if not q:
+        return "- (no quality contract: run doc.py <prj> job <id> again)"
+    out = [f"- level L{q.get('level')} {q.get('level_name')} ({q.get('why')}); gate {q.get('gate')}",
+           f"- minimum: {q.get('minimum')}"]
+    if q.get("forbidden"):
+        out.append("- never: " + "; ".join(q["forbidden"]))
+    if q.get("design_checks"):
+        out.append("- the result must still pass the design checks of the style frame: " + ", ".join(q["design_checks"])
+                   + " (keep the approved style frame's composition, depth and detail; do not simplify it to finish faster)")
+    out.append("- fonts: use the style's roles (display/body/editorial/data via style.js ROLE or the resolver), never a family name")
+    if q.get("blocking"):
+        out.append("- DESIGN STAGE (gate closed: " + "; ".join(x.split(":")[0] for x in q["blocking"]) + "): " + (q.get("design_task") or "")
+                   + ". Do not call runjob for a MOV; deliver the style frame still and say what you checked.")
+    return "\n".join(out)
+
+
 def brief(P, gid, job, task, rounds):
     eng, cre = job["engine"], job.get("creative") or {}
     ab = lambda p: os.path.normpath(p if os.path.isabs(p) else P.p(p))
@@ -57,6 +75,7 @@ def brief(P, gid, job, task, rounds):
     lines += [f"- {k}: {v}" for k, v in files if v]
     lines += ["- modules the component imports (open only the function you need): " + "; ".join(other),
               f"- locked style: manifest engine.locked_style (src/style.json); do not change palette or fonts", "",
+              "## Quality contract (manifest \"quality\"; the gate is the engine's)", quality_lines(job.get("quality") or {}), "",
               "## Motion techniques for this graphic", json.dumps(techniques(eng), ensure_ascii=False, indent=0), "",
               "## How to run",
               f"- render + verify + QA + sheet: `python \"{os.path.join(ENGINE, 'doc.py')}\" \"{P.root}\" runjob {gid}`"

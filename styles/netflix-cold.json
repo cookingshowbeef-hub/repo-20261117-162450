@@ -1,6 +1,6 @@
 {
  "label": "Netflix lạnh (mặc định)",
- "description": "Phim tài liệu kiểu Netflix: tối, lạnh, giảm bão hòa; chữ Jost mảnh giãn rộng + Georgia nghiêng; màu nhấn xanh băng; đồ họa dày; nhạc gần như liên tục.",
+ "description": "Phim tài liệu kiểu Netflix: hình tối, lạnh, giảm bão hòa; màu nhấn xanh băng; nhạc gần như liên tục. Đây là style của PHIM (màu, nhịp, âm thanh); đồ họa do art direction riêng quyết định (router documentary-graphics), không mặc định tối giản hay nét mảnh.",
  "timing": {"gap_line": 0.75, "gap_block": 1.8, "act_card": 5.5, "end_text": 20.0},
  "edit": {"target": 3.6, "min": 2.5, "max": 5.0, "fade": 0.45},
  "overlay": {"full_hold": 6.0},
@@ -60,6 +60,8 @@
   "palette": {"text": "#EEF1F4", "dim": "#AEB8C2", "accent": "#6FAEDB", "accent_text": "#A9D6F5", "danger": "#E0563F", "danger_text": "#EE6A50",
               "warm": "#E8A15A", "bg": "#0B0E12", "land": "#1E252D", "sea": "#0B0E12"},
   "fonts": {"display": {"family": "League Spartan", "fallback": "sans-serif", "files": [{"file": "fonts/LeagueSpartan-wght.ttf", "weight": "100 900"}]},"text": {"family": "Inter", "fallback": "sans-serif", "files": [{"file": "fonts/Inter-opsz-wght.ttf", "weight": "100 900"}]},
+            "editorial": {"family": "Lora", "fallback": "Georgia, serif", "files": [{"file": "fonts/Lora-Regular.ttf", "weight": "400 700"}, {"file": "fonts/Lora-Italic.ttf", "weight": "400 700", "style": "italic"}]},
+            "data": {"family": "IBM Plex Mono", "fallback": "monospace", "files": [{"file": "fonts/IBMPlexMono-Regular.ttf", "weight": "400"}, {"file": "fonts/IBMPlexMono-SemiBold.ttf", "weight": "600"}, {"file": "fonts/IBMPlexMono-Bold.ttf", "weight": "700"}]},
             "sans": {"family": "Jost", "fallback": "sans-serif", "files": [{"file": "fonts/Jost-wght.ttf", "weight": "100 900"}]},
             "serif": {"family": "Georgia", "fallback": "\"Times New Roman\", serif", "files": []},
             "mono": {"family": "Courier New", "fallback": "monospace", "files": []}},
@@ -77,7 +79,7 @@
  "notes": {
   "narration": "Giọng trầm, nghiêm, nhịp chậm (speed 0.95). Mở bằng cold open gây tò mò, rồi các ACT có thẻ tên phần.",
   "broll": "Cảnh đẹp, điện ảnh, ưu tiên toàn cảnh và cận chi tiết; tránh stock quá 'quảng cáo'. Ảnh tĩnh luôn có chuyển động máy.",
-  "graphics": "Dày: map, stat, define, timeline, lower; chữ trắng ngà trên nền tối, màu nhấn chỉ cho số liệu/điểm chính.",
+  "graphics": "Dày: map, stat, define, timeline, lower; màu nhấn chỉ cho số liệu/điểm chính. Cấp đồ họa theo vai trò (L1 chức năng có thể tối giản; L3 khoa học / L4 hero cần composition, dữ liệu, chiều sâu, chất liệu) - router documentary-graphics chọn skill và font theo nội dung.",
   "music": "Score orchestral/ambient tối, cello, low strings, piano xa, synth pad; 60-80 bpm; đổi cue theo bước ngoặt.",
   "sound": "Tiếng nền rất nhỏ (động cơ ~ -42 dB); whoosh/click nhẹ theo đồ họa."
  }

@@ -25,16 +25,23 @@ Không đọc cả 8 skill. Không đọc source của kit đã kiểm chứng: 
  "per_graphic": {"G04": {"skill": "gfx-rich-editorial", "techniques": ["layer-reveal"], "why": "..."}}}
 ```
 
-`fonts` và `palette` trong `gfx_skills.json` chỉ là bản chép để tra nhanh: nguồn chính là style đã khóa (`film.json` `gfx` / `src/style.json`). Muốn đổi font hay màu thì sửa `film.json` `gfx` rồi chạy `write_gfx`, không sửa ở `gfx_skills.json` hay trong code graphic. Skill và memory không được ghi đè style đã khóa.
+**Art direction tách khỏi style phim (rc2).** Style phim (`netflix-cold`…) chỉ quyết định màu, nhịp, âm thanh. Nó không có nghĩa là đồ họa tối, nét mảnh hay tối giản. Font đồ họa do art direction chọn theo nội dung: `gfx_skills.json` → `"fonts": {"display", "body", "editorial", "data"}` (tên family trong thư viện font, OFL, có glyph tiếng Việt nếu phim tiếng Việt). Engine (`style.py font_roles`) ghi 4 vai trò vào `src/style.json`; các slot cũ `sans`/`text`/`serif`/`mono` chỉ là alias của vai trò. Thứ tự: style < art direction < `film.json gfx.fonts`. Không sửa font trong code graphic: dùng `ROLE`/`DISPLAY` của `style.js` hoặc resolver.
 
-Không mặc định chọn Minimalist, `netflix-cold` hay phong cách Jakarta. Giá trị mặc định của `gkit` là bộ đã duyệt của Jakarta: phim khác **phải** gọi `configure({...})` bằng font và màu của mình.
+Không mặc định chọn Minimalist, `netflix-cold` hay phong cách Jakarta. `gkit` tự lấy font theo vai trò của phim; `configure({...})` chỉ dùng cho màu hoặc ngoại lệ có chủ đích.
+
+## 1b. Routing và cấp chất lượng (V3.0-rc2)
+- Phim mới có `film.json "gfx_routing": "v3"`: `doc.py <prj> overlays` tự gán cho **mọi row** một cấp L1–L4 và cách vẽ (V3 family + layout, component riêng của phim, hoặc NEEDS_DESIGN). **Không cần viết meta tay** cho từng graphic; meta chỉ để nói rõ hơn (purpose, level, layout).
+- **L1 chức năng** (title, chapter, lower, end text): tối giản được phép. **L2 thích ứng** (chữ, số, danh sách): family V3. **L3 khoa học** (bản đồ, mặt cắt, cơ chế, dữ liệu) và **L4 hero**: composition thật, có dữ liệu/asset, chiều sâu, chất liệu, ánh sáng, motion khi có giá trị giải thích; không bao giờ minimal/wireframe, không chỉ đổi màu/font/token.
+- Cấp tính theo vai trò nội dung (`visual_purpose`, hero spec, `gfx_skills.json per_graphic.level`, kind, toàn màn hình). Không tự hạ cấp để né yêu cầu thiết kế.
+- L3/L4 không có component hay layout phù hợp → **NEEDS_DESIGN**: viết `heroes/G<n>.md` + component trong `src/custom/`, không fallback legacy. Legacy chỉ khi ghi `meta legacy="lý do"` (hoặc phim cũ `compat`).
+- **Gate trước animation (L3/L4):** style frame (`06_Graphics/styleframes/<id>_*.png` hoặc `creative.style_frame`) → tự xem → `doc.py <prj> job <id> --design-qa PASS|FAIL --checks layout=…,typography=…,depth=…,detail=…,explains=…,cinematic=…,narration_fit=…,footage_integration=…,science=…`. PASS cần mọi mục pass/na. Thiếu hoặc FAIL thì `job`/`runjob`/`gfx` chặn. Design QA là của Claude; duyệt hình (approvals.json) vẫn là của người dùng.
 
 ## 2. Thiết kế (tự do, theo lời dẫn)
 Skill chỉ cho năng lực, công cụ, chuẩn chất lượng và kỹ thuật. Skill **không** cố định bố cục, góc camera, vị trí vật thể, trình tự chuyển động hay nền. Mỗi graphic:
 - **Một style chính cho mỗi shot.** Đổi style chỉ qua một chuyển cảnh có chủ đích (`object-transition`).
 - **Chọn 2–5 kỹ thuật** trong `docs/TECHNIQUE_REGISTRY.json`, mỗi kỹ thuật gắn vào một chữ của lời dẫn. Mốc thời gian từng chữ: `01_Voice/lines/<id>.words.json`.
 - **Giữ chung cả phim:** chữ, màu, nhãn, leader, dòng nguồn, disclaimer (`gkit`).
-- **Meta trong `overlay_spec`:** theo `docs/DO_HOA_V3.md` §2. Hero cấp 3 đặt ở `src/custom/<Phim>.jsx`.
+- **Meta trong `overlay_spec`:** tùy chọn (§1b); khi cần theo `docs/DO_HOA_V3.md` §2. Graphic L3/L4 viết riêng đặt ở `src/custom/<Phim>.jsx`.
 - **Asset thiếu:** ghi `NEEDS_ASSET` hoặc `NEEDS_REVIEW`. Không vẽ thay bằng sơ đồ tối giản chung chung.
 
 ## 3. Chất lượng (Visual QA V3)
@@ -56,9 +63,9 @@ Skill chỉ cho năng lực, công cụ, chuẩn chất lượng và kỹ thuậ
   4. dòng tham khảo Lemo (chỉ mục được trỏ tới, URL đã ghim commit).
 - **Không:**
   - chạy lại benchmark engine;
-  - làm style frame hay storyboard cho thành phần nhận diện đã duyệt (chapter, lower third, title);
+  - làm style frame hay storyboard cho graphic L1 đã duyệt (chapter, lower third, title);
   - đọc cả repo Lemo.
-- Style frame chỉ dành cho **hero mới**.
+- Style frame bắt buộc cho graphic **L3/L4 thiết kế mới** (gate §1b), không cho L1/L2.
 - Lệnh chạy lâu (render MOV mất 5–15 phút) chạy nền **một lần** và chờ thông báo xong. Không lặp Monitor, sleep hay `tail`: mỗi lần hỏi lại đọc lại toàn bộ context (bài test Yellowstone tốn khoảng 3M token cache chỉ vì 18 lần hỏi lại).
 - Kit (`src/lib/*.jsx`) chỉ đọc phần export và chữ ký hàm (`grep -n "^export"`), không `cat` cả file. API tóm tắt ở mục Kit dưới đây.
 

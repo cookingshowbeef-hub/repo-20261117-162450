@@ -166,19 +166,154 @@ def available():
     return out
 
 
-def gfx(P):
+def gfx(P, roles=False):
     """the graphics block for Remotion: the film's gfx (style + film.json), on top of the base style's; Vietnamese
-    narration (voice.language "vi") swaps in gfx.fonts_vi so diacritics render."""
+    narration (voice.language "vi") swaps in gfx.fonts_vi so diacritics render. roles=True (V3 copies): fonts by role
+    (font_roles below) instead of the blind fonts_vi swap."""
     import copy
     base = load(BASE).get("gfx", {}) if os.path.exists(path(BASE)) else {}
     top = copy.deepcopy(P.cfg.get("gfx", {}))
     g = _merge(drop_vi(base, top), top)
     vi = str(P.cfg.get("voice", {}).get("language", "")).lower().startswith("vi")
-    if vi and g.get("fonts_vi"):
+    if roles:
+        g["fonts"], g["font_roles"], g["font_warnings"] = font_roles(P, g, vi)
+    elif vi and g.get("fonts_vi"):
         g["fonts"] = _merge(g.get("fonts", {}), g["fonts_vi"])
     g.pop("fonts_vi", None)
     g["style"] = P.cfg.get("style") or "(none)"
     return g
+
+
+# ---------------------------------------------------------------- typography by role (V3.0-rc2)
+# One decision per film, read by every component: display (titles, big numbers), body (labels, captions, running text),
+# editorial (quotes, italics, a second voice), data (figures, codes, tables). The old slot names stay as aliases of the
+# roles (text/sans -> body, serif -> editorial, mono -> data), so Film.jsx, Overlays.jsx, the families, the Style Resolver,
+# the kits and custom compositions all draw with the fonts the art direction chose - never Jost/Georgia/Courier by default.
+# Source order (later wins): base style < film style < art direction (04_Scripts_Code/gfx_skills.json "fonts") < film.json gfx.fonts.
+ROLES = ("display", "body", "editorial", "data")
+ROLE_OF = {"display": "display", "body": "body", "text": "body", "sans": "body", "editorial": "editorial", "serif": "editorial",
+           "data": "data", "mono": "data"}
+ALIASES = {"text": "body", "sans": "body", "serif": "editorial", "mono": "data"}
+VI_PROBE = "ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹĐƯƠ"
+
+
+def font_index():
+    """{family: {"files": [...], "vietnamese": bool, "license": ...}} from the FONTS.json of the font libraries."""
+    out = {}
+    for d in PUBLIC_DIRS():
+        f = os.path.join(d, "fonts", "FONTS.json")
+        if os.path.isfile(f):
+            for k, v in (json.load(open(f, encoding="utf-8")).get("families") or {}).items():
+                out.setdefault(k, v)
+    return out
+
+
+def font_entry(x):
+    """a family name (art direction, film.json "fonts get") -> {family, fallback, files} from the font library."""
+    if isinstance(x, dict):
+        return x
+    v = font_index().get(x)
+    if not v:
+        return {"family": x, "fallback": "sans-serif", "files": []}
+    return {"family": x, "fallback": "sans-serif", "files": [{k: f[k] for k in ("file", "weight") if k in f} | ({"style": "italic"} if f.get("italic") else {})
+                                                            for f in v["files"]]}
+
+
+def _font_path(P, rel):
+    for d in [P.p("06_Graphics", "remotion", "public")] + PUBLIC_DIRS() + [P.code]:
+        p = os.path.join(d, *rel.replace("\\", "/").split("/"))
+        if os.path.isfile(p):
+            return p
+    return None
+
+
+def has_vi(P, f):
+    """True / False: the font's files carry the Vietnamese letters; None: cannot tell (installed font, no file)."""
+    files = [x for x in f.get("files") or [] if x.get("style") != "italic"] or f.get("files") or []
+    if not files:
+        fam = font_index().get(f.get("family"), {})
+        return fam.get("vietnamese")
+    p = _font_path(P, files[0]["file"])
+    if not p:
+        return None
+    try:
+        from fontTools.ttLib import TTFont
+        cmap = TTFont(p, lazy=True, fontNumber=0).getBestCmap() or {}
+        return all(ord(c) in cmap for c in VI_PROBE)
+    except Exception:
+        return None
+
+
+def _weights(f):
+    """set of weights the font's files give (a variable "100 900" gives all)."""
+    out = set()
+    for x in f.get("files") or []:
+        w = str(x.get("weight", "400")).split()
+        lo, hi = int(w[0]), int(w[-1])
+        out |= set(range(lo, hi + 1, 100))
+    return out
+
+
+def font_roles(P, g, vi):
+    """(fonts for style.json: the four roles + their alias slots, report {role: {...}}, warnings)."""
+    import copy
+    src = {}
+    PREF = {"display": ("display",), "body": ("body", "text", "sans"), "editorial": ("editorial", "serif"), "data": ("data", "mono")}
+    def take(fonts, where):                          # within one source the role name beats its old alias; later sources win
+        for role, keys in PREF.items():
+            k = next((k for k in keys if (fonts or {}).get(k)), None)
+            if k:
+                src[role] = (copy.deepcopy(font_entry(fonts[k])), where + (f" ({k})" if k != role else ""))
+    take(g.get("fonts"), "style")
+    ad = {}
+    try:
+        ad = (json.load(open(os.path.join(P.code, "gfx_skills.json"), encoding="utf-8")).get("fonts") or {})
+    except (OSError, ValueError):
+        pass
+    take(ad, "art direction (gfx_skills.json)")
+    try:
+        film = json.load(open(os.path.join(P.code, "film.json"), encoding="utf-8")).get("gfx", {}).get("fonts")
+    except (OSError, ValueError):
+        film = None
+    take(film, "film.json gfx.fonts")
+    warn, rep = [], {}
+    if "body" not in src and "display" in src:
+        src["body"] = (src["display"][0], src["display"][1] + " (display, no body font chosen)")
+    if "display" not in src and "body" in src:
+        src["display"] = (src["body"][0], src["body"][1] + " (body, no display font chosen)")
+    if "body" not in src:
+        warn.append("FONT_ROLE_MISSING: the style and the art direction name no display or body font")
+        return {}, {}, warn
+    for role, base in (("editorial", "body"), ("data", "body")):
+        if role not in src:
+            src[role] = (src[base][0], f"= {base} (no {role} font chosen)")
+    vi_sub = {ROLE_OF[k]: v for k, v in (g.get("fonts_vi") or {}).items() if k in ROLE_OF and v}
+    t = (g.get("design") or {}).get("type") or {}
+    slot_role = lambda sl: ROLE_OF.get(sl, "body")
+    need_w = {}
+    for part in ("title", "head", "body", "label", "number"):
+        if t.get(f"{part}_slot") and t.get(f"{part}_weight"):
+            need_w.setdefault(slot_role(t[f"{part}_slot"]), set()).add(int(t[f"{part}_weight"]))
+    fonts = {}
+    for role in ROLES:
+        f, where = src[role][0], src[role][1]
+        vi_ok = has_vi(P, f) if vi else None
+        if vi and vi_ok is False:
+            sub = vi_sub.get(role)
+            if sub and has_vi(P, sub) is not False:
+                warn.append(f"FONT_NO_VI: {f['family']} ({role}) has no Vietnamese letters: using {sub['family']} (fonts_vi) for this film")
+                f, where, vi_ok = copy.deepcopy(sub), where + " -> fonts_vi", True
+            else:
+                warn.append(f"FONT_NO_VI: {f['family']} ({role}) has no Vietnamese letters and no fonts_vi substitute: diacritics will break")
+        have = _weights(f)
+        miss = sorted(w for w in need_w.get(role, ()) if have and w not in have)
+        if miss:
+            warn.append(f"FONT_WEIGHT_MISSING: {f['family']} ({role}) has no weight {miss} the design asks for (the browser would fake it)")
+        fonts[role] = f
+        rep[role] = {"family": f["family"], "from": where, "vietnamese": vi_ok, "weights": sorted(have) or "installed"}
+    for a, role in ALIASES.items():
+        fonts[a] = fonts[role]
+    return fonts, rep, warn
 
 
 ENGINE_PUBLIC = os.path.join(os.path.dirname(STYLES_DIR), "templates", "remotion", "public")
@@ -258,13 +393,16 @@ def write_gfx(P):
     src = P.p("06_Graphics", "remotion", "src")
     if not os.path.exists(os.path.join(src, "style.js")):
         return False                          # films made before styles: their JSX keeps its own constants
-    g = gfx(P)
-    if not os.path.exists(os.path.join(src, "lib", "resolve.js")):
+    v3 = os.path.exists(os.path.join(src, "lib", "resolve.js"))
+    g = gfx(P, roles=v3)
+    if not v3:
         # a pre-V3 Remotion copy has no Style Resolver: keep its style.json exactly as before (no design tokens, no display font)
         g.pop("design", None)
-        for slot in ("display", "text"):
+        for slot in ("display", "text", "body", "editorial", "data"):     # V3 role slots: the old JSX never reads them
             (g.get("fonts") or {}).pop(slot, None)
+    fw = g.pop("font_warnings", [])
     g, warn = sync_fonts(P, g)
+    warn = fw + warn
     for w in dict.fromkeys(warn):
         print(f"  ! gfx: {w}")
     dst = os.path.join(src, "style.json")

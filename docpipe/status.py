@@ -10,11 +10,12 @@ when it is older than what it was made from. Visual approval is never set here: 
 """
 import glob, json, os, re, sys, time
 
-ORDER = ["script", "narration", "timeline", "footage", "gfx_plan", "style", "gfx_render", "audio", "premiere", "tech_qa", "visual"]
+ORDER = ["script", "narration", "timeline", "footage", "gfx_plan", "style", "gfx_render", "gfx_quality", "audio", "premiere", "tech_qa", "visual"]
 NEXT = {"script": "write/check 04_Scripts_Code/Narration.md and FACT_CHECK.md (stage 1)",
         "narration": "doc.py <prj> voice", "timeline": "doc.py <prj> timeline", "footage": "doc.py <prj> search / pick / fetch (stage 2), then edit",
         "gfx_plan": "doc.py <prj> overlays (after overlay_spec.py; V3: gfx_skills.json)",
         "style": "rewrite src/style.json from film.json + style: python -c \"from docpipe.ctx import Project; from docpipe.style import write_gfx; write_gfx(Project(r'<prj>'))\" (renders nothing)", "gfx_render": "doc.py <prj> gfx  or  runjob <id>",
+        "gfx_quality": "design the listed graphics: style frame (06_Graphics/styleframes/<id>_*.png) + doc.py <prj> job <id> --design-qa, or a family/custom route (doc.py <prj> overlays -v shows the routes)",
         "audio": "doc.py <prj> audio final", "premiere": "doc.py <prj> premiere, then xmlcheck", "tech_qa": "doc.py <prj> qc",
         "visual": "the user looks at the timeline/graphics and records the verdict in 05_Renders/approvals.json"}
 
@@ -119,6 +120,7 @@ def collect(P):
         S["gfx_render"] = part("STALE", f"{len(rows)} graphics rendered, but the plan is {S['gfx_plan']['state']} ({S['gfx_plan']['detail']})")
     else:
         S["gfx_render"] = part("DONE", f"{len(rows)} graphics rendered")
+    S["gfx_quality"] = gfx_quality(P, rows, v3)
     # audio
     mix = P.p("07_Audio", "final_mix.wav")
     S["audio"] = made(mix, [os.path.join(code, "audio_spec.py"), tl], "final_mix.wav") if mt(tl) else part("BLOCKED", "no timeline")
@@ -132,7 +134,8 @@ def collect(P):
         S["premiere"] = made(xml, [ed, ov, mix], os.path.basename(xml))
         from .xmlcheck import check
         tl_end = (_read(tl) or {}).get("end")
-        rep = check(xml, {"rows": {o["id"]: o for o in rows}, "end": tl_end} if rows else None)
+        from .xmlcheck import selected_outputs
+        rep = check(xml, {"rows": {o["id"]: o for o in rows}, "end": tl_end, "selected": selected_outputs(P, rows)} if rows else None)
         if rep["ERROR"]:
             S["premiere"] = part("FAILED", f"{os.path.basename(xml)}: {len(rep['ERROR'])} XML errors (doc.py <prj> xmlcheck)", missing=rep["ERROR"][:5])
         else:
@@ -168,6 +171,58 @@ def collect(P):
             "blockers": blockers[:12], "next": {"part": nxt, "action": NEXT.get(nxt)} if nxt else None}
 
 
+def gfx_quality(P, rows, v3):
+    """V3.0-rc2 checks of the graphics plan: levels, routes, style frames + design QA, fonts. FAILED = a v3 film has graphics
+    the gate blocks; NEEDS_REVIEW = warnings (old films: advice only, nothing is migrated)."""
+    from .gfxplan import routing_mode
+    from .jobs import quality
+    mode = routing_mode(P)
+    if not rows:
+        return part("BLOCKED", "no overlays planned")
+    block, warn = [], []
+    if v3 and mode == "v3" and any("route" not in o for o in rows):
+        warn.append("overlays.json made before rc2 (rows without a level/route): run doc.py <prj> overlays")
+    for o in rows:
+        try:
+            _, b, w = quality(P, o["id"], o)
+        except Exception as e:                              # a row the router cannot read: say so, do not hide it
+            b, w = [], [f"cannot route: {e}"]
+        block += [f"{o['id']} {o['kind']}: {x}" for x in b]
+        warn += [f"{o['id']} {o['kind']}: {x}" for x in w]
+        st = _read(P.p("06_Graphics", "jobs", f"{o['id']}.state.json"))
+        if st and "FONT_MISSING" in json.dumps(st.get("last") or {}):
+            warn.append(f"{o['id']}: its last QA reported FONT_MISSING (the render did not use the chosen font)")
+    sj = _read(P.p("06_Graphics", "remotion", "src", "style.json")) or {}
+    if v3:
+        if not sj.get("font_roles"):
+            warn.append("src/style.json has no font roles (written before rc2): doc.py <prj> gfx stills rewrites it")
+        else:
+            from .style import gfx
+            g = gfx(P, roles=True)
+            warn += g.get("font_warnings") or []
+            now = {k: v.get("family") for k, v in (g.get("font_roles") or {}).items()}
+            was = {k: v.get("family") for k, v in sj["font_roles"].items()}
+            if now != was:
+                warn.append(f"font roles changed ({was} -> {now}): graphics rendered before use the old fonts")
+            for k, v in sj["font_roles"].items():
+                if v.get("family") in ("Jost", "Georgia", "Courier New") and "film.json" not in v.get("from", "") and "art direction" not in v.get("from", ""):
+                    warn.append(f"font role {k} = {v['family']} comes from a default ({v.get('from')}), not from the art direction")
+    from .gfxplan import route
+    lv = {}
+    for o in rows:
+        r = o.get("route") or route(P, o.get("gfx", 0), o["kind"], o.get("meta"), o.get("p", {}))
+        lv[r.get("level", "?")] = lv.get(r.get("level", "?"), 0) + 1
+    det = f"routing {mode}; levels " + ", ".join(f"L{k} {v}" for k, v in sorted(lv.items(), key=str))
+    if block:
+        ids = sorted({x.split()[0] for x in block})
+        return part("FAILED", f"{len(ids)} graphic(s) blocked by the quality gate ({', '.join(ids[:8])}); {det}", missing=block[:15])
+    if warn and mode == "compat":                       # an old film: advice only, it is not migrated and does not stop the stages
+        return part("DONE", f"film made before rc2 (compat): {len(warn)} advisory warning(s), nothing migrated; {det}", missing=warn[:15])
+    if warn:
+        return part("NEEDS_REVIEW", f"{len(warn)} warning(s); {det}", missing=warn[:15])
+    return part("DONE", f"{det}; every L3/L4 graphic has a style frame and a design QA")
+
+
 def style_state(P):
     """STALE_STYLE when src/style.json differs from what write_gfx would make now (palette, design, motion, font families...).
     Read-only: nothing is copied or written."""
@@ -178,10 +233,12 @@ def style_state(P):
     cur = _read(os.path.join(src, "style.json"))
     if cur is None:
         return part("PENDING", "no src/style.json")
-    g = gfx(P)
-    if not os.path.exists(os.path.join(src, "lib", "resolve.js")):
+    v3 = os.path.exists(os.path.join(src, "lib", "resolve.js"))
+    g = gfx(P, roles=v3)
+    g.pop("font_warnings", None)
+    if not v3:
         g.pop("design", None)
-        for slot in ("display", "text"):
+        for slot in ("display", "text", "body", "editorial", "data"):
             (g.get("fonts") or {}).pop(slot, None)
     fam = lambda x: {k: (v or {}).get("family") for k, v in (x.get("fonts") or {}).items()}
     diff = sorted(k for k in set(g) | set(cur) if k != "fonts" and g.get(k) != cur.get(k))

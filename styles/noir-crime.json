@@ -69,6 +69,7 @@
   "palette": {"text": "#E9E9E6", "dim": "#9A9A96", "accent": "#C8302B", "accent_text": "#E0524C", "danger": "#C8302B", "danger_text": "#E0524C",
               "warm": "#C9A15A", "bg": "#080808", "land": "#1C1C1C", "sea": "#080808"},
   "fonts": {"display": {"family": "Bebas Neue", "fallback": "sans-serif", "files": [{"file": "fonts/BebasNeue-Regular.ttf", "weight": "400"}]},"text": {"family": "IBM Plex Mono", "fallback": "monospace", "files": [{"file": "fonts/IBMPlexMono-Regular.ttf", "weight": "400"}, {"file": "fonts/IBMPlexMono-SemiBold.ttf", "weight": "600"}, {"file": "fonts/IBMPlexMono-Bold.ttf", "weight": "700"}]},
+            "editorial": {"family": "Courier New", "fallback": "monospace", "files": []},
             "serif": {"family": "Courier New", "fallback": "monospace", "files": []}},
   "motion": {"rise": {"dy": 0, "blur": 12, "len": 1.1}, "tracking": 1.2},
   "grain": 0.09

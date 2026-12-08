@@ -4,9 +4,11 @@
 // The values below are a neutral start (Jakarta's approved set): a film calls configure({...}) once at the top of its
 // custom file to set its own fonts/colours. Fonts must also be in film.json gfx.fonts (any slot name loads).
 import React from 'react';
+import {ROLE} from '../style';
 
+// fonts: the film's roles (style.json, docpipe/style.py font_roles), not a fixed set; configure() can still override per film
 export const G = {
-  display: '"League Spartan"', text: 'Inter', mono: '"IBM Plex Mono"',
+  display: ROLE.display, text: ROLE.body, mono: ROLE.data, editorial: ROLE.editorial,
   paper: '#efe6d4', ink: '#1c2427',
   accent: {light: '#b4522a', dark: '#ffcf7a'},       // the key message, elevation, numbered badges
   water: {light: '#2f7d93', dark: '#bfe3ea'},        // a second semantic colour (water, a second series)

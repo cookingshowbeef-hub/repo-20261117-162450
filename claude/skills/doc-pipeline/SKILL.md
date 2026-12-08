@@ -16,7 +16,7 @@ Engine nằm ở `D:\4. bot\documentary\06. Kịch bản & Công cụ Code - Scr
 | Từng bước, luật dựng | `docs/QUY_TRINH.md` (chỉ mục của chặng đang làm) |
 | Chọn, chỉnh hoặc tạo style | `docs/STYLES.md` |
 | Thiết kế đồ họa theo phong cách tham khảo, tải font theo tên | skill `doc-gfx-styles` |
-| Chọn skill đồ họa (cutaway, bản đồ, cơ chế khoa học...), kit kỹ thuật chuyển động | skill `documentary-graphics` (đọc `SKILL_REGISTRY.json` trước) |
+| Chọn skill đồ họa (cutaway, bản đồ, cơ chế khoa học...), kit kỹ thuật chuyển động, cấp L1–L4, font theo vai trò | skill `documentary-graphics` (đọc `SKILL_REGISTRY.json` trước; V3 là mặc định cho phim mới, `gfx_routing: v3`) |
 | Chọn b-roll bằng agent | `docs/PICKER_SONNET.md` |
 | Vẫn thiếu b-roll: clip AI Muse (dự phòng) | `docs/QUY_TRINH.md` mục 3, "Thiếu b-roll" |
 | Chặng 3: kế hoạch hình | `docs/KE_HOACH_HINH.md` |
@@ -62,6 +62,7 @@ python doc.py <prj> status        # đầu mỗi chặng: trạng thái từng p
 python doc.py <prj> job <id>      # JOB_<id>.json tự sinh (giờ, chữ, cue, style, skill, asset); Claude chỉ viết 06_Graphics/jobs/<id>.creative.json
 python doc.py <prj> runjob <id> [--dry-run|--preview|--force]  # render + kiểm + QA + sheet một lệnh; tự bỏ qua bước đã xong, chạy nền, không poll
 python tools/lean_worker.py <prj> <id> --task-file f.md     # Lean Worker: claude -p riêng, context nhỏ, trả JSON ngắn + log token
+python doc.py <prj> job <id> --design-qa PASS|FAIL --checks layout=pass,...   # rc2: L3/L4 cần style frame + design QA trước animation (gate)
 python doc.py <prj> xmlcheck      # kiểm XML Premiere sau premiere (không sửa XML; sạch ≠ import thành công)
 ```
 

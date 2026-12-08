@@ -2,7 +2,7 @@
 // Every component gets {dur, at:[s...]} (beat times from its start, pinned to the narration) plus its own props.
 import React, {useEffect, useState} from 'react';
 import {AbsoluteFill, Easing, Img, Sequence, continueRender, delayRender, interpolate, random, staticFile, useCurrentFrame} from 'remotion';
-import {PAL, SANS, SERIF, MONO, OUT, INOUT, RISE, em, SH, GRAIN_K, SCRIM} from './style';
+import {PAL, SANS, SERIF, MONO, DISPLAY, OUT, INOUT, RISE, em, SH, GRAIN_K, SCRIM} from './style';
 import {FPS, k, useT, fadeOut, Env, Rise, Kicker, RuleF, Grain, ScrimLeftF, ScrimRightF, ScrimTopF} from './lib/core';
 import {useFit, useFitTitle, brLines, TITLE_W} from './lib/FitText';
 
@@ -28,7 +28,7 @@ const Title = ({dur, bg = BG, title = 'FILM TITLE', subtitle = ''}) => {
             {[...word].map((c, j) => {
               const i = base + j;
               const u = k(t, 0.3 + i * st, 1.6 + i * st);
-              return <span key={j} style={{fontFamily: SANS, fontWeight: 300, fontSize: f.size, color: BONE, letterSpacing: `${0.45 + (1 - u) * f.extra}em`, opacity: u,
+              return <span key={j} style={{fontFamily: DISPLAY, fontWeight: 300, fontSize: f.size, color: BONE, letterSpacing: `${0.45 + (1 - u) * f.extra}em`, opacity: u,
                 filter: `blur(${(1 - u) * 12}px)`, whiteSpace: 'pre'}}>{c}</span>;
             })}
           </div>

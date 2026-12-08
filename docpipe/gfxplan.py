@@ -5,12 +5,21 @@ Overlay rows in overlay_spec.OV may carry a 6th element, a dict of V3 meta (all 
   layout_variant    a variant of that family (templates/remotion/src/families/registry.json)
   visual_purpose    locate | quantify | explain | compare | define | identify | emphasize | evidence | transition | structure
   style_family      a key of the style's design.families;   reference_id: a key of design.references (a Lemo / reference look)
-  design_level      1 identity | 2 adaptive | 3 custom hero (needs a HERO_SPEC in 04_Scripts_Code/heroes/<id>.md)
+  design_level      1 functional | 2 adaptive | 3 scientific | 4 hero (3 and 4: a spec in 04_Scripts_Code/heroes/<id>.md,
+                    a style frame and a design QA before animation; see route() below)
+  legacy            "why": draw this row with the old component on purpose (V3 films only; the reason is printed)
   engine            remotion | hyperframes
   presentation_mode overlay | fullscreen | split | inset | footage-integrated
   composition, visual_depth (0-3), asset_requirements [paths under public/], animation_beats {name: beat}, scientific_source,
   quality_requirements [...], necessity "what the picture shows that the narration and footage do not", tokens {...}
-Rows without meta are unchanged (old films and specs). The meta goes to overlays.json "meta" and to the props as p.v3.
+The meta goes to overlays.json "meta" and to the props as p.v3.
+
+Routing (V3.0-rc2): film.json "gfx_routing": "v3" (every new film) resolves EVERY row, meta or not - route() gives its quality
+level L1-L4 (from the content role: visual_purpose, kind, full screen, a custom component; never from the kind alone when the
+row says more), the V3 family + layout variant when one fits the row's props, the film's own custom component, or NEEDS_DESIGN.
+An L3/L4 graphic is never sent to a legacy component or to a "minimal" layout without being told (meta legacy="why"); L1/L2
+may use the old component when no family fits (reported as LEGACY_FUNCTIONAL). Films without "gfx_routing" (made before rc2)
+keep the old behaviour: rows without meta are drawn exactly as before ("compat").
 
 Density (user decision 07/12/2026): content graphics 1.8-3.0 per minute (soft; never add graphics to reach it), identity
 graphics (title, chapter, lower thirds, stamps, end text) counted apart; both count and on-screen time. Text cards whose words
@@ -20,13 +29,13 @@ import json, os, re
 
 ENUM = {
     "visual_purpose": {"locate", "quantify", "explain", "compare", "define", "identify", "emphasize", "evidence", "transition", "structure"},
-    "design_level": {1, 2, 3},
+    "design_level": {1, 2, 3, 4},
     "engine": {"remotion", "hyperframes"},
     "presentation_mode": {"overlay", "fullscreen", "split", "inset", "footage-integrated"},
     "visual_depth": {0, 1, 2, 3},
 }
 KNOWN = set(ENUM) | {"family", "layout_variant", "style_family", "reference_id", "composition", "asset_requirements", "animation_beats",
-                     "scientific_source", "quality_requirements", "necessity", "tokens"}
+                     "scientific_source", "quality_requirements", "necessity", "tokens", "legacy"}
 IDENTITY = {"title", "end_text", "chapter", "lower", "stamp", "act", "counter"}
 TEXT_KINDS = {"words", "quote", "define", "list", "checks", "process", "timeline", "stat"}
 SKIP_KEYS = {"kind", "dur", "at", "v3", "image", "geojson", "src", "source", "file", "map", "cam", "path", "viewBox", "target", "coords", "bbox"}
@@ -61,8 +70,8 @@ def check_meta(P, gfx, kind, meta):
     for a in meta.get("asset_requirements") or []:
         if not os.path.exists(os.path.join(pub, *a.split("/"))):
             bad.append(f"GFX{gfx} {kind}: asset {a} missing in 06_Graphics/remotion/public (tools/geo_assets.py use ...)")
-    if meta.get("design_level") == 3 and not os.path.exists(os.path.join(P.code, "heroes", f"G{gfx:02d}.md")):
-        bad.append(f"GFX{gfx} {kind}: design_level 3 (custom hero) needs its spec 04_Scripts_Code/heroes/G{gfx:02d}.md before code")
+    if meta.get("design_level") in (3, 4) and not os.path.exists(os.path.join(P.code, "heroes", f"G{gfx:02d}.md")):
+        bad.append(f"GFX{gfx} {kind}: design_level {meta['design_level']} needs its spec 04_Scripts_Code/heroes/G{gfx:02d}.md before code")
     return bad
 
 
@@ -123,3 +132,128 @@ def stats(P, overlays, rules):
         if len(rep) / len(content) > cap + 1e-9:
             warn.append(f"warning: {len(rep)} text cards mostly repeat the narration ({', '.join(o['id'] for o in rep[:8])}): keep <= {100 * cap:.0f}% - show what words cannot (data, place, structure) or cut them")
     return bits, warn
+
+
+# ------------------------------------------------------------------ routing (V3.0-rc2)
+LEVEL_NAME = {1: "functional", 2: "adaptive", 3: "scientific", 4: "hero"}
+# kinds that explain something the footage cannot show (sections, maps, data figures, mechanisms): L3 unless the row says less
+SCIENTIFIC = {"map", "cross", "insar", "fig", "ruler", "relsea", "split_labels", "wall", "chart", "graph", "section", "diagram",
+              "cutaway", "mechanism", "globe", "rift", "domecut", "layers", "flow"}
+ADAPTIVE = TEXT_KINDS | {"compare", "stat", "number", "quote", "checks"}
+EXPLAINING = {"explain", "evidence", "compare"}
+# old props -> family props, for rows written before the families (same meaning, other names)
+PROP_MAP = {"lower": {"text": "name", "sub": "role", "title": "name"}, "chapter": {"subtitle": "sub"}}
+
+
+def routing_mode(P):
+    """"v3" (new films: film.json gfx_routing "v3") or "compat" (films made before rc2: rows without meta as before)."""
+    m = str(P.cfg.get("gfx_routing") or "compat").lower()
+    return m if m in ("v3", "compat") else "compat"
+
+
+def custom_kinds(P):
+    """kinds the film's own src/custom components draw (FILM_EXTRA)."""
+    out = set()
+    for f in sorted(__import__("glob").glob(P.p("06_Graphics", "remotion", "src", "custom", "*.js*"))):
+        if ".bak" in f:
+            continue
+        for m in re.finditer(r"export const \w+\s*=\s*\{([^}]*)\}", open(f, encoding="utf-8").read()):
+            out |= {k for k in re.findall(r"(\w+)\s*:", m.group(1))}
+    return out
+
+
+def level_of(P, gfx, kind, meta, p):
+    """(L1-L4, why) from the graphic's content role. The meta's design_level wins; else purpose, kind, screen use."""
+    meta = meta or {}
+    if meta.get("design_level") in (1, 2, 3, 4):
+        return meta["design_level"], "meta design_level"
+    skills = _read_json(P.p("04_Scripts_Code", "gfx_skills.json"))
+    per = ((skills or {}).get("per_graphic") or {}).get(f"G{gfx:02d}", {})
+    if per.get("level") in (1, 2, 3, 4):
+        return per["level"], "gfx_skills.json per_graphic level"
+    hero = P.p("04_Scripts_Code", "heroes", f"G{gfx:02d}.md")
+    if os.path.exists(hero):
+        txt = open(hero, encoding="utf-8").read().lower()
+        return (4 if re.search(r"\b(level|cấp)\s*:?\s*(4|l4)\b|\bhero\b.*\bl4\b", txt) else 3), "hero spec heroes/" + os.path.basename(hero)
+    purpose = meta.get("visual_purpose")
+    if kind in IDENTITY:
+        return 1, f"identity kind {kind}"
+    if purpose in EXPLAINING or (purpose == "locate" and kind not in IDENTITY):
+        return 3, f"purpose {purpose}"
+    if kind in SCIENTIFIC or kind in (P.cfg.get("edit", {}).get("full_kinds") or []):
+        return 3, f"explanatory kind {kind}"
+    if kind in custom_kinds(P):
+        return 3, f"film's own component for {kind}"
+    if purpose in ("quantify", "define", "emphasize", "structure") or kind in ADAPTIVE:
+        return 2, f"text/data kind {kind}" if kind in ADAPTIVE else f"purpose {purpose}"
+    return 2, "content graphic (no stronger role found)"
+
+
+def _read_json(path):
+    try:
+        return json.load(open(path, encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _needs_ok(var, props):
+    """the variant's needs (registry "needs") are present in the props (a "a | b" need is met by either)."""
+    for n in var.get("needs") or []:
+        n = n.split(" (")[0]
+        alts = [a.strip().split(".")[0] for a in n.split("|")]
+        if not any(props.get(a) not in (None, "", []) for a in alts):
+            return False
+    return True
+
+
+def _fits(var, props):
+    """the row's props say something the variant draws (at least one of its props) and its needs are there."""
+    names = set(var.get("props") or [])
+    return bool(names & {k for k, v in props.items() if v not in (None, "", [])}) and _needs_ok(var, props)
+
+
+def route(P, gfx, kind, meta, p, design=None):
+    """how this row is drawn. Returns {level, level_name, why, engine: family|custom|legacy, family, layout_variant,
+    state: OK | LEGACY_FUNCTIONAL | LEGACY_ALLOWED | NEEDS_DESIGN, note, props (family props when renamed)}."""
+    meta = dict(meta or {})
+    lvl, why = level_of(P, gfx, kind, meta, p)
+    r = {"level": lvl, "level_name": LEVEL_NAME[lvl], "why": why, "mode": routing_mode(P)}
+    fam_name = meta.get("family", kind)
+    fams = registry(P).get("families", {})
+    if design is None:
+        sj = _read_json(P.p("06_Graphics", "remotion", "src", "style.json")) or {}
+        design = (sj.get("design") or {})
+    if meta.get("legacy"):
+        return dict(r, engine="legacy", state="LEGACY_ALLOWED", note=f"legacy on purpose: {meta['legacy']}")
+    if kind in custom_kinds(P):
+        return dict(r, engine="custom", family=None, state="OK", note="film's own component (src/custom)")
+    if r["mode"] == "compat" and not meta:            # old film, row without meta: drawn exactly as before rc2
+        return dict(r, engine="legacy", state="LEGACY_ALLOWED", note="film made before rc2 (compat): old component, as before")
+    if fam_name in fams:
+        variants = fams[fam_name]["variants"]
+        props = dict(p)
+        for a, b in PROP_MAP.get(fam_name, {}).items():
+            if a in props and b not in props:
+                props[b] = props[a]
+        want = meta.get("layout_variant")
+        if want:
+            return dict(r, engine="family", family=fam_name, layout_variant=want, state="OK", props=props, note="variant named in meta")
+        order = [design.get("variants", {}).get(fam_name)] + list(variants)
+        for v in dict.fromkeys(x for x in order if x):
+            if v not in variants:
+                continue
+            if lvl >= 3 and v == "minimal":
+                continue                                   # never a minimal layout for a scientific / hero graphic
+            if _fits(variants[v], props):
+                note = "style default" if v == order[0] else f"first layout that fits the props (style default {order[0]!r} does not)"
+                return dict(r, engine="family", family=fam_name, layout_variant=v, state="OK", props=props, note=note)
+        miss = f"no {fam_name} layout fits the props {sorted(k for k in p if k not in ('kind', 'dur', 'at'))}"
+    else:
+        miss = f"no V3 family or film component draws kind {kind!r}"
+    if r["mode"] == "compat":
+        return dict(r, engine="legacy", state="LEGACY_ALLOWED", note="film made before rc2 (compat): old component, as before")
+    if lvl <= 2:
+        return dict(r, engine="legacy", state="LEGACY_FUNCTIONAL", note=f"{miss}: old component allowed for an L{lvl} graphic")
+    return dict(r, engine=None, state="NEEDS_DESIGN",
+                note=f"{miss}: L{lvl} graphic - design it (heroes/G{gfx:02d}.md, style frame, src/custom) or give family props;"
+                     " no silent legacy fallback")

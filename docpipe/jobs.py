@@ -2,6 +2,14 @@
 
   doc.py <prj> job <id>                 -> 06_Graphics/jobs/JOB_<id>.json
   doc.py <prj> runjob <id> [--dry-run] [--force] [--preview] [--no-sheet] [--from verify|qa|sheet|preview]
+  doc.py <prj> job <id> --design-qa PASS|FAIL --checks layout=pass,typography=pass,... [--note "..."]
+                                        -> 06_Graphics/jobs/<id>.design_qa.json (Claude's design check of the style frame)
+
+Quality contract (V3.0-rc2, in the manifest as "quality"): the graphic's level L1-L4 (overlays.json "route"), what that
+level must show, and the gate. An L3/L4 graphic needs, before any animation is rendered: a style frame (creative.style_frame
+or 06_Graphics/styleframes/<id>*.png|jpg) and a design QA PASS that is newer than the frame, every check of DESIGN_CHECKS
+pass (or na). In a "gfx_routing": "v3" film a missing one blocks job/runjob; in an old ("compat") film it is a warning.
+A NEEDS_DESIGN route always blocks. Visual approval stays the person's (approvals.json); nothing here sets it.
 
 JOB_<id>.json = "engine" (everything the engine can read: timing, narration, word cues, locked style, skill, component
 source, assets, render settings, outputs, QA) + "creative" (only what Claude decided, copied from 06_Graphics/jobs/<id>.creative.json:
@@ -26,6 +34,15 @@ ASSET_REGISTRY = setting("DOCPIPE_GFX_ASSETS") or os.path.join(
 META = ("skill", "techniques", "style_family", "reference_id", "layout_variant", "presentation_mode", "engine", "level", "necessity")
 CREATIVE = ("animation", "cues", "fixes", "style_frame", "notes", "limits", "qa_times")
 STEPS = ("render", "verify", "qa", "sheet", "preview")
+DESIGN_CHECKS = ("layout", "typography", "depth", "detail", "explains", "cinematic", "narration_fit", "footage_integration", "science")
+MINIMUM = {
+    1: "functional: clear, legible, on-style; a minimal layout is fine",
+    2: "adaptive: a V3 family layout with the film's type roles and tokens; real data/structure, not a text echo of the narration",
+    3: "scientific: a composition that explains (section, map, mechanism, data) with real data/assets, depth and motion where they"
+       " carry meaning; never minimal or wireframe, and recolouring/re-fonting an old component is not an upgrade",
+    4: "hero: a designed scene at the film's top level - assets, texture, light, depth and motion pinned to the words;"
+       " never minimal or wireframe; 3D or texture only where the content calls for it",
+}
 EXT = (".png", ".jpg", ".jpeg", ".webp", ".svg", ".json", ".geojson", ".tif", ".tiff", ".mp4", ".mov", ".webm")
 
 
@@ -261,8 +278,17 @@ def build(P, gid):
         if det.get("locked") and det.get("drift_s") not in (None, 0, 0.0) and abs(det["drift_s"]) > 0.05:
             det["warning"] = f"locked at {t} s, the words now put it at {round(t - det['drift_s'], 2)} s (kept; change it in the creative file if meant)"
         cues[label], cue_detail[label] = t, det
+    design_gate = []                                 # blocks the production render only, never the manifest or the style frame
     if level == 3 and not cre.get("animation"):
-        probs.append(f"custom hero (level 3) without creative.animation: Claude writes {os.path.relpath(cre_p, P.root)} (animation, cues, fixes); the engine does not invent it")
+        design_gate.append(f"custom hero (level 3) without creative.animation: Claude writes {os.path.relpath(cre_p, P.root)} (animation, cues, fixes); the engine does not invent it")
+    q, qblock, qwarn = quality(P, gid, row, cre)
+    design_gate += qblock
+    if design_gate:                                  # NEEDS_DESIGN / no style frame / no design QA -> a design task, not a dead end
+        q["blocking"] = design_gate
+        q["design_task"] = (f"design {gid} (L{q['level']}): write/fix the composition ({os.path.relpath(entry, P.root) if entry else 'src/custom/<Film>.jsx'}),"
+                            f" render ONE still as the style frame -> 06_Graphics/styleframes/{gid}_<name>.png"
+                            f" (OV_OUT=<dir> node render_ov.mjs stills {gid}, or qa_frames.mjs), look at it, then"
+                            f" doc.py <prj> job {gid} --design-qa PASS|FAIL --checks ...; no MOV until the design QA passes")
     out_dir = P.p("06_Graphics", "render", "ov")
     scale = int(setting("OV_SCALE") or 1)
     job = {
@@ -291,15 +317,104 @@ def build(P, gid):
             "overlays_json": ov_path,
         },
         "creative": {k: cre[k] for k in CREATIVE if k in cre} or None,
+        "quality": dict(q, warnings=qwarn),
         "missing": probs,
     }
     return job, probs
+
+
+def style_frames(P, gid, cre=None):
+    """the graphic's style frame files: creative.style_frame, else 06_Graphics/styleframes/<id>*.png|jpg (or a folder <id>/)."""
+    cre = cre if cre is not None else (_read(jdir(P, f"{gid}.creative.json"), {}) or {})
+    out = []
+    sf = cre.get("style_frame")
+    for x in ([sf] if isinstance(sf, str) else sf or []):
+        p = x if os.path.isabs(x) else P.p(x)
+        if os.path.isfile(p):
+            out.append(p)
+    d = P.p("06_Graphics", "styleframes")
+    out += sorted(glob.glob(os.path.join(d, f"{gid}*.png")) + glob.glob(os.path.join(d, f"{gid}*.jpg"))
+                  + glob.glob(os.path.join(d, gid, "*.png")) + glob.glob(os.path.join(d, gid, "*.jpg")))
+    return list(dict.fromkeys(out))
+
+
+def quality(P, gid, row, cre=None):
+    """(quality contract for the manifest, blocking problems, warnings) of one graphic."""
+    from .gfxplan import route, routing_mode
+    r = row.get("route") or {k: v for k, v in route(P, row.get("gfx", 0), row["kind"], row.get("meta"), row.get("p", {})).items() if k != "props"}
+    lvl, mode = r["level"], routing_mode(P)
+    frames = style_frames(P, gid, cre)
+    dq = _read(jdir(P, f"{gid}.design_qa.json"))
+    block, warn = [], []
+    if r.get("state") == "NEEDS_DESIGN":
+        block.append(f"NEEDS_DESIGN: {r.get('note')}")
+    if lvl >= 3 and r.get("engine") == "legacy" and r.get("state") != "LEGACY_ALLOWED":
+        block.append(f"L{lvl} graphic routed to a legacy component without a reason (meta legacy=\"why\")")
+    if lvl >= 3 and r.get("engine") == "legacy" and mode == "compat":
+        warn.append(f"L{lvl} graphic still drawn by the legacy component {row['kind']!r} (old film: upgrade on purpose, not by default)")
+    gate = []
+    if lvl >= 3:
+        if not frames:
+            gate.append("STYLE_FRAME_MISSING: an L3/L4 graphic needs a style frame before animation "
+                        f"(06_Graphics/styleframes/{gid}_*.png or creative.style_frame)")
+        if not dq:
+            gate.append(f"DESIGN_QA_MISSING: look at the style frame, then doc.py <prj> job {gid} --design-qa PASS|FAIL --checks "
+                        + ",".join(f"{c}=pass" for c in DESIGN_CHECKS))
+        elif dq.get("status") != "PASS":
+            gate.append(f"DESIGN_QA_FAILED: {dq.get('note') or dq.get('checks')}")
+        elif frames and max(os.path.getmtime(f) for f in frames) > dq.get("time", 0) + 1:
+            gate.append("DESIGN_QA_STALE: the style frame changed after the design QA")
+    (block if mode == "v3" else warn).extend(gate)
+    contract = {
+        "level": lvl, "level_name": r.get("level_name"), "why": r.get("why"),
+        "route": {k: r.get(k) for k in ("engine", "family", "layout_variant", "state", "note")},
+        "minimum": MINIMUM[lvl],
+        "forbidden": (["minimal / wireframe layout", "token-only upgrade (colour, font, design token) of an old component",
+                       "lowering the level to skip the design requirements"] if lvl >= 3 else []),
+        "design_checks": list(DESIGN_CHECKS) if lvl >= 3 else [],
+        "style_frame": {"required": lvl >= 3, "files": [os.path.relpath(f, P.root) for f in frames]},
+        "design_qa": dq or ({"status": "MISSING"} if lvl >= 3 else None),
+        "gate": "BLOCKED" if (lvl >= 3 and gate and mode == "v3") or r.get("state") == "NEEDS_DESIGN" else ("WARN" if gate else "OPEN"),
+        "visual_approval": "PENDING (person only, approvals.json)",
+    }
+    return contract, block, warn
+
+
+def design_qa(P, gid, args):
+    """record Claude's design QA of the style frame: --design-qa PASS|FAIL --checks k=pass|fail|na,... [--note "..."]"""
+    st = args[args.index("--design-qa") + 1].upper() if args.index("--design-qa") + 1 < len(args) else ""
+    if st not in ("PASS", "FAIL"):
+        sys.exit("--design-qa PASS|FAIL")
+    checks = {}
+    if "--checks" in args:
+        for kv in args[args.index("--checks") + 1].split(","):
+            k, _, v = kv.partition("=")
+            checks[k.strip()] = v.strip().lower()
+    note = args[args.index("--note") + 1] if "--note" in args else ""
+    unknown = sorted(set(checks) - set(DESIGN_CHECKS))
+    if unknown:
+        sys.exit(f"--checks: unknown {unknown} (have {', '.join(DESIGN_CHECKS)})")
+    if st == "PASS":
+        miss = [c for c in DESIGN_CHECKS if checks.get(c) not in ("pass", "na")]
+        if miss:
+            sys.exit(f"design QA PASS needs every check pass (or na): {', '.join(miss)}")
+    frames = style_frames(P, gid)
+    if not frames:
+        sys.exit(f"{gid}: no style frame to check (06_Graphics/styleframes/{gid}_*.png or creative.style_frame)")
+    rec = {"graphic_id": gid, "status": st, "checks": checks, "note": note, "frames": [os.path.relpath(f, P.root) for f in frames],
+           "by": "claude (design QA; visual approval is the person's)", "time": time.time(),
+           "date": time.strftime("%Y-%m-%d %H:%M")}
+    os.makedirs(jdir(P), exist_ok=True)
+    json.dump(rec, open(jdir(P, f"{gid}.design_qa.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    print(f"design QA {gid}: {st} ({len(frames)} style frame(s)) -> 06_Graphics/jobs/{gid}.design_qa.json")
 
 
 def make(P, args):
     if not args:
         sys.exit("usage: doc.py <prj> job <id>")
     gid = args[0]
+    if "--design-qa" in args:
+        return design_qa(P, gid, args)
     job, probs = build(P, gid)
     os.makedirs(jdir(P), exist_ok=True)
     dst = jdir(P, f"JOB_{gid}.json")
@@ -307,6 +422,14 @@ def make(P, args):
     e = job["engine"]
     print(f"job {gid} ({job['kind']}, level {e['level']}): {e['duration_s']} s, {len(e['words'])} words, {len(e['cues_s'])} cues, "
           f"{len(e['sources'])} source files, {len(e['assets'])} assets -> {os.path.relpath(dst, P.root)}")
+    q = job.get("quality") or {}
+    print(f"  quality: L{q.get('level')} {q.get('level_name')} ({q.get('why')}), route {q.get('route', {}).get('state')}, gate {q.get('gate')}")
+    for x in q.get("warnings") or []:
+        print("  WARNING:", x)
+    for x in q.get("blocking") or []:
+        print("  DESIGN GATE (blocks the MOV render only):", x)
+    if q.get("design_task"):
+        print("  design task:", q["design_task"])
     for x in probs:
         print("  MISSING:", x)
     if probs:
@@ -366,8 +489,11 @@ def run(P, args):
     sp = jdir(P, f"{gid}.state.json")
     st = _read(sp, {}) or {}
     res = {"id": gid, "status": None, "steps": {}}
-    if probs:
-        res.update(status="FAILED", step="validate", why=probs)
+    gate = (job.get("quality") or {}).get("blocking") or []
+    if probs or gate:
+        res.update(status="FAILED", step="validate", why=probs + [f"DESIGN GATE: {g}" for g in gate])
+        if gate and not probs:
+            res["next"] = (job.get("quality") or {}).get("design_task")
         return _finish(P, sp, st, res, opts)
     fp = fingerprint(P, job)
     e = job["engine"]

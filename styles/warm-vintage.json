@@ -65,6 +65,7 @@
   "palette": {"text": "#F3EADB", "dim": "#C2B39C", "accent": "#D9A55B", "accent_text": "#EBC488", "danger": "#B8543A", "danger_text": "#D4714F",
               "warm": "#E2A65C", "bg": "#15110D", "land": "#2A231B", "sea": "#15110D"},
   "fonts": {"display": {"family": "Playfair Display", "fallback": "\"Times New Roman\", serif", "files": [{"file": "fonts/PlayfairDisplay-wght.ttf", "weight": "400 900"}]},
+            "body": {"family": "Jost", "fallback": "sans-serif", "files": [{"file": "fonts/Jost-wght.ttf", "weight": "100 900"}]},
             "sans": {"family": "Jost", "fallback": "sans-serif", "files": [{"file": "fonts/Jost-wght.ttf", "weight": "100 900"}]},
             "serif": {"family": "Lora", "fallback": "Georgia, serif", "files": [
               {"file": "fonts/Lora-Regular.ttf", "weight": "400", "style": "normal"}, {"file": "fonts/Lora-Italic.ttf", "weight": "400", "style": "italic"}]}},

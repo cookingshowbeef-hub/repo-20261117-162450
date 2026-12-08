@@ -3,6 +3,7 @@
  "output": "film_1080p.mp4",
  "editor": "premiere",
  "style": "netflix-cold",
+ "gfx_routing": "v3",
  "narration_md": "Narration.md",
  "template": "script_template.md",
  "sections": ["c0", "a1", "a2", "a3", "c9"],

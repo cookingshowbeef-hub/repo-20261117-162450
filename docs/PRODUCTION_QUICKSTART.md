@@ -1,4 +1,4 @@
-# Production Quickstart — V3.0-rc1
+# Production Quickstart — V3.0-rc2
 
 Hướng dẫn ngắn để làm phim Discovery bằng engine `doc.py`. Chi tiết từng bước có trong `docs/QUY_TRINH.md` và skill `doc-pipeline`.
 
@@ -14,6 +14,9 @@ Hướng dẫn ngắn để làm phim Discovery bằng engine `doc.py`. Chi ti�
 4. Không cố định phong cách. Mỗi phim tự chọn style và Graphics Skill qua router `documentary-graphics`. Jakarta và Yellowstone chỉ là ví dụ, không phải template.
 
 ## 2. Graphics
+- **V3 là mặc định** (phim mới có `film.json "gfx_routing": "v3"`). `doc.py <prj> overlays` tự gán cấp L1–L4 và cách vẽ cho mọi row, không cần meta tay; `overlays -v` liệt kê route. L3/L4 không có layout/component phù hợp → NEEDS_DESIGN (không fallback legacy).
+- **Font theo vai trò** display / body / editorial / data, do art direction chọn (`gfx_skills.json "fonts"`), ghi vào `src/style.json`; mọi component đọc cùng một nguồn.
+- **L3/L4 trước animation:** style frame `06_Graphics/styleframes/<id>_*.png` → `doc.py <prj> job <id> --design-qa PASS|FAIL --checks ...`. Thiếu thì `job`, `runjob`, `gfx` chặn; `status` báo ở `gfx_quality`.
 - **Graphic đơn giản** (tiêu đề, lower third, thẻ số liệu dùng kit có sẵn): khai báo trong `overlay_spec.py`, rồi chạy `doc.py <prj> overlays` và `doc.py <prj> gfx`. Gom chung, không cần worker.
 - **Hero / graphic phức tạp:**
   1. Director viết `06_Graphics/jobs/<id>.creative.json` (animation, cues theo cụm chữ của lời dẫn, fixes, style_frame, limits).

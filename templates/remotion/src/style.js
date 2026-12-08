@@ -8,9 +8,17 @@ const fam = (f, d) => (f ? `"${f.family}", ${f.fallback || d}` : d);
 export const PAL = {text: '#EEF1F4', dim: '#AEB8C2', accent: '#6FAEDB', accent_text: '#A9D6F5', danger: '#E0563F', danger_text: '#EE6A50',
   warm: '#E8A15A', bg: '#0B0E12', land: '#1E252D', sea: '#0B0E12', ...P};
 const F = S.fonts || {};
-export const SANS = fam(F.sans, 'sans-serif'), SERIF = fam(F.serif, 'Georgia, serif'), MONO = fam(F.mono, '"Courier New", monospace');
-export const FAMILY = {display: F.display ? fam(F.display, SANS) : null, text: F.text ? fam(F.text, SANS) : null};   // V3 slots: display (titles), text (body sans)
-export const FONT_FILES = Object.values(F).flatMap((f) => (f.files || []).map((x) => ({family: f.family, ...x})));
+// V3.0-rc2: typography by role, one decision per film (docpipe/style.py font_roles writes them into style.json):
+// display (titles, big numbers), body (labels, captions), editorial (quotes, italics), data (figures, codes). The old slot
+// names are the same fonts (sans/text = body, serif = editorial, mono = data), so every component follows the art direction.
+// The generic fallbacks below are only for a style.json written before rc2 (old films); a V3 film always has the roles.
+export const SANS = fam(F.body || F.sans, 'sans-serif'), SERIF = fam(F.editorial || F.serif, 'Georgia, serif'), MONO = fam(F.data || F.mono, '"Courier New", monospace');
+export const ROLE = {display: F.display ? fam(F.display, SANS) : SANS, body: SANS, editorial: SERIF, data: MONO};
+export const DISPLAY = ROLE.display;
+export const FAMILY = {display: F.display ? fam(F.display, SANS) : null, text: F.text || F.body ? fam(F.text || F.body, SANS) : null};   // V3 slots (Style Resolver)
+// one FontFace per file (roles and their alias slots share the same font: load it once)
+export const FONT_FILES = [...new Map(Object.values(F).flatMap((f) => (f.files || []).map((x) => ({family: f.family, ...x})))
+  .map((x) => [`${x.family}|${x.file}|${x.style || ''}`, x])).values()];
 // every family the style names (files or installed in Windows): checked before rendering, no silent fallback (V3)
 export const FONT_FAMILIES = Object.entries(F).map(([slot, f]) => ({slot, family: f.family, files: (f.files || []).length}));
 const M = S.motion || {};
