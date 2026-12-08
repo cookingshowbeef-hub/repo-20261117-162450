@@ -15,6 +15,7 @@
 - **Mỗi khối ghi đủ số hình**, khoảng (thời lượng câu + 0,75 s) / 3,6, đúng thứ tự lời nói:
   - thiếu hình: engine bốc một clip bất kỳ trong pool của cả phần, thường lạc đề;
   - thừa hình: hình cuối bị bỏ.
+- **Clip Muse** chặng 2 đã làm: danh sách ở `02_B-Roll/muse/muse_log.md`. Gắn bằng `file:02_B-Roll/muse/<tên>.mp4`, mỗi lần ≤ 4 s, chỉ dưới câu không gọi tên nơi hay người.
 - **Viết file lớn một lần:** tạo `script_template.md` bằng script Python sinh từ một dict `{line_id: "mã hình"}`. Mẫu ở `ENGINE/tools/per_line_template_film12.py`; với phim mới, sửa dict V, JOIN, ACTS. Không viết tay rồi sửa nhiều lần.
 - **Lint trước build:** sửa template hoặc spec xong thì chạy `lint`. Lệnh in khoảng 15 dòng, gom mọi lỗi và file thiếu. Sửa hết rồi mới chạy `build`; không chạy `build` liên tục để dò từng lỗi một. `overlays` chỉ in bảng đồ họa khi có `-v`.
 - **Đồ họa:** `gfx stills` chỉ render đồ họa mới hoặc đã sửa, gộp chúng vào `stills/_review_N.jpg` (16 khung mỗi ảnh). Chỉ xem các ảnh `_review`; không mở từng PNG, không xem lại khung đã duyệt.

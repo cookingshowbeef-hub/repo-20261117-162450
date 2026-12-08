@@ -11,6 +11,7 @@
 - [Premiere for new films](premiere-for-new-films.md) — new films go to Premiere via FCP7 XML; old Resolve films untouched
 - [Premiere editable text](premiere-editable-text.md) — XML Text generators editable, keyframes ignored; text_spec.py → V6+ text (film 17, no-Remotion films)
 - [Edit style presets](edit-style-presets.md) — films pick styles/<name>.json via film.json "style"; user gives script + optional style file (default netflix-cold); follow its rules/notes
+- [Muse b-roll fallback](muse-broll-fallback.md) — stage 2 last resort: generic AI clips, 16:9→1080p, max 6/film, app sessions only
 - [Muse MCP setup](muse-mcp-setup.md) — patched Muse-Chat-MCP in ~/.docpipe; 10s ~704x1248 clips, shim must stay off
 - [Voice "mr cu"](voice-mr-cu.md) — "giọng mr cu" = Vbee Sizo Nguyễn (vbee_n_hanoi_male_sizonguyen_education_vc)
 - [Film intake card](film-intake-card.md) — new script → doc.py intake + 2 AskUserQuestion rounds (language, voice id, style...) before new --intake

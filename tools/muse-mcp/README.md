@@ -42,4 +42,4 @@ Mở session mới để các tool `muse_*` hiện ra. Lần đầu gọi `muse_
 - Link tải hết hạn sau khoảng 2 ngày.
 - Công cụ không chính thức, có thể trái điều khoản của Meta. Muse đổi giao diện là hỏng.
 
-Phim mình render 1080p, nên clip Muse chỉ hợp cho chỗ ngắn, có upscale. Cần 1080p thì dùng vidIQ (Veo 3.1, Seedance 2, Wan 3).
+Phim mình render 1080p, nên clip Muse chỉ hợp cho chỗ ngắn, có upscale. Trong quy trình, Muse là bước dự phòng của chặng 2 khi thiếu b-roll: luật dùng (cảnh chung, prompt, nâng 1080p, tối đa 6 clip, ghi `muse_log.md`) ở `docs/QUY_TRINH.md` mục 3, "Thiếu b-roll". Cần 1080p thì dùng vidIQ (Veo 3.1, Seedance 2, Wan 3).

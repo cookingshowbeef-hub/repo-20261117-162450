@@ -17,6 +17,7 @@ Engine nằm ở `D:\4. bot\documentary\06. Kịch bản & Công cụ Code - Scr
 | Chọn, chỉnh hoặc tạo style | `docs/STYLES.md` |
 | Thiết kế đồ họa theo phong cách tham khảo, tải font theo tên | skill `doc-gfx-styles` |
 | Chọn b-roll bằng agent | `docs/PICKER_SONNET.md` |
+| Vẫn thiếu b-roll: clip AI Muse (dự phòng) | `docs/QUY_TRINH.md` mục 3, "Thiếu b-roll" |
 | Chặng 3: kế hoạch hình | `docs/KE_HOACH_HINH.md` |
 | Mở timeline, góp ý, lỗi Premiere/Resolve/engine | `docs/TIMELINE_VA_BAI_HOC.md` |
 | Duyệt phim | `docs/QC_CHECKLIST.md` |
@@ -114,7 +115,7 @@ Phim 13 làm trọn trong một session tốn ~70–110% hạn mức 5 giờ c�
 | Chặng | Model | Đọc | Lệnh | Xong khi có |
 |---|---|---|---|---|
 | **1. Kịch bản + giọng** | Opus | `PHIEU_PHIM.md`, kịch bản và file style của người dùng, `QUY_TRINH.md` mục 0–2, `film.json` của phim mẫu | (brief → `style.json`), viết `Narration.md`, `film.json` (sections, `hold_after`), `FACT_CHECK.md`, `voice`, `timeline` | `01_Voice/narration.json`, `05_Renders/timeline.json` |
-| **2. Hình** | Sonnet | `media_spec.py`, `01_Voice/narration.json` (chỉ id + câu), `PICKER_SONNET.md` | `search` từng bộ, `mini_sheets.py`, `commons`, giao agent Sonnet chọn, `fetch` | `02_B-Roll/candidates/picks.json` đủ hình; `03_Images/commons/sheets/usable.md`; tóm tắt của agent ghi vào bàn giao |
+| **2. Hình** | Sonnet | `media_spec.py`, `01_Voice/narration.json` (chỉ id + câu), `PICKER_SONNET.md` | `search` từng bộ, `mini_sheets.py`, `commons`, giao agent Sonnet chọn, `fetch`; khối vẫn thiếu hình thì clip Muse (dự phòng, chỉ trong app) | `02_B-Roll/candidates/picks.json` đủ hình; `03_Images/commons/sheets/usable.md`; tóm tắt của agent ghi vào bàn giao |
 | **3. Dựng** | Sonnet | bàn giao chặng 2, `narration.json`, `picks.json`, `KE_HOACH_HINH.md`, style đồ họa trong `PHIEU_PHIM.md` (skill `doc-gfx-styles`, `lemo_styles.py show <slug>`), `overlay_spec.py`/`audio_spec.py` của phim mẫu | `visuals.py` + `gen_template.py`, `lint` → `build`, `overlays`, `gfx stills` → `gfx`, `music make`/`music lib`, `audio_spec.py`, `audio final`, `premiere` (phim cũ: `review`) | `05_Renders/premiere/timeline*.xml` mới nhất đã parse bằng minidom, không thiếu file |
 | **4. Góp ý** (mỗi vòng một session) | Sonnet | `TIMELINE_VA_BAI_HOC.md`, file `.edl` hoặc lời góp ý, `REVIEW_NOTES.md` | `notes`, sửa spec, `build`, `review` | `timeline_vN` mới (bản cũ giữ nguyên) |
 
@@ -134,7 +135,8 @@ Phim 13 làm trọn trong một session tốn ~70–110% hạn mức 5 giờ c�
 
 **Không hỏi giữa chặng (người dùng chốt 02/12/2026)**
 - **Session chặng không bao giờ dùng AskUserQuestion, và không mở thẻ `start_session` dạng `offer`.** Một câu hỏi không ai trả lời sẽ làm cả chuỗi đứng yên. Mọi quyết định lấy từ `HANDOVER.md`, `film.json` và style.
-- Gặp việc cần người dùng (thiếu key, muốn xóa file, nghi ngờ kịch bản, b-roll không đủ, Suno bị lọc...):
+- B-roll không đủ: thử clip Muse trước (`QUY_TRINH.md` mục 3). Không có Muse, hoặc đang chạy đêm, thì ghi vào `## Chờ người dùng`.
+- Gặp việc cần người dùng (thiếu key, muốn xóa file, nghi ngờ kịch bản, b-roll vẫn không đủ, Suno bị lọc...):
   - chọn cách an toàn: không tốn tiền, không xóa gì;
   - ghi việc đó vào `## Chờ người dùng` rồi làm tiếp phần còn lại;
   - không làm được gì nữa thì kết thúc chặng sớm, bàn giao ghi rõ lý do.
