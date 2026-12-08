@@ -49,7 +49,7 @@ python doc.py <prj> style set style.json     # dùng style.json đã có trong 0
 
 | Style | Hợp với | Chất |
 |---|---|---|
-| `netflix-cold` | mặc định, khoa học, thiên nhiên, địa lý | Tối, lạnh, giảm bão hòa; Jost mảnh + Georgia nghiêng; nhấn xanh băng; 2,5–3 đồ họa/phút; nhạc ≥ 85% |
+| `netflix-cold` | mặc định, khoa học, thiên nhiên, địa lý | Tối, lạnh, giảm bão hòa; display đậm (League Spartan) + Lora nghiêng, body Inter; nhấn xanh băng; 2,5–3 đồ họa/phút; nhạc ≥ 85% |
 | `warm-vintage` | lịch sử, tiểu sử, hoài niệm | Ấm như phim nhựa, hạt rõ; serif Lora; nhấn hổ phách; cảnh 4,4 s; 1,8–2,5 đồ họa/phút; piano và dây |
 | `clean-explainer` | giải thích, kinh tế, công nghệ | Sáng, bão hòa cao; chữ hiện nhanh, không mờ; nhấn vàng; cảnh 2,9 s; 3–4 đồ họa/phút; nhạc 95–115 bpm |
 | `noir-crime` | true crime, bí ẩn, chiến tranh | Gần đen trắng, tương phản cao, **letterbox 2.39**; chữ mono; nhấn đỏ; cảnh 4,2 s; nhạc 70%, drone |
@@ -82,9 +82,12 @@ Mọi khóa đều không bắt buộc. `"extends"` lấy một style khác làm
  "gfx": {
   "palette": {"text": "#EEF1F4", "dim": "#AEB8C2", "accent": "#6FAEDB", "accent_text": "#A9D6F5",
               "danger": "#E0563F", "danger_text": "#EE6A50", "warm": "#E8A15A", "bg": "#0B0E12", "land": "#1E252D", "sea": "#0B0E12"},
-  "fonts": {"sans":  {"family": "Jost", "fallback": "sans-serif", "files": [{"file": "fonts/Jost-wght.ttf", "weight": "100 900"}]},
-            "serif": {"family": "Georgia", "fallback": "serif", "files": []},          // files rỗng = font hệ thống
-            "mono":  {"family": "Courier New", "fallback": "monospace", "files": []}},
+  "fonts": {"display":   {"family": "League Spartan", "fallback": "sans-serif", "files": [{"file": "fonts/LeagueSpartan-wght.ttf", "weight": "100 900"}]},
+            "body":      {"family": "Inter", "fallback": "sans-serif", "files": [...]},
+            "editorial": {"family": "Lora", "fallback": "serif", "files": [...]},
+            "data":      {"family": "IBM Plex Mono", "fallback": "monospace", "files": [...]}},
+            // 4 vai trò cho phim V3; vai trò thiếu thì = body (không ngầm lấy Jost/Georgia/Courier New).
+            // sans / serif / mono là slot cũ, chỉ phim cũ (compat) đọc; đừng thêm cho style mới.
   "fonts_vi": { ... },   // thay fonts khi voice.language = "vi" (Be Vietnam Pro + Lora, đủ dấu)
   "motion": {"ease_out": [0.16, 1, 0.3, 1], "ease_inout": [0.65, 0, 0.35, 1],
              "rise": {"dy": 22, "blur": 7, "len": 0.9},   // chữ trồi lên: quãng (px), độ mờ lúc đầu, thời gian (s)
@@ -124,4 +127,4 @@ Cách làm:
 - Bản đồ và các hình minh họa riêng (núi, nhiệt kế…) có vài màu vẽ cứng trong JSX; chỉ đường viền và chữ đổi theo `palette`.
 - Cỡ chữ và độ đậm từng loại đồ họa nằm trong JSX; style chỉ đổi font, độ giãn và chuyển động.
 - Chuyển cảnh giữa các shot vẫn là cắt thẳng (fade chỉ ở thẻ tựa và thẻ phần).
-- Phim cũ có bản `Film.jsx` riêng với hằng số màu; chúng không đọc `style.json` (engine bỏ qua khi thiếu `src/style.js`).
+- Phim cũ có bản `Film.jsx` riêng; phim có `src/style.js` nhưng không có `lib/resolve.js` đọc slot cũ (sans / serif / mono), phim không có `style.js` thì không đọc `style.json`. Phim V3 đọc 4 vai trò.

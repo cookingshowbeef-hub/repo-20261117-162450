@@ -58,6 +58,8 @@
     "style": "type"
    },
    "variants": {
+    "title": "cinematic",
+    "end": "credit",
     "chapter": "scientific",
     "lower": "scientific-label",
     "words": "tracked-annotation",

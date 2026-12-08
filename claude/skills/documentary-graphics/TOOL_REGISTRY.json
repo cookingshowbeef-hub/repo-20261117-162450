@@ -1,5 +1,5 @@
 {
-  "checked": "2026-12-07 on the main machine (Windows 11, node 26.13.1, Python 3.11.9). Re-check a version only when a tool misbehaves; do not re-benchmark per film (numbers: docs/GFX_V3_REPORT.md).",
+  "checked": "2026-12-07 on the main machine (Windows 11, node 26.13.1, Python 3.11.9). Re-check a version only when a tool misbehaves; do not re-benchmark per film (numbers: docs/archive/GFX_V3_REPORT.md).",
   "rule": "Use what is installed. Install a missing tool only when a chosen graphic needs it, into the film's own node_modules / venv, and record it here.",
   "tools": [
     {"id": "remotion", "installed": "4.0.542 (rv3 node_modules; template package.json ^4.0.542)", "status": "TESTED",

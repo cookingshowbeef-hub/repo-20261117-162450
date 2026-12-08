@@ -1,0 +1,83 @@
+// TITLE family (identity, level 1). Props: title, subtitle, kicker, place, coords ([lon, lat]). Type comes from the film's
+// roles (display for the title, editorial for asides, data for figures): no font is fixed here.
+//   cinematic   centred; the title's tracking closes in while it sharpens, a slow light pass behind, editorial subtitle
+//   geographic  left-weighted title over a coordinates readout, a graticule ring closing on the place at the right
+//   editorial   asymmetric: a vertical rule, a small display kicker, the title set large in the editorial role
+import React from 'react';
+import {AbsoluteFill} from 'remotion';
+import {Env, Txt, In, Line, rgba, k, useT, W, H} from './kit';
+
+const deg = (v, p, n) => (v == null ? '' : `${Math.abs(v).toFixed(2).replace('.', ',')}° ${v >= 0 ? p : n}`);
+
+const Cinematic = ({S, dur, at, title, subtitle, kicker, place}) => {
+  const t = useT(), a = at[0] ?? 0;
+  const u = k(t, a + 0.2, a + 2.6, 0, 1, S.ease.out);
+  const sweep = k(t, a + 0.4, a + 3.4, -0.3, 1.3, S.ease.inout);
+  const size = Math.min(S.px('title') * 1.35, 190);
+  return (
+    <Env S={S} dur={dur}>
+      <AbsoluteFill style={{background: `radial-gradient(ellipse 80% 70% at 50% 50%, ${rgba(S.pal.bg, 0.35)} 0%, ${rgba(S.pal.bg, 0.82)} 100%)`}} />
+      <AbsoluteFill style={{background: `linear-gradient(100deg, rgba(255,255,255,0) ${(sweep - 0.18) * 100}%, ${rgba(S.pal.accent_text, 0.1)} ${sweep * 100}%, rgba(255,255,255,0) ${(sweep + 0.18) * 100}%)`}} />
+      <AbsoluteFill style={{justifyContent: 'center', alignItems: 'center', textAlign: 'center'}}>
+        {kicker && <Txt S={S} r="label" at={a} color={S.pal.accent_text} align="center">{kicker}</Txt>}
+        <div style={{fontFamily: S.font.display, fontWeight: 800, fontSize: size, lineHeight: 1, color: S.pal.text,
+          letterSpacing: `${0.34 - 0.27 * u}em`, paddingLeft: `${0.34 - 0.27 * u}em`, opacity: k(t, a, a + 0.9, 0, 1, S.ease.out),
+          filter: `blur(${(1 - u) * 10}px)`, textShadow: '0 6px 40px rgba(0,0,0,0.55)', margin: `${S.space.gap}px 0`}}>{title}</div>
+        <Line S={S} at={a + 1.4} w={Math.min(520, size * 3)} len={1.4} style={{margin: '0 auto'}} />
+        {subtitle && <In S={S} at={a + 1.9} len={1.1}><div style={{fontFamily: S.font.editorial, fontStyle: 'italic', fontSize: S.px('sub'),
+          color: S.pal.dim, marginTop: S.space.gap * 1.1}}>{subtitle}</div></In>}
+      </AbsoluteFill>
+      {place && <div style={{position: 'absolute', left: S.safe.x, bottom: S.safe.y * 0.7}}>
+        <Txt S={S} r="caption" at={a + 2.4} color={S.pal.dim} style={{fontFamily: S.font.data}}>{place}</Txt></div>}
+    </Env>
+  );
+};
+
+const Geographic = ({S, dur, at, title, subtitle, kicker, place, coords = []}) => {
+  const t = useT(), a = at[0] ?? 0;
+  const [lon, lat] = coords;
+  const cx = W * 0.74, cy = H * 0.5, R = 300;
+  const g = k(t, a + 0.3, a + 2.2, 0, 1, S.ease.inout);
+  const ring = (i) => k(t, a + 0.6 + i * 0.25, a + 2.2 + i * 0.25, 0, 1, S.ease.out);
+  return (
+    <Env S={S} dur={dur}>
+      <AbsoluteFill style={{background: `linear-gradient(90deg, ${rgba(S.pal.bg, 0.86)} 0%, ${rgba(S.pal.bg, 0.55)} 55%, ${rgba(S.pal.bg, 0.25)} 100%)`}} />
+      <svg width={W} height={H} style={{position: 'absolute'}}>
+        {[-3, -2, -1, 0, 1, 2, 3].map((i) => <ellipse key={'m' + i} cx={cx} cy={cy} rx={Math.abs(i) * R / 3.2 || 1} ry={R} fill="none"
+          stroke={rgba(S.pal.text, S.opacity.grid)} strokeWidth={S.stroke.hair} opacity={g} transform={`rotate(${-12 + 10 * g} ${cx} ${cy})`} />)}
+        {[-2, -1, 0, 1, 2].map((i) => { const y = cy + i * R / 2.6, w = Math.sqrt(Math.max(0, R * R - (y - cy) ** 2));
+          return <line key={'p' + i} x1={cx - w * g} x2={cx + w * g} y1={y} y2={y} stroke={rgba(S.pal.text, S.opacity.grid)} strokeWidth={S.stroke.hair} />; })}
+        <circle cx={cx} cy={cy} r={R} fill="none" stroke={rgba(S.pal.text, 0.35)} strokeWidth={S.stroke.line} opacity={g} />
+        {[0, 1, 2].map((i) => <circle key={i} cx={cx} cy={cy} r={(150 - i * 50) * (1.8 - 0.8 * ring(i))} fill="none" stroke={S.pal.accent} strokeWidth={S.stroke.line} opacity={ring(i) * (0.95 - i * 0.25)} />)}
+        <circle cx={cx} cy={cy} r={7} fill={S.pal.accent_text} opacity={ring(2)} />
+      </svg>
+      <div style={{position: 'absolute', left: S.safe.x, top: H * 0.3, width: W * 0.5}}>
+        {kicker && <Txt S={S} r="label" at={a} color={S.pal.accent_text}>{kicker}</Txt>}
+        <Txt S={S} r="title" at={a + 0.3} maxWidth={W * 0.5} maxLines={2} style={{fontWeight: 800, letterSpacing: '0.04em', marginTop: S.space.gap * 0.6}}>{title}</Txt>
+        <Line S={S} at={a + 0.9} w={180} style={{margin: `${S.space.gap}px 0`}} />
+        {subtitle && <Txt S={S} r="sub" at={a + 1.2} color={S.pal.dim} maxWidth={W * 0.46} maxLines={2}>{subtitle}</Txt>}
+        {(lon != null || place) && <Txt S={S} r="caption" at={a + 1.6} color={S.pal.accent_text} style={{fontFamily: S.font.data, marginTop: S.space.gap * 1.4, letterSpacing: '0.08em'}}>
+          {[place, lat != null ? `${deg(lat, 'B', 'N')} · ${deg(lon, 'Đ', 'T')}` : null].filter(Boolean).join('   ')}</Txt>}
+      </div>
+    </Env>
+  );
+};
+
+const Editorial = ({S, dur, at, title, subtitle, kicker}) => {
+  const t = useT(), a = at[0] ?? 0;
+  const x = S.safe.x + 40, y = H * 0.58;
+  return (
+    <Env S={S} dur={dur}>
+      <AbsoluteFill style={{background: `linear-gradient(0deg, ${rgba(S.pal.bg, 0.88)} 0%, ${rgba(S.pal.bg, 0.5)} 45%, ${rgba(S.pal.bg, 0.1)} 100%)`}} />
+      <div style={{position: 'absolute', left: S.safe.x, top: y - 150}}><Line S={S} at={a} h={380} len={1.2} /></div>
+      <div style={{position: 'absolute', left: x, top: y - 150, width: W * 0.7}}>
+        {kicker && <Txt S={S} r="label" at={a + 0.2} color={S.pal.accent_text}>{kicker}</Txt>}
+        <In S={S} at={a + 0.5} len={1.4}><div style={{fontFamily: S.font.editorial, fontStyle: 'italic', fontWeight: 400, fontSize: Math.min(S.px('title') * 1.2, 170),
+          lineHeight: 1.02, color: S.pal.text, marginTop: S.space.gap}}>{title}</div></In>
+        {subtitle && <Txt S={S} r="sub" at={a + 1.3} color={S.pal.dim} maxWidth={W * 0.6} style={{marginTop: S.space.gap * 1.2, fontFamily: S.font.body}}>{subtitle}</Txt>}
+      </div>
+    </Env>
+  );
+};
+
+export const TITLE = {cinematic: Cinematic, geographic: Geographic, editorial: Editorial};

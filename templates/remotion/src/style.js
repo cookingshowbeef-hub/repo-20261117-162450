@@ -11,8 +11,9 @@ const F = S.fonts || {};
 // V3.0-rc2: typography by role, one decision per film (docpipe/style.py font_roles writes them into style.json):
 // display (titles, big numbers), body (labels, captions), editorial (quotes, italics), data (figures, codes). The old slot
 // names are the same fonts (sans/text = body, serif = editorial, mono = data), so every component follows the art direction.
-// The generic fallbacks below are only for a style.json written before rc2 (old films); a V3 film always has the roles.
-export const SANS = fam(F.body || F.sans, 'sans-serif'), SERIF = fam(F.editorial || F.serif, 'Georgia, serif'), MONO = fam(F.data || F.mono, '"Courier New", monospace');
+// V3 Native: no named fallback font (no Jost / Georgia / Courier New): a role the style.json lacks falls to the generic CSS family
+// and the font gate reports it (FONT_MISSING / FONT_ROLE_MISSING). doc.py writes the roles (docpipe/style.py font_roles).
+export const SANS = fam(F.body || F.sans, 'sans-serif'), SERIF = fam(F.editorial || F.serif, 'serif'), MONO = fam(F.data || F.mono, 'monospace');
 export const ROLE = {display: F.display ? fam(F.display, SANS) : SANS, body: SANS, editorial: SERIF, data: MONO};
 export const DISPLAY = ROLE.display;
 export const FAMILY = {display: F.display ? fam(F.display, SANS) : null, text: F.text || F.body ? fam(F.text || F.body, SANS) : null};   // V3 slots (Style Resolver)

@@ -21,4 +21,4 @@
 - **Đồ họa:** `gfx stills` chỉ render đồ họa mới hoặc đã sửa, gộp chúng vào `stills/_review_N.jpg` (16 khung mỗi ảnh). Chỉ xem các ảnh `_review`; không mở từng PNG, không xem lại khung đã duyệt.
 - Sửa spec bằng Python có `assert` chuỗi gốc, hoặc viết lại cả khối. Ở phim 13, một regex sửa gain trong `audio_spec.py` đã thay nhầm mốc thời gian.
 
-**Phim V3** (template có `src/lib/resolve.js`): trước `overlays`, làm bước Graphics Design Planning cho từng graphic (meta ở phần tử thứ 6 của dòng OV), hero cần spec trước code: `docs/DO_HOA_V3.md`.
+**Phim mới (V3 Native):** `overlays` tự route mọi row vào family hoặc composition riêng; meta ở phần tử thứ 6 của dòng OV chỉ cần khi muốn nói rõ hơn (visual_purpose, layout_variant...). Row không khớp là NEEDS_DESIGN. L3/L4 cần spec + style frame + design QA trước animation: `docs/PRODUCTION_QUICKSTART.md` mục 2, chi tiết `docs/DO_HOA_V3.md`.

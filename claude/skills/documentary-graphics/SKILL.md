@@ -20,7 +20,7 @@ Không đọc cả 8 skill. Không đọc source của kit đã kiểm chứng: 
 
 ```json
 {"primary": "gfx-scientific-mechanism", "secondary": ["gfx-geospatial", "gfx-rich-editorial"], "why": "...",
- "fonts": {"title": "...", "chapter": "...", "label": "...", "data": "...", "map": "...", "body": "...", "caption": "..."},
+ "fonts": {"display": "...", "body": "...", "editorial": "...", "data": "..."}, "fonts_why": "...",
  "palette": {"bg": "#...", "ink": "#...", "accent": "#...", "second": "#..."},
  "per_graphic": {"G04": {"skill": "gfx-rich-editorial", "techniques": ["layer-reveal"], "why": "..."}}}
 ```
@@ -33,7 +33,7 @@ Không mặc định chọn Minimalist, `netflix-cold` hay phong cách Jakarta. 
 - Phim mới có `film.json "gfx_routing": "v3"`: `doc.py <prj> overlays` tự gán cho **mọi row** một cấp L1–L4 và cách vẽ (V3 family + layout, component riêng của phim, hoặc NEEDS_DESIGN). **Không cần viết meta tay** cho từng graphic; meta chỉ để nói rõ hơn (purpose, level, layout).
 - **L1 chức năng** (title, chapter, lower, end text): tối giản được phép. **L2 thích ứng** (chữ, số, danh sách): family V3. **L3 khoa học** (bản đồ, mặt cắt, cơ chế, dữ liệu) và **L4 hero**: composition thật, có dữ liệu/asset, chiều sâu, chất liệu, ánh sáng, motion khi có giá trị giải thích; không bao giờ minimal/wireframe, không chỉ đổi màu/font/token.
 - Cấp tính theo vai trò nội dung (`visual_purpose`, hero spec, `gfx_skills.json per_graphic.level`, kind, toàn màn hình). Không tự hạ cấp để né yêu cầu thiết kế.
-- L3/L4 không có component hay layout phù hợp → **NEEDS_DESIGN**: viết `heroes/G<n>.md` + component trong `src/custom/`, không fallback legacy. Legacy chỉ khi ghi `meta legacy="lý do"` (hoặc phim cũ `compat`).
+- Phim mới chỉ có V3: family (`families/registry.json`: title, end, chapter, lower, words, list, map; kind cũ như stat/quote/bars tự vào family qua `gfxplan.KIND_FAMILY`) hoặc composition riêng `src/custom/`. Không khớp → **NEEDS_DESIGN** (một design task): L1/L2 thì cho row đúng props của family, L3/L4 thì `heroes/G<n>.md` + style frame + composition. Không có legacy (phim cũ `compat` giữ nguyên).
 - **Gate trước animation (L3/L4):** style frame (`06_Graphics/styleframes/<id>_*.png` hoặc `creative.style_frame`) → tự xem → `doc.py <prj> job <id> --design-qa PASS|FAIL --checks layout=…,typography=…,depth=…,detail=…,explains=…,cinematic=…,narration_fit=…,footage_integration=…,science=…`. PASS cần mọi mục pass/na. Thiếu hoặc FAIL thì `job`/`runjob`/`gfx` chặn. Design QA là của Claude; duyệt hình (approvals.json) vẫn là của người dùng.
 
 ## 2. Thiết kế (tự do, theo lời dẫn)
@@ -91,7 +91,7 @@ Công cụ và phiên bản: `TOOL_REGISTRY.json`. Font, glyph và hỗ trợ ti
 - Thư viện font riêng của máy (không có trong repo): `~/.docpipe/public/fonts/FONTS.json`. Hiện có 113 họ UVN, đều có chữ Việt, và đã cài vào Windows.
   - Giấy phép không rõ. Chỉ dùng khi phim cần đúng chất Việt và người dùng đã chọn; ghi `NEEDS_REVIEW (font licence)`.
   - Khai báo giống font khác (`fonts/<file>`): engine tự chép từ thư viện này.
-- Font nào cũng phải có trong `film.json` `gfx.fonts.<slot>` (tên slot tùy ý). Dạng khai báo: `{"family": "<tên trong FONTS.json families>", "fallback": "sans-serif", "files": <chép nguyên families.<tên>.files>}`. Sau đó đồng bộ sang `src/style.json` và `public/fonts`, chạy từ ENGINE: `python -c "from docpipe.ctx import Project; from docpipe.style import write_gfx; write_gfx(Project(r'<thư mục dự án>'))"` (`doc.py <prj> gfx` cũng tự chạy bước này). Không cần đọc `doc.py` hay `style.py`.
+- Font khai báo theo vai trò `display` / `body` / `editorial` / `data` (`gfx_skills.json "fonts"` hoặc `film.json` `gfx.fonts.<vai trò>`); không có font mặc định ngầm (Jost / Georgia / Courier New), chọn có chủ đích cho từng phim. Dạng khai báo: `{"family": "<tên trong FONTS.json families>", "fallback": "sans-serif", "files": <chép nguyên families.<tên>.files>}`. Sau đó đồng bộ sang `src/style.json` và `public/fonts`, chạy từ ENGINE: `python -c "from docpipe.ctx import Project; from docpipe.style import write_gfx; write_gfx(Project(r'<thư mục dự án>'))"` (`doc.py <prj> gfx` cũng tự chạy bước này). Không cần đọc `doc.py` hay `style.py`.
 - Phim tiếng Việt: Jost, Outfit, Cinzel, Bebas Neue, Archivo Black **không có** chữ Việt.
 - Futura chỉ dùng khi người dùng có giấy phép.
 

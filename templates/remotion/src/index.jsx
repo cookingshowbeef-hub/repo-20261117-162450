@@ -1,8 +1,5 @@
 import React, {useEffect, useLayoutEffect, useState} from 'react';
 import {AbsoluteFill, Composition, continueRender, delayRender, registerRoot, staticFile} from 'remotion';
-import {FILM} from './Film';
-import {OVERLAYS} from './Overlays';
-import {LEGACY} from './legacy';
 import {FAMILIES} from './families';
 import {FILM_EXTRA} from './custom';   // not ./film: Windows resolves it to Film.jsx
 import {FONT_FILES, FONT_FAMILIES, ALLOW_FONT_FALLBACK} from './style';
@@ -38,15 +35,23 @@ const QaProbe = ({on}) => {
   return null;
 };
 
-// registry: a V3 family (chapter, words, list, map, lower, title ...) when the graphic or the style names a layout variant,
-// else the component of that kind (film-specific first, then the shared library, then the legacy one-offs)
+// V3 Native: a V3 family (title, end, chapter, words, list, map, lower) when overlays.json routed the row to one, else the
+// film's own composition (src/custom). There is no legacy component: an unrouted kind draws a visible NEEDS_DESIGN frame.
 export const pick = (p) => {
   const fam = FAMILIES[p.v3?.family || p.kind];
   if (fam) {
     const C = fam.render(p);
     if (C) return C;
   }
-  return FILM_EXTRA[p.kind] || FILM[p.kind] || OVERLAYS[p.kind] || LEGACY[p.kind];
+  return FILM_EXTRA[p.kind];
+};
+
+const NeedsDesign = ({kind}) => {
+  console.warn(`NEEDS_DESIGN no V3 family or custom composition draws kind "${kind}"`);
+  return (
+    <AbsoluteFill style={{alignItems: 'center', justifyContent: 'center', border: '6px dashed #E0563F', color: '#E0563F', fontFamily: 'sans-serif', fontSize: 40}}>
+      NEEDS DESIGN · {kind}</AbsoluteFill>
+  );
 };
 
 const Gfx = (p) => {
@@ -55,7 +60,7 @@ const Gfx = (p) => {
   const C = pick(p);
   return (
     <>
-      {C ? <C {...p} /> : <AbsoluteFill style={{background: 'magenta'}} />}
+      {C ? <C {...p} /> : <NeedsDesign kind={p.kind} />}
       <QaProbe on={!!p.qa} />
     </>
   );

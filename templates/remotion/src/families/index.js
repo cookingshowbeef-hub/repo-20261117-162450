@@ -12,9 +12,11 @@ import {WORDS} from './words';
 import {LIST} from './list';
 import {MAP} from './map';
 import {LOWER} from './lower';
+import {TITLE} from './title';
+import {END} from './end';
 import REGISTRY from './registry.json';
 
-const LAYOUTS = {chapter: CHAPTER, words: WORDS, list: LIST, map: MAP, lower: LOWER};
+const LAYOUTS = {title: TITLE, end: END, chapter: CHAPTER, words: WORDS, list: LIST, map: MAP, lower: LOWER};
 
 const Unknown = ({family, variant}) => {
   console.warn(`UNKNOWN_VARIANT ${family}/${variant} (known: ${Object.keys(LAYOUTS[family]).join(', ')})`);

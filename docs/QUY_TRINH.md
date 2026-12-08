@@ -179,10 +179,16 @@ python doc.py 12 gfx G07 G15      # chỉ render lại vài cái
 ```
 
 - **Mật độ theo `rules.gfx_per_min` của style** (`lint` báo nếu lệch). Với `netflix-cold`: **2,5–3 đồ họa mỗi phút**, tức 50–60 đồ họa cho phim 20 phút (người dùng chốt 18/11/2026; phim 13 đạt 2,8). Aral V2 dày hơn (khoảng 45 đồ họa trong 12 phút), đó là mức trần chứ không phải mục tiêu. Phim chỉ có lời dẫn trên footage thì quá trống.
-- Có sẵn các loại: title, chapter, lower, stamp, stat, list, words, quote, define, timeline, map, bars, split_labels, end_text… (trong `Film.jsx` và `Overlays.jsx`). **Màu, font, chuyển động chữ, hạt phim lấy từ style** (`gfx` trong `styles/<tên>.json`, ghi đè được bằng `"gfx"` trong `film.json`); `gfx` tự ghi `src/style.json` trước khi render. Không sửa hằng số màu trong JSX nữa.
+- **Phim mới (V3 Native):** mỗi đồ họa là một V3 family (`families/registry.json`: title, end, chapter, lower, words, list, map) hoặc composition riêng của phim (`src/custom/`). Tên kind cũ vẫn viết được (stat, end_text, timeline, process, checks, split_labels, quote, define, bars, records, stamp) và tự vào family (`gfxplan.KIND_FAMILY`); kind khác là NEEDS_DESIGN. **Màu, font, chuyển động chữ, hạt phim lấy từ style** (`gfx` trong `styles/<tên>.json`, ghi đè được bằng `"gfx"` trong `film.json`); `gfx` tự ghi `src/style.json` trước khi render. Không sửa hằng số màu trong JSX nữa.
 - **Đồ họa toàn màn hình (bản đồ…) phải luôn chuyển động**: camera đẩy chậm hoặc vật thể trượt vào. Đứng yên tối đa 6 s sau nhịp cuối, vì Oymyakon từng có 15 s bản đồ đứng im. Bên dưới chúng có một tấm nền màu, nên b-roll không chớp lộ ra giữa hai bản đồ.
 - Giữa thẻ tựa và thẻ phần đầu tiên phải có ≥ 1,5 s màn đen.
-- **Chỉ duyệt phần đã đổi:** `gfx stills` nhớ dấu của từng đồ họa (`stills/_hash.json`, gồm nội dung đồ họa và mã nguồn Remotion). Lần sau chỉ render và đưa vào `_review_N.jpg` những cái mới hoặc đã sửa; sửa `Film.jsx`/`Overlays.jsx` thì mọi khung được làm lại. Chỉ xem `_review_N.jpg`, không mở từng PNG. Thử trên phim 13: lần đầu 76 khung mất 3 phút; sửa một đồ họa thì 18 giây và một hàng ảnh để xem.
+- **Chỉ duyệt phần đã đổi:** `gfx stills` nhớ dấu của từng đồ họa (`stills/_hash.json`, gồm nội dung đồ họa và mã nguồn Remotion). Lần sau chỉ render và đưa vào `_review_N.jpg` những cái mới hoặc đã sửa; sửa mã dùng chung (families, lib) thì mọi khung được làm lại. Chỉ xem `_review_N.jpg`, không mở từng PNG. Thử trên phim 13: lần đầu 76 khung mất 3 phút; sửa một đồ họa thì 18 giây và một hàng ảnh để xem.
+
+### Phim cũ (01–20): component legacy
+
+- Phim 10–20 có bản `06_Graphics/remotion/src` riêng (`Film.jsx`, `Overlays.jsx`, one-off): sửa trong bản của phim đó, engine không đụng. Phim 01–09 không có remotion trong dự án.
+- Phim không có `film.json "gfx_routing"` chạy chế độ `compat`: row không meta vẽ bằng component cũ như trước, route ghi `LEGACY_ALLOWED`; `status` chỉ khuyên, không chặn. Font giữ slot cũ (sans / serif / mono).
+- Bản gốc các component cũ (đã rời template mới): `templates/legacy_remotion/`. Nâng một phim cũ lên V3 là việc có chủ đích, không làm hàng loạt.
 
 ## 6. Dựng hình và bản nháp
 

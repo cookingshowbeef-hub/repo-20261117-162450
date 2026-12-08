@@ -11,28 +11,7 @@
   "land": "#1E252D",
   "sea": "#0B0E12"
  },
- "fonts": {
-  "sans": {
-   "family": "Jost",
-   "fallback": "sans-serif",
-   "files": [
-    {
-     "file": "fonts/Jost-wght.ttf",
-     "weight": "100 900"
-    }
-   ]
-  },
-  "serif": {
-   "family": "Georgia",
-   "fallback": "\"Times New Roman\", serif",
-   "files": []
-  },
-  "mono": {
-   "family": "Courier New",
-   "fallback": "monospace",
-   "files": []
-  }
- },
+ "fonts": {},
  "motion": {
   "ease_out": [
    0.16,
@@ -56,5 +35,6 @@
  "text_shadow": "0 2px 22px rgba(0,0,0,0.75), 0 1px 3px rgba(0,0,0,0.6)",
  "grain": 0.06,
  "scrim": 1.0,
- "style": "netflix-cold"
+ "style": "netflix-cold",
+ "_fonts": "written by doc.py new / gfx from the film's font roles (display, body, editorial, data); empty in the template on purpose"
 }

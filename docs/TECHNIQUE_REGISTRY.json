@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "Motion techniques, independent of style. A graphic = one style (GFX_DIRECTIONS.md) + several techniques. Our own wording; Lemo refs are pointers only (read the STYLE.md section when the technique is used; never paste it here).",
+  "about": "Motion techniques, independent of style. A graphic = one style (DO_HOA_V3.md section 10) + several techniques. Our own wording; Lemo refs are pointers only (read the STYLE.md section when the technique is used; never paste it here).",
   "lemo": {"repo": "https://github.com/lemomo-ai/lemo-opuscar", "commit": "439b98af08b04400f8fd8a8dd19cd773c0c96532",
     "raw": "https://raw.githubusercontent.com/lemomo-ai/lemo-opuscar/439b98af08b04400f8fd8a8dd19cd773c0c96532/styles/<slug>/STYLE.md",
     "licence": "docs CC BY-NC 4.0 + LICENSE 'Additional permission' (follow/adapt them to make our own films, commercial included; not into a product); code MIT; posters/stills CC BY 4.0; third-party material per demo CREDITS; Clawd excluded. Films we make need no credit."},

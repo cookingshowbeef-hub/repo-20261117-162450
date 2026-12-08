@@ -62,6 +62,8 @@
     ]
    },
    "variants": {
+    "title": "geographic",
+    "end": "credit",
     "chapter": "minimal",
     "lower": "editorial",
     "words": "data-reveal",

@@ -4,7 +4,7 @@
 - hình khối, vật liệu, texture;
 - màu, chữ, bố cục, ánh sáng.
 
-Danh sách style ở `GFX_DIRECTIONS.md`.
+Danh sách hướng thiết kế ở `DO_HOA_V3.md` mục 10.
 
 **Technique** quyết định:
 - camera;

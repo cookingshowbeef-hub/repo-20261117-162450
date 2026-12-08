@@ -1,4 +1,5 @@
-// Shared primitives for every graphic (one copy; Film.jsx, Overlays.jsx, legacy/ and families/ import them).
+// Shared primitives for every graphic (one copy; families/ and src/custom import them; the old Film.jsx / Overlays.jsx that
+// also did are in templates/legacy_remotion).
 // The two scrim/rule sets keep the exact look of the two original libraries (F = Film.jsx / POLE OF COLD, O = Overlays.jsx /
 // PAGPAG), so films built on them render pixel-identical (checked by tools/gfx_qa.py diff against the V2 baseline).
 import React from 'react';

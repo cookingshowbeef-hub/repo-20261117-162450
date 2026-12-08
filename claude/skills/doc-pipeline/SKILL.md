@@ -16,11 +16,12 @@ Engine nằm ở `D:\4. bot\documentary\06. Kịch bản & Công cụ Code - Scr
 | Từng bước, luật dựng | `docs/QUY_TRINH.md` (chỉ mục của chặng đang làm) |
 | Chọn, chỉnh hoặc tạo style | `docs/STYLES.md` |
 | Thiết kế đồ họa theo phong cách tham khảo, tải font theo tên | skill `doc-gfx-styles` |
-| Chọn skill đồ họa (cutaway, bản đồ, cơ chế khoa học...), kit kỹ thuật chuyển động, cấp L1–L4, font theo vai trò | skill `documentary-graphics` (đọc `SKILL_REGISTRY.json` trước; V3 là mặc định cho phim mới, `gfx_routing: v3`) |
+| Chọn skill đồ họa (cutaway, bản đồ, cơ chế khoa học...), kit kỹ thuật chuyển động, cấp L1–L4, font theo vai trò | skill `documentary-graphics` (đọc `SKILL_REGISTRY.json` trước; phim mới chỉ đi V3: family hoặc composition riêng) |
 | Chọn b-roll bằng agent | `docs/PICKER_SONNET.md` |
 | Vẫn thiếu b-roll: clip AI Muse (dự phòng) | `docs/QUY_TRINH.md` mục 3, "Thiếu b-roll" |
 | Chặng 3: kế hoạch hình | `docs/KE_HOACH_HINH.md` |
-| Chặng 3: đồ họa V3 (thiết kế trước, hero spec, dữ liệu mở, QA nhiều khung) | `docs/DO_HOA_V3.md` |
+| Chặng 3: đồ họa V3 (family, thiết kế trước, hero spec, định hướng, QA nhiều khung) | `docs/PRODUCTION_QUICKSTART.md` mục 2, rồi `docs/DO_HOA_V3.md` |
+| Bảo trì phim cũ (01–20, component legacy) | `docs/QUY_TRINH.md` mục "Phim cũ" |
 | Mở timeline, góp ý, lỗi Premiere/Resolve/engine | `docs/TIMELINE_VA_BAI_HOC.md` |
 | Duyệt phim | `docs/QC_CHECKLIST.md` |
 
@@ -50,7 +51,7 @@ python doc.py <prj> style [set <preset | file.json | brief>]   # xem / đổi ph
 python doc.py <prj> voice | timeline | script
 python doc.py <prj> search <set> | pick px:ID="mô tả" ... | fetch | commons | freesound ...
 python doc.py <prj> overlays | gfx stills | gfx
-python doc.py [<prj>] fonts find <tên> | get "<Family>" [--slot sans|serif|mono]   # font miễn phí theo tên (Google Fonts)
+python doc.py [<prj>] fonts find <tên> | get "<Family>" [--slot display|body|editorial|data]   # font miễn phí theo tên (Google Fonts)
 python doc.py <prj> music make <cue> "<prompt>" | music lib <từ khóa> | music credits
 python doc.py <prj> lint           # mọi lỗi kế hoạch trong một lần, không ghi gì; sửa đến khi sạch
 python doc.py <prj> build          # timeline + overlays + edit, khi lint đã sạch
@@ -85,7 +86,7 @@ python doc.py <prj> xmlcheck      # kiểm XML Premiere sau premiere (không s�
   - **Ở mỗi chặng chạy `doc.py <prj> style` và làm theo `rules` + `notes` của style đó.** Không áp con số của `netflix-cold` cho phim style khác.
   - Mặc định `netflix-cold`: đồ họa khoảng 2,5–3 mỗi phút (định hướng mềm theo nội dung, không phải quota: không thêm graphic chỉ để đủ số), nhạc phủ ≥ 85% thời lượng lời dẫn, nhạc thấp hơn giọng khoảng 15 dB.
   - Chỉnh riêng một phim thì ghi đè trong `film.json`. Style mới thì `"extends"` từ style gần nhất và render still cho người dùng duyệt (`STYLES.md`).
-  - Không sửa hằng số màu/font trong `Film.jsx`/`Overlays.jsx` của phim mới: chúng đọc `src/style.json`. Phim cũ giữ nguyên.
+  - Font theo 4 vai trò display / body / editorial / data (art direction chọn, `gfx_skills.json`); không sửa hằng số màu/font trong JSX.
   - **Người dùng nêu tên font thì tự tải, không hỏi lại** (`doc.py <prj> fonts get`). Font thương mại thì dùng bản miễn phí gần giống mà lệnh gợi ý; phim tiếng Việt phải dùng font có chữ Việt. Chi tiết: skill `doc-gfx-styles`.
 - **Key API** đọc lúc chạy (biến môi trường, rồi `%USERPROFILE%\.docpipe\keys.env`).
   - Thiếu key: ghi vào `## Chờ người dùng`. Key người dùng đưa chỉ thêm vào `keys.env`.
@@ -161,22 +162,10 @@ Phim 13 làm trọn trong một session tốn ~70–110% hạn mức 5 giờ c�
 
 ## Tiết kiệm token
 
-- **Model:**
-  - Opus chỉ dùng cho việc viết và suy luận (chặng 1, sửa engine);
-  - chặng 2–4 và mọi subagent dùng Sonnet (`CLAUDE_CODE_SUBAGENT_MODEL=claude-sonnet-5-5` đã đặt trong settings; alias `sonnet` của CLI vẫn là bản 5.0), hoặc Haiku nếu việc đơn giản;
-  - chọn model khi mở session, không đổi giữa chừng: đổi model làm mất cache.
-- **Subagent mỗi con một việc**, xong là trả kết quả (≤ 10 dòng). Không để subagent chờ việc: cache của nó hết sau 5 phút.
-- **Trả lời ngắn.** Không nhắc lại nội dung file hay output lệnh. Không dán lại toàn văn lời dẫn vào hội thoại.
-- **Đọc ít:**
-  - dùng `tail` / `grep` thay vì in cả file JSON hay log;
-  - không `ls` thư mục ứng viên (hàng nghìn tên file): dùng `wc -l` hoặc `grep -c`.
-- **Phiên chính không tự xem bảng ảnh** (b-roll lẫn Commons):
-  - mỗi agent `model: "sonnet"` nhận 2–3 bộ theo `docs/PICKER_SONNET.md`;
-  - bảng ảnh nhỏ: `python ENGINE/tools/mini_sheets.py "<thư mục dự án>" intro,birth 4`, tối đa 4 ứng viên mỗi từ khóa, 48 ô mỗi bảng;
-  - không mở `sheet_N.jpg` cỡ lớn;
-  - nghi lựa chọn nào thì hỏi lại agent bằng SendMessage.
-- **Lệnh chạy lâu chạy nền** (`commons`, `search`, `fetch`, `gfx`, `review`), không thăm dò log liên tục. Trong lúc chờ, làm việc khác của cùng chặng.
-- **Lint trước build**, gom mọi lỗi trong một lần (`KE_HOACH_HINH.md`).
+- Opus chỉ cho chặng 1 và sửa engine; chặng 2–4 và subagent dùng Sonnet 5.5 (`CLAUDE_CODE_SUBAGENT_MODEL`), chọn model khi mở session, không đổi giữa chừng.
+- Subagent mỗi con một việc, trả ≤ 10 dòng. Trả lời ngắn, không dán lại file, output hay lời dẫn.
+- Đọc ít: `tail` / `grep` / `wc -l`, không `ls` thư mục ứng viên, không tự mở bảng ảnh lớn (agent Sonnet theo `docs/PICKER_SONNET.md`, `tools/mini_sheets.py`).
+- Lệnh lâu (`commons`, `search`, `fetch`, `gfx`, `review`) chạy nền, không poll. `lint` gom mọi lỗi trước `build`.
 
 ## Sửa engine
 

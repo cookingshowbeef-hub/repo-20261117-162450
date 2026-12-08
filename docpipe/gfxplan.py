@@ -7,7 +7,7 @@ Overlay rows in overlay_spec.OV may carry a 6th element, a dict of V3 meta (all 
   style_family      a key of the style's design.families;   reference_id: a key of design.references (a Lemo / reference look)
   design_level      1 functional | 2 adaptive | 3 scientific | 4 hero (3 and 4: a spec in 04_Scripts_Code/heroes/<id>.md,
                     a style frame and a design QA before animation; see route() below)
-  legacy            "why": draw this row with the old component on purpose (V3 films only; the reason is printed)
+  legacy            "why": old component on purpose - compat films only (a V3 film reports NEEDS_DESIGN instead)
   engine            remotion | hyperframes
   presentation_mode overlay | fullscreen | split | inset | footage-integrated
   composition, visual_depth (0-3), asset_requirements [paths under public/], animation_beats {name: beat}, scientific_source,
@@ -16,10 +16,10 @@ The meta goes to overlays.json "meta" and to the props as p.v3.
 
 Routing (V3.0-rc2): film.json "gfx_routing": "v3" (every new film) resolves EVERY row, meta or not - route() gives its quality
 level L1-L4 (from the content role: visual_purpose, kind, full screen, a custom component; never from the kind alone when the
-row says more), the V3 family + layout variant when one fits the row's props, the film's own custom component, or NEEDS_DESIGN.
-An L3/L4 graphic is never sent to a legacy component or to a "minimal" layout without being told (meta legacy="why"); L1/L2
-may use the old component when no family fits (reported as LEGACY_FUNCTIONAL). Films without "gfx_routing" (made before rc2)
-keep the old behaviour: rows without meta are drawn exactly as before ("compat").
+row says more), the V3 family + layout variant when one fits the row's props (old kinds reach a family through KIND_FAMILY),
+the film's own custom component, or NEEDS_DESIGN (a design task, never a dead end). V3 Native: a v3 film has no legacy
+component at all, and an L3/L4 graphic never gets a "minimal" layout. Films without "gfx_routing" (made before rc2) keep the
+old behaviour: rows without meta are drawn exactly as before ("compat").
 
 Density (user decision 07/12/2026): content graphics 1.8-3.0 per minute (soft; never add graphics to reach it), identity
 graphics (title, chapter, lower thirds, stamps, end text) counted apart; both count and on-screen time. Text cards whose words
@@ -142,7 +142,85 @@ SCIENTIFIC = {"map", "cross", "insar", "fig", "ruler", "relsea", "split_labels",
 ADAPTIVE = TEXT_KINDS | {"compare", "stat", "number", "quote", "checks"}
 EXPLAINING = {"explain", "evidence", "compare"}
 # old props -> family props, for rows written before the families (same meaning, other names)
-PROP_MAP = {"lower": {"text": "name", "sub": "role", "title": "name"}, "chapter": {"subtitle": "sub"}}
+PROP_MAP = {"lower": {"text": "name", "sub": "role", "title": "name"}, "chapter": {"subtitle": "sub", "small": "sub"}, "list": {"head": "title"}}
+
+
+# V3 Native: kinds without a family of their own name the family (and layout) that draws them, with an adapter that turns
+# the row's props into the family's props (the row keeps its own props too). A kind not here and not a family -> NEEDS_DESIGN.
+_NUM = re.compile(r"^\s*(≈|~|>|<|khoảng|gần|hơn|trên|dưới|about|over|under|nearly)?\s*([\d.,]+)(?:\s*[–—-]\s*([\d.,]+))?\s*(.*)$", re.I)
+
+
+def _lang(P):
+    return str(((P.cfg.get("voice") or {}).get("language") or P.cfg.get("language") or "en")).lower()[:2]
+
+
+def _num(txt, lang):
+    """'1.234,5' (vi) / '1,234.5' (en) -> (value, decimals); None if it is not a number."""
+    dec, th = (",", ".") if lang == "vi" else (".", ",")
+    if lang == "vi" and txt.count(".") == 1 and "," not in txt and len(txt.split(".")[1]) != 3:
+        dec, th = ".", ","                                  # '2.5' in a Vietnamese script: a decimal point, not thousands
+    t = txt.replace(th, "")
+    try:
+        v = float(t.replace(dec, "."))
+    except ValueError:
+        return None
+    d = len(t.split(dec)[1]) if dec in t else 0
+    return (int(v) if d == 0 else v), d
+
+
+def _stat(P, p):
+    """legacy stat {big, sub, src} -> words/data-reveal {prefix, value, to, unit, decimals, context, src, locale}, or
+    words/keyword-reveal when the big line is not a number ("Hàng triệu")."""
+    big, lang = str(p.get("big", "")).strip(), _lang(P)
+    m = _NUM.match(big)
+    a = _num(m.group(2), lang) if m else None
+    b = _num(m.group(3), lang) if m and m.group(3) else None
+    if not a:
+        return "keyword-reveal", {"keyword": big, "lines": [x for x in (big, p.get("sub")) if x]}
+    out = {"value": a[0], "decimals": max(a[1], b[1] if b else 0), "unit": m.group(4).strip(), "locale": "vi-VN" if lang == "vi" else "en-US",
+           "prefix": (m.group(1) + " ") if m.group(1) else ""}
+    if b:
+        out["to"] = b[0]
+    if p.get("sub"):
+        out["context"] = p["sub"]
+    if p.get("src"):
+        out["src"] = p["src"]
+    return "data-reveal", out
+
+
+def _pairs(x):
+    return [list(r) if isinstance(r, (list, tuple)) else [r, ""] for r in (x or [])]
+
+
+def _records(P, p):
+    """legacy records rows [place, value text, date, colour] -> list/bars rows {label, value, shown, note}."""
+    rows, lang = [], _lang(P)
+    for r in _pairs(p.get("rows")):
+        m = re.search(r"([−-]?)\s*([\d.,]+)", str(r[1]))
+        n = _num(m.group(2), lang) if m else None
+        if not n:
+            return None, {}
+        rows.append({"label": r[0], "value": (-1 if m.group(1) else 1) * n[0], "shown": str(r[1]), "note": r[2] if len(r) > 2 else ""})
+    return "bars", dict(rows=rows, **({"sub": p["note"]} if p.get("note") else {}))
+
+
+KIND_FAMILY = {   # kind: (family, layout or None, adapter(P, props) -> (layout or None, family props))
+    "title": ("title", None, None),
+    "end_text": ("end", None, None),
+    "stat": ("words", None, _stat),
+    "timeline": ("list", "timeline", lambda P, p: (None, {"events": [{"t": m[0], "text": m[1] if len(m) > 1 else ""} for m in _pairs(p.get("marks"))],
+                                                         **({"cursor": p["steps"]} if p.get("steps") else {})})),
+    "process": ("list", "process", lambda P, p: (None, {"active": p["at_step"]} if p.get("at_step") is not None else {})),
+    "checks": ("list", "standard", lambda P, p: (None, {"items": _pairs(p.get("rows")), "marker": "check"})),
+    "split_labels": ("words", "conceptual-comparison", lambda P, p: (None, {
+        "left": {"term": (p.get("left") or [""])[0], "points": list((p.get("left") or [])[1:])},
+        "right": {"term": (p.get("right") or [""])[0], "points": list((p.get("right") or [])[1:])}})),
+    "quote": ("words", "quote", None),
+    "define": ("words", "definition", lambda P, p: (None, {"term": p.get("word")} if p.get("word") else {})),
+    "bars": ("list", "bars", lambda P, p: (None, {"rows": [{"label": r[0], "value": r[1]} for r in _pairs(p.get("rows"))]})),
+    "records": ("list", None, _records),
+    "stamp": ("lower", "stamp", None),
+}
 
 
 def routing_mode(P):
@@ -214,16 +292,19 @@ def _fits(var, props):
 
 def route(P, gfx, kind, meta, p, design=None):
     """how this row is drawn. Returns {level, level_name, why, engine: family|custom|legacy, family, layout_variant,
-    state: OK | LEGACY_FUNCTIONAL | LEGACY_ALLOWED | NEEDS_DESIGN, note, props (family props when renamed)}."""
+    state: OK | NEEDS_DESIGN (v3) | LEGACY_ALLOWED (compat films only), note, props (family props when renamed)}."""
     meta = dict(meta or {})
     lvl, why = level_of(P, gfx, kind, meta, p)
     r = {"level": lvl, "level_name": LEVEL_NAME[lvl], "why": why, "mode": routing_mode(P)}
-    fam_name = meta.get("family", kind)
+    adapted = []
+    fam_name, fixed, adapt = meta.get("family") or KIND_FAMILY.get(kind, (kind, None, None))[0], None, None
+    if not meta.get("family") and kind in KIND_FAMILY:
+        _, fixed, adapt = KIND_FAMILY[kind]
     fams = registry(P).get("families", {})
     if design is None:
         sj = _read_json(P.p("06_Graphics", "remotion", "src", "style.json")) or {}
         design = (sj.get("design") or {})
-    if meta.get("legacy"):
+    if meta.get("legacy") and r["mode"] == "compat":
         return dict(r, engine="legacy", state="LEGACY_ALLOWED", note=f"legacy on purpose: {meta['legacy']}")
     if kind in custom_kinds(P):
         return dict(r, engine="custom", family=None, state="OK", note="film's own component (src/custom)")
@@ -235,9 +316,16 @@ def route(P, gfx, kind, meta, p, design=None):
         for a, b in PROP_MAP.get(fam_name, {}).items():
             if a in props and b not in props:
                 props[b] = props[a]
-        want = meta.get("layout_variant")
+        if adapt:
+            v, extra = adapt(P, p)
+            fixed = fixed or v
+            if v is None and not extra:
+                fixed = None
+            props.update(extra)                          # the family's shape wins (bars rows [[l, v]] -> [{label, value}])
+            adapted = sorted(extra)
+        want = meta.get("layout_variant") or fixed
         if want:
-            return dict(r, engine="family", family=fam_name, layout_variant=want, state="OK", props=props, note="variant named in meta")
+            return dict(r, engine="family", family=fam_name, layout_variant=want, state="OK", props=props, adapted=adapted, note="variant named in meta" if meta.get("layout_variant") else f"{kind} -> {fam_name}/{want}")
         order = [design.get("variants", {}).get(fam_name)] + list(variants)
         for v in dict.fromkeys(x for x in order if x):
             if v not in variants:
@@ -246,14 +334,14 @@ def route(P, gfx, kind, meta, p, design=None):
                 continue                                   # never a minimal layout for a scientific / hero graphic
             if _fits(variants[v], props):
                 note = "style default" if v == order[0] else f"first layout that fits the props (style default {order[0]!r} does not)"
-                return dict(r, engine="family", family=fam_name, layout_variant=v, state="OK", props=props, note=note)
+                return dict(r, engine="family", family=fam_name, layout_variant=v, state="OK", props=props, adapted=adapted, note=note)
         miss = f"no {fam_name} layout fits the props {sorted(k for k in p if k not in ('kind', 'dur', 'at'))}"
     else:
         miss = f"no V3 family or film component draws kind {kind!r}"
     if r["mode"] == "compat":
         return dict(r, engine="legacy", state="LEGACY_ALLOWED", note="film made before rc2 (compat): old component, as before")
-    if lvl <= 2:
-        return dict(r, engine="legacy", state="LEGACY_FUNCTIONAL", note=f"{miss}: old component allowed for an L{lvl} graphic")
-    return dict(r, engine=None, state="NEEDS_DESIGN",
-                note=f"{miss}: L{lvl} graphic - design it (heroes/G{gfx:02d}.md, style frame, src/custom) or give family props;"
-                     " no silent legacy fallback")
+    # V3 Native: no old component for a new film. The design task says what to make: family props for L1-L2, a composition for L3-L4
+    if meta.get("legacy"):
+        miss = f"meta asks for the old component ({meta['legacy']}), which V3 films do not have"
+    how = "give the row family props (registry.json) or a src/custom component" if lvl <= 2 else         f"design it (heroes/G{gfx:02d}.md, style frame, src/custom composition)"
+    return dict(r, engine=None, state="NEEDS_DESIGN", note=f"{miss}: L{lvl} graphic - {how}; no legacy fallback")

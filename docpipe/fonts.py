@@ -3,9 +3,9 @@
   doc.py fonts find <name>                                  closest families: category, Vietnamese yes/no, weights, licence
   doc.py fonts get "<Family>" [--weights 300,400,700] [--italic]
         -> templates/remotion/public/fonts/ (shared: any style.json can then name "fonts/<file>")
-  doc.py <prj> fonts get "<Family>" [--slot sans|serif|mono] [--weights ...] [--italic] [--force]
+  doc.py <prj> fonts get "<Family>" [--slot display|body|editorial|data (V3) | sans|serif|mono (old films)] [--weights ...] [--italic] [--force]
         -> 04_Scripts_Code/fonts/ + film.json gfx.fonts.<slot> (and gfx.fonts_vi.<slot> for a Vietnamese film);
-           then  doc.py <prj> gfx stills  shows it. Default slot: serif for serif fonts, else sans.
+           then  doc.py <prj> gfx stills  shows it. Default: V3 film editorial (serif) / data (mono) / display; old film serif / mono / sans.
 
 Only open-licence fonts: the catalogue is Fontsource's (Google Fonts and other OFL fonts, cached for 7 days in
 ~/.docpipe/fontsource.json); the files are the full TTFs of github.com/google/fonts (every glyph in one file, as Remotion
@@ -186,9 +186,13 @@ def run(P, args):
                            capture_output=True, text=True, encoding="utf-8")
         print("\n".join(l for l in r.stdout.splitlines() if l.startswith(("->", "!"))) or r.stderr.strip())
         return
-    slot = o["slot"] or ("serif" if f.get("category") == "serif" else "mono" if f.get("category") == "monospace" else "sans")
     fp = os.path.join(P.code, "film.json")
     cfg = json.load(open(fp, encoding="utf-8"))
+    cat = f.get("category")
+    if str(cfg.get("gfx_routing") or "").lower() == "v3":   # V3 films: a font role (--slot display|body|editorial|data)
+        slot = o["slot"] or ("editorial" if cat == "serif" else "data" if cat == "monospace" else "display")
+    else:                                                 # compat films keep the old slots
+        slot = o["slot"] or ("serif" if cat == "serif" else "mono" if cat == "monospace" else "sans")
     g = cfg.setdefault("gfx", {})
     g.setdefault("fonts", {})[slot] = entry
     if has_vi:

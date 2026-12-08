@@ -49,7 +49,7 @@ D3, MapLibre và Turf **chưa cài**. Chỉ cài khi một graphic cần (`TOOL_
 
 **Code mẫu:**
 - `templates/remotion/src/families/map.jsx`;
-- các pilot bản đồ Jakarta (`docs/GFX_V3_REPORT.md`).
+- các pilot bản đồ Jakarta (`docs/archive/GFX_V3_REPORT.md`).
 
 **QA riêng:**
 - bbox và toạ độ khớp nhau;

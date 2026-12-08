@@ -259,12 +259,15 @@ def font_roles(P, g, vi):
     import copy
     src = {}
     PREF = {"display": ("display",), "body": ("body", "text", "sans"), "editorial": ("editorial", "serif"), "data": ("data", "mono")}
-    def take(fonts, where):                          # within one source the role name beats its old alias; later sources win
-        for role, keys in PREF.items():
+    # the style itself counts by role name only: its old slots (sans Jost, serif Georgia, mono Courier New) stay for compat
+    # films and are never taken as a V3 role by default. The art direction and film.json may still use the old names.
+    STYLE_PREF = {"display": ("display",), "body": ("body", "text"), "editorial": ("editorial",), "data": ("data",)}
+    def take(fonts, where, pref=PREF):               # within one source the role name beats its old alias; later sources win
+        for role, keys in pref.items():
             k = next((k for k in keys if (fonts or {}).get(k)), None)
             if k:
                 src[role] = (copy.deepcopy(font_entry(fonts[k])), where + (f" ({k})" if k != role else ""))
-    take(g.get("fonts"), "style")
+    take(g.get("fonts"), "style", STYLE_PREF)
     ad = {}
     try:
         ad = (json.load(open(os.path.join(P.code, "gfx_skills.json"), encoding="utf-8")).get("fonts") or {})

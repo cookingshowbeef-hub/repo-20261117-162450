@@ -2,10 +2,13 @@
 // necessity check in KE_HOACH_HINH.md): a keyword, a number with its scale, a label pinned to the picture, two ideas set
 // against each other, a definition with a visual. Layouts:
 //   keyword-reveal         {lines: [...], keyword: "word"}  (not `key`: React keeps that prop)  one word large behind a mask, the rest small around it
-//   data-reveal            {value, unit, from, decimals, of, context, src}  the number counts up, a bar shows it against `of`
+//   data-reveal            {value, to, unit, from, decimals, of, context, src, prefix, locale}  the number counts up (a range when
+//                          `to` is set: both ends count), a bar shows it against `of`; locale formats it (vi-VN: 1.234,5)
 //   tracked-annotation     {text, sub, target: [x, y], side}  ring on a point of the footage, an elbow leader, the label types on
 //   conceptual-comparison  {left: {term, points}, right: {term, points}, relation: "vs" | "≠" | "→" | "="}
 //   visual-definition      {term, pron, definition, visual: {image | path, viewBox, caption}}  needs its visual (MISSING_ASSET)
+//   quote                  {lines: [...], by}  a spoken or written line in the editorial role, a tall mark, attribution after it
+//   definition             {term, pron, senses: [...], lang}  dictionary entry without a picture: term large, senses numbered
 import React from 'react';
 import {AbsoluteFill, Img} from 'remotion';
 import {Env, Txt, In, Line, Backdrop, Missing, assetUrl, rgba, role, k, useT, W, H} from './kit';
@@ -30,24 +33,28 @@ const KeywordReveal = ({S, dur, at, lines = [], keyword}) => {
   );
 };
 
-const DataReveal = ({S, dur, at, value, unit, from = 0, decimals = 0, of, context, src, prefix = ''}) => {
+const DataReveal = ({S, dur, at, value, to, unit, from = 0, decimals = 0, of, context, src, prefix = '', locale = 'en-US'}) => {
   const t = useT(), a = at[0] ?? 0, M = S.space;
-  const u = k(t, a + 0.2, a + 0.2 + 1.8, 0, 1, S.ease.inout);
-  const v = from + (Number(value) - from) * u;
-  const num = `${prefix}${v.toLocaleString('en-US', {minimumFractionDigits: decimals, maximumFractionDigits: decimals})}`;
+  const u = k(t, a + 0.2, a + 1.5, 0, 1, S.ease.out);   // settled well before the peak frame
+  const fmt = (x) => x.toLocaleString(locale, {minimumFractionDigits: decimals, maximumFractionDigits: decimals});
+  const lo = from + (Number(value) - from) * u;
+  const num = `${prefix}${fmt(lo)}${to != null ? ` – ${fmt(from + (Number(to) - from) * u)}` : ''}`;
   const nst = role(S, 'number');
   const share = of ? Math.max(0, Math.min(1, Number(value) / Number(of))) : null;
   return (
     <Env S={S} dur={dur}>
       <Backdrop S={S} side="left" box={{x: M.margin_x - M.pad, y: H * 0.28 - M.pad, w: 980, h: H * 0.46}} />
+      {(S.background === 'scrim') && <AbsoluteFill style={{opacity: k(t, a - 0.3, a + 0.4, 0, 1, S.ease.out),
+        background: `radial-gradient(ellipse 760px 380px at ${M.margin_x + 330}px ${H * 0.28 + 150}px, rgba(0,0,0,${S.opacity.scrim * 0.6}) 0%, rgba(0,0,0,0) 100%)`}} />}
       <div style={{position: 'absolute', left: M.margin_x, top: H * 0.28, width: 940}}>
+        <Line S={S} at={a} w={120} weight="bold" style={{marginBottom: M.gap}} />
         <In S={S} at={a}><div style={{...nst, color: S.pal.text, fontVariantNumeric: 'tabular-nums', lineHeight: 1, whiteSpace: 'nowrap'}}>
-          {num}<span style={{...role(S, 'sub'), color: S.pal.accent_text, marginLeft: 18}}>{unit}</span></div></In>
+          {num}{unit && <span style={{...nst, fontSize: Math.round(nst.fontSize * 0.42), fontWeight: Math.min(nst.fontWeight, 600), color: S.pal.accent_text, marginLeft: '0.3em'}}>{unit}</span>}</div></In>
         {share != null && (
           <div style={{marginTop: M.gap * 1.4, width: 860, height: 14, background: rgba(S.pal.text, S.opacity.grid)}}>
             <div style={{width: `${share * 100 * u}%`, height: '100%', background: S.pal.warm}} />
           </div>)}
-        {share != null && <Txt S={S} r="caption" at={a + 1.4} color={S.pal.dim} style={{marginTop: 10}}>{`of ${Number(of).toLocaleString('en-US')} ${unit || ''}`}</Txt>}
+        {share != null && <Txt S={S} r="caption" at={a + 1.4} color={S.pal.dim} style={{marginTop: 10}}>{`/ ${Number(of).toLocaleString(locale)} ${unit || ''}`}</Txt>}
         {context && <Txt S={S} r="body" at={(at[1] ?? a + 1.0)} maxWidth={900} maxLines={3} style={{marginTop: M.gap}}>{context}</Txt>}
         {src && <Txt S={S} r="caption" at={a + 1.6} color={S.pal.dim} maxWidth={900} style={{marginTop: M.gap}}>{src}</Txt>}
       </div>
@@ -133,5 +140,43 @@ const VisualDefinition = ({S, dur, at, term, pron, definition, visual = {}, labe
   );
 };
 
-export const WORDS = {'keyword-reveal': KeywordReveal, 'data-reveal': DataReveal, 'tracked-annotation': TrackedAnnotation,
+const Quote = ({S, dur, at, lines = [], by}) => {
+  const t = useT(), a = at[0] ?? 0, M = S.space;
+  const size = Math.min(S.px('head') * 0.7, 66);
+  const last = at[lines.length - 1] ?? a + 0.5 + (lines.length - 1) * 0.9;
+  return (
+    <Env S={S} dur={dur}>
+      <Backdrop S={S} side="left" box={{x: M.margin_x - M.pad, y: H * 0.24, w: W * 0.66, h: H * 0.52}} />
+      <div style={{position: 'absolute', left: M.margin_x, top: H * 0.22, fontFamily: S.font.editorial, fontSize: 260, lineHeight: 1, color: S.pal.accent,
+        opacity: 0.55 * k(t, a, a + 0.8, 0, 1, S.ease.out)}}>“</div>
+      <div style={{position: 'absolute', left: M.margin_x + 150, top: H * 0.32, width: W * 0.58}}>
+        {lines.map((l, i) => <In key={i} S={S} at={at[i] ?? a + 0.3 + i * 0.9} len={1.0}>
+          <div style={{fontFamily: S.font.editorial, fontStyle: 'italic', fontSize: size, lineHeight: 1.25, color: S.pal.text, marginBottom: M.gap * 0.5}}>{l}</div></In>)}
+        {by && <div style={{display: 'flex', alignItems: 'center', gap: M.gap, marginTop: M.gap}}>
+          <Line S={S} at={last + 0.6} w={60} />
+          <Txt S={S} r="label" at={last + 0.8} color={S.pal.dim}>{by}</Txt></div>}
+      </div>
+    </Env>
+  );
+};
+
+const Definition = ({S, dur, at, term, pron, senses = [], lang}) => {
+  const a = at[0] ?? 0, M = S.space;
+  return (
+    <Env S={S} dur={dur}>
+      <Backdrop S={S} side="left" box={{x: M.margin_x - M.pad, y: H * 0.22, w: W * 0.6, h: H * 0.56}} />
+      <div style={{position: 'absolute', left: M.margin_x, top: H * 0.26, width: W * 0.56}}>
+        {lang && <Txt S={S} r="label" at={a} color={S.pal.accent_text}>{lang}</Txt>}
+        <Txt S={S} r="title" at={a + 0.15} maxWidth={W * 0.56} maxLines={1} style={{marginTop: M.gap * 0.5}}>{term}</Txt>
+        {pron && <Txt S={S} r="sub" at={a + 0.45} color={S.pal.dim} style={{fontStyle: 'normal'}}>{pron}</Txt>}
+        <Line S={S} at={a + 0.6} w={220} style={{margin: `${M.gap}px 0`}} />
+        {senses.map((x, i) => <div key={i} style={{display: 'flex', gap: M.gap, marginBottom: M.gap * 0.6}}>
+          <Txt S={S} r="label" at={(at[i + 1] ?? a + 0.9 + i * 0.7)} color={S.pal.accent_text} style={{fontFamily: S.font.data, minWidth: 40}}>{String(i + 1)}</Txt>
+          <Txt S={S} r="body" at={(at[i + 1] ?? a + 0.9 + i * 0.7) + 0.1} maxWidth={W * 0.5} maxLines={2} style={{fontFamily: S.font.editorial, fontStyle: 'italic'}}>{x}</Txt></div>)}
+      </div>
+    </Env>
+  );
+};
+
+export const WORDS = {quote: Quote, definition: Definition, 'keyword-reveal': KeywordReveal, 'data-reveal': DataReveal, 'tracked-annotation': TrackedAnnotation,
   'conceptual-comparison': ConceptualComparison, 'visual-definition': VisualDefinition};

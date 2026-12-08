@@ -4,8 +4,10 @@ Row: (GFX number, kind, [beats], end, props)
 Beats:  "a1_07:picks"        onset of that phrase in line a1_07 (plain words; numbers as the transcript writes them, often digits)
         "@a1_07" / "^a1_07"  start / end of the line, with an offset: "@a1_07-3.8", "^c0_12+0.4"
 End:    a beat (the graphic ends just before it) or "+5" (seconds after the start)
-Kinds come from 06_Graphics/remotion/src (Film.jsx + Overlays.jsx): title, chapter, lower, stamp, stat, list, words, quote, define,
-timeline, map, bars, split_labels, end_text, ... Each component gets the props plus dur (s) and at (beat times, s from its start).
+Kinds are drawn by the V3 families (06_Graphics/remotion/src/families/registry.json: title, end, chapter, lower, words, list,
+map) or the film's own compositions (src/custom). Older kind names still work and reach a family (docpipe/gfxplan.py
+KIND_FAMILY: stat, end_text, timeline, process, checks, split_labels, quote, define, bars, records, stamp); anything else is a
+design task (NEEDS_DESIGN). Each component gets the props plus dur (s) and at (beat times, s from its start).
 Full-screen kinds (film.json edit.full_kinds, e.g. map) get a plain plate under them in the edit.
 House style: about 45 graphics in a 20-minute film (≥ 2 per minute), full-screen graphics move the whole time they are up.
 """

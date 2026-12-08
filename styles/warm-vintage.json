@@ -55,6 +55,8 @@
     "style": "draw"
    },
    "variants": {
+    "title": "editorial",
+    "end": "epigraph",
     "chapter": "layered",
     "lower": "editorial",
     "words": "visual-definition",

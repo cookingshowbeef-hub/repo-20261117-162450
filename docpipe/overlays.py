@@ -6,7 +6,7 @@ OV rows: (gfx number, kind, [beats], end, props[, meta]). Map cameras may name p
 meta (V3, optional): design plan of the graphic - family, layout_variant, visual_purpose, design_level, engine, ... (see
 docpipe/gfxplan.py); validated here, written to overlays.json "meta" and to the props as p.v3.
 Routing (rc2): every row gets overlays.json "route" (level L1-L4, family/custom/legacy, state). In a "gfx_routing": "v3" film
-the route is also written into p.v3 (family + layout_variant, or legacy), so no row needs hand-written meta; NEEDS_DESIGN rows
+the route is also written into p.v3 (family + layout_variant; never legacy in a v3 film), so no row needs hand-written meta; NEEDS_DESIGN rows
 are listed here and refused by doc.py gfx / runjob until they are designed. "compat" films (made before rc2) draw as before.
 Checks: every beat found, no two graphics overlapping (counter excepted), beats inside each graphic's life, full-screen kinds held
 at most overlay.full_hold s past their last beat.  A row may set props full_hold=<s> for itself.
@@ -105,8 +105,9 @@ def run(P, args):
         o["route"] = {k: v for k, v in r.items() if k != "props"}
         if mode == "v3":
             v3 = dict(o["p"].get("v3") or {}, design_level=r["level"])
+            v3.pop("legacy", None)                              # V3 Native: a meta "legacy" is reported, never obeyed
             if r["engine"] == "family":
-                o["p"].update({k: v for k, v in r["props"].items() if k not in o["p"]})   # family names of old props
+                o["p"].update({k: v for k, v in r["props"].items() if k not in o["p"] or k in r.get("adapted", ())})   # family props of old kinds
                 v3.update(family=r["family"], layout_variant=r["layout_variant"])
             elif r["engine"] == "legacy":
                 v3["legacy"] = r["note"]                        # the families router leaves it to the old component

@@ -4,6 +4,7 @@
 //   editorial         a band behind the text, kicker label above, the main line in the head role, an accent tab
 //   geographic        place + coordinates readout + small compass tick, mono numbers
 //   scientific-label  specimen tag: common name, italic latin name, a measured scale tick, a code
+//   stamp             {text, sub}  a time / place / file stamp typed on in the data role at the top left, a thin frame
 import React from 'react';
 import {Env, Txt, Line, Backdrop, rgba, k, useT, W, H} from './kit';
 
@@ -90,4 +91,18 @@ const ScientificLabel = ({S, dur, at, name, latin, code, scale, side}) => {
   );
 };
 
-export const LOWER = {minimal: alias(Minimal), editorial: alias(Editorial), geographic: alias(Geographic), 'scientific-label': alias(ScientificLabel)};
+const Stamp = ({S, dur, at, text = '', sub}) => {
+  const t = useT(), a = at[0] ?? 0, M = S.space;
+  const f = k(t, a - 0.2, a + 0.3, 0, 1, S.ease.out);
+  return (
+    <Env S={S} dur={dur}>
+      <div style={{position: 'absolute', left: M.margin_x, top: M.margin_y, padding: `${M.pad * 0.5}px ${M.pad * 0.8}px`, opacity: f,
+        border: `${S.stroke.line}px solid ${rgba(S.pal.text, 0.6)}`, background: rgba(S.pal.bg, S.opacity.panel * 0.7)}}>
+        <Txt S={S} r="label" at={a} motion="type" style={{fontFamily: S.font.data, textTransform: 'none', letterSpacing: '0.1em', fontSize: S.px('label') * 1.15}}>{text}</Txt>
+        {sub && <Txt S={S} r="caption" at={a + Math.max(0.6, text.length * 0.035)} color={S.pal.dim} style={{fontFamily: S.font.data, marginTop: 6}}>{sub}</Txt>}
+      </div>
+    </Env>
+  );
+};
+
+export const LOWER = {minimal: alias(Minimal), editorial: alias(Editorial), geographic: alias(Geographic), 'scientific-label': alias(ScientificLabel), stamp: Stamp};

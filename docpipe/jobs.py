@@ -7,7 +7,7 @@
 
 Quality contract (V3.0-rc2, in the manifest as "quality"): the graphic's level L1-L4 (overlays.json "route"), what that
 level must show, and the gate. An L3/L4 graphic needs, before any animation is rendered: a style frame (creative.style_frame
-or 06_Graphics/styleframes/<id>*.png|jpg) and a design QA PASS that is newer than the frame, every check of DESIGN_CHECKS
+or 06_Graphics/styleframes/<id>*.png|jpg) and a design QA PASS bound to the composition by fingerprint (design_fp), every check of DESIGN_CHECKS
 pass (or na). In a "gfx_routing": "v3" film a missing one blocks job/runjob; in an old ("compat") film it is a warning.
 A NEEDS_DESIGN route always blocks. Visual approval stays the person's (approvals.json); nothing here sets it.
 
@@ -139,7 +139,7 @@ def resolve_cue(words, c):
 
 def component(rem, kind):
     """(level, entry source file) of the component that draws `kind`: the film's src/custom first (they win), then the
-    V3 families registry, then the legacy Film.jsx map."""
+    V3 families registry (directly or through gfxplan.KIND_FAMILY), then, for old films only, the legacy Film.jsx map."""
     src = os.path.join(rem, "src")
     for f in sorted(glob.glob(os.path.join(src, "custom", "*.js*"))):
         if f.endswith(".bak") or ".bak_" in f:
@@ -153,10 +153,12 @@ def component(rem, kind):
                 return 3, resolve_import(os.path.dirname(f), imp.group(1) or imp.group(2))
             return 3, f
     reg = _read(os.path.join(src, "families", "registry.json"), {})
-    if kind in (reg.get("families") or {}):
-        f = os.path.join(src, "families", f"{kind}.jsx")
-        return reg["families"][kind].get("level", 2), f if os.path.exists(f) else os.path.join(src, "families", "index.js")
-    film = os.path.join(src, "Film.jsx")
+    from .gfxplan import KIND_FAMILY                   # an old kind drawn by a family (stat -> words, end_text -> end ...)
+    fam = kind if kind in (reg.get("families") or {}) else KIND_FAMILY.get(kind, (None,))[0]
+    if fam in (reg.get("families") or {}):
+        f = os.path.join(src, "families", f"{fam}.jsx")
+        return reg["families"][fam].get("level", 2), f if os.path.exists(f) else os.path.join(src, "families", "index.js")
+    film = os.path.join(src, "Film.jsx")               # films made before V3 Native (compat) only: the V3 template has none
     if os.path.exists(film) and re.search(rf"\b{re.escape(kind)}\s*:", open(film, encoding="utf-8").read()):
         return 1, film
     return None, None
@@ -252,7 +254,7 @@ def build(P, gid):
     rem = P.p("06_Graphics", "remotion")
     level, entry = component(rem, kind)
     if not entry:
-        probs.append(f"no component draws kind {kind!r} (src/custom, families/registry.json, Film.jsx)")
+        probs.append(f"no component draws kind {kind!r} (src/custom, families/registry.json): a design task (NEEDS_DESIGN)")
     deps = local_deps(entry) if entry else []
     found, missing = assets(rem, entry, gid) if entry else ([], [])
     if missing:
@@ -323,6 +325,72 @@ def build(P, gid):
     return job, probs
 
 
+TIMING_PROPS = {"at", "dur", "start", "end", "t0", "t1"}   # timing only: retiming does not change the approved design
+
+
+def _component_source(entry, kind):
+    """the component's own source: its file without the blocks of the other components that file registers
+    (several heroes can share one file; editing one must not make the others stale)."""
+    s = open(entry, encoding="utf-8").read()
+    exports = re.findall(r"export const \w+\s*=\s*\{([^}]*)\}", s)
+    names = dict(re.findall(r"['\"]?([\w-]+)['\"]?\s*:\s*(\w+)", ",".join(exports)))
+    mine = names.get(kind)
+    for k, name in names.items():
+        if name == mine:
+            continue
+        m = re.search(rf"^const {name}\s*=.*?(?=^const [A-Z]\w*\s*=|^// =+|^export const|\Z)", s, re.M | re.S)
+        if m:
+            s = s.replace(m.group(0), "")
+    return s
+
+
+def design_fp(P, gid, row, kind=None):
+    """fingerprint of what the design QA judged: composition kind + route, the component source, the props that shape it
+    (timing excluded), the locked style, its font files, the assets and the style frame files. -> {part: hash, "all": hash}."""
+    kind = kind or row["kind"]
+    rem = P.p("06_Graphics", "remotion")
+    sha = lambda b: hashlib.sha256(b if isinstance(b, bytes) else str(b).encode()).hexdigest()[:16]
+    _, entry = component(rem, kind)
+    comp = b""
+    if entry and os.path.isfile(entry):
+        comp = _component_source(entry, kind).encode()
+        for f in local_deps(entry)[1:]:
+            comp += b"\0" + open(f, "rb").read()
+    r = row.get("route") or {}
+    parts = {"kind": sha(json.dumps([kind] + ([r.get("family"), r.get("layout_variant")] if kind == row["kind"] else []))),
+             "component": sha(comp)}
+    p = {k: v for k, v in (row.get("p") or {}).items() if k not in TIMING_PROPS and k not in ("kind", "v3", "qa")}
+    parts["props"] = sha(json.dumps(p, sort_keys=True, ensure_ascii=False))
+    sj = _read(os.path.join(rem, "src", "style.json"), {}) or {}
+    parts["style"] = sha(json.dumps({k: sj.get(k) for k in ("palette", "design", "fonts", "text_shadow", "grain", "scrim")}, sort_keys=True))
+    fonts = b""
+    for v in (sj.get("fonts") or {}).values():
+        for x in v.get("files") or []:
+            fp = os.path.join(rem, "public", *(x.get("file") or "").split("/"))
+            fonts += (x.get("file") or "").encode() + (open(fp, "rb").read() if os.path.isfile(fp) else b"MISSING")
+    parts["fonts"] = sha(fonts)
+    found, _ = assets(rem, entry, gid) if entry else ([], [])
+    parts["assets"] = sha(b"".join(a.encode() + open(os.path.join(rem, "public", *a.split("/")), "rb").read() for a in found))
+    parts["style_frame"] = sha(b"".join(open(f, "rb").read() for f in style_frames(P, gid)))
+    parts["all"] = sha(json.dumps(parts, sort_keys=True))
+    return dict(parts, kind_name=kind)
+
+
+def qa_stale(P, gid, row, dq):
+    """[] when the design QA still describes what would render now, else the parts that changed."""
+    old = dq.get("fingerprint") or {}
+    if not old:
+        return ["unbound (design QA recorded before fingerprints: record it again)"]
+    now = design_fp(P, gid, row)
+    out = []
+    if old.get("kind_name") != row["kind"]:
+        out.append(f"kind: the QA judged composition {old.get('kind_name')!r}, the row draws {row['kind']!r}")
+    out += [k for k in ("component", "props", "style", "fonts", "assets", "style_frame") if old.get(k) != now.get(k)]
+    if old.get("kind_name") == row["kind"] and old.get("kind") != now.get("kind"):
+        out.append("route (family / layout variant)")
+    return out
+
+
 def style_frames(P, gid, cre=None):
     """the graphic's style frame files: creative.style_frame, else 06_Graphics/styleframes/<id>*.png|jpg (or a folder <id>/)."""
     cre = cre if cre is not None else (_read(jdir(P, f"{gid}.creative.json"), {}) or {})
@@ -346,6 +414,9 @@ def quality(P, gid, row, cre=None):
     frames = style_frames(P, gid, cre)
     dq = _read(jdir(P, f"{gid}.design_qa.json"))
     block, warn = [], []
+    if mode == "v3" and r.get("engine") == "legacy":     # overlays.json written before V3 Native: the stored route is out of date
+        r = {k: v for k, v in route(P, row.get("gfx", 0), row["kind"], row.get("meta"), {k: v for k, v in row.get("p", {}).items() if k != "v3"}).items() if k != "props"}
+        warn.append(f"overlays.json route is from before V3 Native (old component); now: {r.get('state')} {r.get('family') or ''}/{r.get('layout_variant') or ''} - run doc.py <prj> overlays")
     if r.get("state") == "NEEDS_DESIGN":
         block.append(f"NEEDS_DESIGN: {r.get('note')}")
     if lvl >= 3 and r.get("engine") == "legacy" and r.get("state") != "LEGACY_ALLOWED":
@@ -362,8 +433,11 @@ def quality(P, gid, row, cre=None):
                         + ",".join(f"{c}=pass" for c in DESIGN_CHECKS))
         elif dq.get("status") != "PASS":
             gate.append(f"DESIGN_QA_FAILED: {dq.get('note') or dq.get('checks')}")
-        elif frames and max(os.path.getmtime(f) for f in frames) > dq.get("time", 0) + 1:
-            gate.append("DESIGN_QA_STALE: the style frame changed after the design QA")
+        else:
+            stale = qa_stale(P, gid, row, dq)
+            if stale:
+                gate.append(f"STALE_DESIGN_QA: changed since the QA: {', '.join(stale)} (new style frame + QA; animation-only edits:"
+                            f" doc.py <prj> job {gid} --animation-only \"note\")")
     (block if mode == "v3" else warn).extend(gate)
     contract = {
         "level": lvl, "level_name": r.get("level_name"), "why": r.get("why"),
@@ -401,12 +475,33 @@ def design_qa(P, gid, args):
     frames = style_frames(P, gid)
     if not frames:
         sys.exit(f"{gid}: no style frame to check (06_Graphics/styleframes/{gid}_*.png or creative.style_frame)")
+    row, _ = overlay_row(P, gid)
+    kind = args[args.index("--kind") + 1] if "--kind" in args else (row or {}).get("kind")
+    fpr = design_fp(P, gid, row, kind) if row else {}
     rec = {"graphic_id": gid, "status": st, "checks": checks, "note": note, "frames": [os.path.relpath(f, P.root) for f in frames],
+           "composition": kind, "fingerprint": fpr,
            "by": "claude (design QA; visual approval is the person's)", "time": time.time(),
            "date": time.strftime("%Y-%m-%d %H:%M")}
     os.makedirs(jdir(P), exist_ok=True)
     json.dump(rec, open(jdir(P, f"{gid}.design_qa.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print(f"design QA {gid}: {st} ({len(frames)} style frame(s)) -> 06_Graphics/jobs/{gid}.design_qa.json")
+
+
+def animation_only(P, gid, args):
+    """re-bind a PASS design QA after an edit that only adds or retimes motion: allowed when kind, props, style, fonts,
+    assets and style frame are unchanged (only the component source moved); the note says what changed."""
+    dq = _read(jdir(P, f"{gid}.design_qa.json"))
+    row, _ = overlay_row(P, gid)
+    note = args[args.index("--animation-only") + 1] if args.index("--animation-only") + 1 < len(args) else ""
+    if not dq or dq.get("status") != "PASS" or not row or not note:
+        sys.exit(f"--animation-only \"what changed\" needs a PASS design QA of {gid} and its overlay row")
+    stale = [x for x in qa_stale(P, gid, row, dq) if x != "component"]
+    if stale:
+        sys.exit(f"{gid}: not animation-only, the design changed ({', '.join(stale)}): new style frame + design QA")
+    dq.setdefault("history", []).append({"date": time.strftime("%Y-%m-%d %H:%M"), "animation_only": note, "component_before": dq["fingerprint"].get("component")})
+    dq["fingerprint"] = design_fp(P, gid, row)
+    json.dump(dq, open(jdir(P, f"{gid}.design_qa.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    print(f"design QA {gid}: still PASS, re-bound after an animation-only edit ({note})")
 
 
 def make(P, args):
@@ -415,6 +510,8 @@ def make(P, args):
     gid = args[0]
     if "--design-qa" in args:
         return design_qa(P, gid, args)
+    if "--animation-only" in args:
+        return animation_only(P, gid, args)
     job, probs = build(P, gid)
     os.makedirs(jdir(P), exist_ok=True)
     dst = jdir(P, f"JOB_{gid}.json")

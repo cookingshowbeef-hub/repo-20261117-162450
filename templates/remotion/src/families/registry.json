@@ -2,6 +2,15 @@
   "_doc": "V3 families. group: A identity (reusable) | B adaptive content. level: 1 identity, 2 adaptive (3 = Custom Hero, written per film in src/custom/ after a HERO_SPEC). supports: token groups the layout reads (the resolver report lists style tokens a layout ignores). props: what the overlay row passes. needs: assets that must exist (MISSING_ASSET otherwise).",
   "common_supports": ["type", "space", "stroke", "opacity", "shadow", "motion", "palette"],
   "families": {
+    "title": {"group": "A", "level": 1, "variants": {
+      "cinematic": {"supports": [], "props": ["title", "subtitle", "kicker", "place"]},
+      "geographic": {"supports": [], "props": ["title", "subtitle", "kicker", "place", "coords"], "needs": ["coords | place"]},
+      "editorial": {"supports": [], "props": ["title", "subtitle", "kicker"]}
+    }},
+    "end": {"group": "A", "level": 1, "variants": {
+      "epigraph": {"supports": [], "props": ["lines", "title", "subtitle"]},
+      "credit": {"supports": [], "props": ["lines", "title", "subtitle"]}
+    }},
     "chapter": {"group": "A", "level": 1, "variants": {
       "minimal": {"supports": ["background"], "props": ["part", "title", "sub"]},
       "cinematic-editorial": {"supports": ["background"], "props": ["part", "title", "sub"]},
@@ -13,22 +22,26 @@
       "minimal": {"supports": ["background"], "props": ["name", "role", "side"]},
       "editorial": {"supports": [], "props": ["name", "role", "kicker"]},
       "geographic": {"supports": ["background"], "props": ["name", "place", "coords", "date", "side"]},
-      "scientific-label": {"supports": ["background"], "props": ["name", "latin", "code", "scale", "side"]}
+      "scientific-label": {"supports": ["background"], "props": ["name", "latin", "code", "scale", "side"]},
+      "stamp": {"supports": [], "props": ["text", "sub"]}
     }},
     "words": {"group": "B", "level": 2, "variants": {
       "keyword-reveal": {"supports": ["background"], "props": ["lines", "keyword"]},
-      "data-reveal": {"supports": ["background", "depth"], "props": ["value", "unit", "from", "decimals", "of", "context", "src", "prefix"]},
+      "data-reveal": {"supports": ["background", "depth"], "props": ["value", "to", "unit", "from", "decimals", "of", "context", "src", "prefix", "locale"]},
       "tracked-annotation": {"supports": [], "props": ["text", "sub", "target", "side"]},
       "conceptual-comparison": {"supports": ["background", "depth"], "props": ["left", "right", "relation"]},
-      "visual-definition": {"supports": ["background", "depth"], "props": ["term", "pron", "definition", "visual", "label"], "needs": ["visual.image | visual.path"]}
+      "visual-definition": {"supports": ["background", "depth"], "props": ["term", "pron", "definition", "visual", "label"], "needs": ["visual.image | visual.path"]},
+      "quote": {"supports": ["background"], "props": ["lines", "by"]},
+      "definition": {"supports": ["background"], "props": ["term", "pron", "senses", "lang"]}
     }},
     "list": {"group": "B", "level": 2, "variants": {
-      "standard": {"supports": ["background"], "props": ["title", "items"]},
+      "standard": {"supports": ["background"], "props": ["title", "items", "marker"]},
       "comparison": {"supports": ["background", "depth"], "props": ["title", "cols", "rows"]},
-      "timeline": {"supports": ["background"], "props": ["title", "events"]},
-      "process": {"supports": [], "props": ["title", "steps"]},
+      "timeline": {"supports": ["background"], "props": ["title", "events", "cursor"]},
+      "process": {"supports": [], "props": ["title", "steps", "active"]},
       "causal-flow": {"supports": ["depth"], "props": ["title", "nodes", "loop"]},
-      "hierarchical": {"supports": ["depth"], "props": ["title", "root", "children"]}
+      "hierarchical": {"supports": ["depth"], "props": ["title", "root", "children"]},
+      "bars": {"supports": ["background"], "props": ["title", "rows", "unit", "sub"]}
     }},
     "map": {"group": "B", "level": 2, "variants": {
       "satellite-zoom": {"supports": [], "props": ["image", "bbox", "to", "zoom", "label", "place", "source", "date"], "needs": ["image", "bbox"]},

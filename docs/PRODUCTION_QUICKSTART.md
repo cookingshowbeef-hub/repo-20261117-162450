@@ -1,4 +1,4 @@
-# Production Quickstart — V3.0-rc2
+# Production Quickstart — V3 Native
 
 Hướng dẫn ngắn để làm phim Discovery bằng engine `doc.py`. Chi tiết từng bước có trong `docs/QUY_TRINH.md` và skill `doc-pipeline`.
 
@@ -14,9 +14,11 @@ Hướng dẫn ngắn để làm phim Discovery bằng engine `doc.py`. Chi ti�
 4. Không cố định phong cách. Mỗi phim tự chọn style và Graphics Skill qua router `documentary-graphics`. Jakarta và Yellowstone chỉ là ví dụ, không phải template.
 
 ## 2. Graphics
-- **V3 là mặc định** (phim mới có `film.json "gfx_routing": "v3"`). `doc.py <prj> overlays` tự gán cấp L1–L4 và cách vẽ cho mọi row, không cần meta tay; `overlays -v` liệt kê route. L3/L4 không có layout/component phù hợp → NEEDS_DESIGN (không fallback legacy).
+- **Chỉ có V3** (phim mới có `film.json "gfx_routing": "v3"`). `doc.py <prj> overlays` tự gán cấp L1–L4 và cách vẽ cho mọi row, không cần meta tay; `overlays -v` liệt kê route. Mỗi row đi vào một family (title, end, chapter, lower, words, list, map) hoặc composition riêng (`src/custom/`). Kind cũ (stat, quote, bars, timeline...) tự vào family. Không khớp → NEEDS_DESIGN, một design task, không có legacy.
+- **Cấp chất lượng:** L1 (title, lower, end) được đơn giản; L2 bố cục theo nội dung; L3/L4 là composition có tỷ lệ, dữ liệu, chiều sâu, không wireframe tối giản mặc định. Không ép texture hay 3D; G06 Jakarta, Strokkur không phải template.
+- **Family dùng chung** được duyệt một lần khi vào registry; hero mới vẫn cần style frame + design QA.
 - **Font theo vai trò** display / body / editorial / data, do art direction chọn (`gfx_skills.json "fonts"`), ghi vào `src/style.json`; mọi component đọc cùng một nguồn.
-- **L3/L4 trước animation:** style frame `06_Graphics/styleframes/<id>_*.png` → `doc.py <prj> job <id> --design-qa PASS|FAIL --checks ...`. Thiếu thì `job`, `runjob`, `gfx` chặn; `status` báo ở `gfx_quality`.
+- **L3/L4 trước animation:** style frame `06_Graphics/styleframes/<id>_*.png` → `doc.py <prj> job <id> --design-qa PASS|FAIL --checks ... [--kind <composition>]`. QA gắn với dấu vân tay (kind, component, props, style, font, asset, style frame): đổi thiết kế là `STALE_DESIGN_QA`, cần style frame + QA mới; chỉ thêm chuyển động thì `job <id> --animation-only "ghi chú"`. Chỉ MOV production bị chặn; job, task thiết kế và style frame vẫn làm được.
 - **Graphic đơn giản** (tiêu đề, lower third, thẻ số liệu dùng kit có sẵn): khai báo trong `overlay_spec.py`, rồi chạy `doc.py <prj> overlays` và `doc.py <prj> gfx`. Gom chung, không cần worker.
 - **Hero / graphic phức tạp:**
   1. Director viết `06_Graphics/jobs/<id>.creative.json` (animation, cues theo cụm chữ của lời dẫn, fixes, style_frame, limits).

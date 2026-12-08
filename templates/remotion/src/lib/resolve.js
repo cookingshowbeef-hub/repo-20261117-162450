@@ -7,19 +7,20 @@
 // strokes, opacities, background treatment, hierarchy, depth, motion timing/easing, shadows and the layout variant.
 import {Easing} from 'remotion';
 import S from '../style.json';
-import {PAL, SANS, SERIF, MONO, FAMILY} from '../style';
+import {PAL, SANS, SERIF, MONO, FAMILY, ROLE} from '../style';
 
 export const W = 1920, H = 1080;
 
 export const DEFAULT = {
   type: {
-    title_slot: 'sans', head_slot: 'sans', body_slot: 'serif', label_slot: 'sans', number_slot: 'sans',
-    title_weight: 300, head_weight: 400, body_weight: 400, label_weight: 500, number_weight: 300,
-    title_italic: false, head_italic: false, body_italic: true,
+    // slots name the film's font roles (display | body | editorial | data); sans/serif/mono/text are the old names, kept as aliases
+    title_slot: 'display', head_slot: 'display', body_slot: 'body', label_slot: 'body', number_slot: 'display',
+    title_weight: 700, head_weight: 600, body_weight: 400, label_weight: 600, number_weight: 700,
+    title_italic: false, head_italic: false, body_italic: false,
     scale: 1.0,                      // multiplies every size below
     title: 128, head: 92, sub: 46, body: 40, label: 26, caption: 22, number: 150,
     min: 28, title_min: 56,          // minimum readable sizes (px at 1080p)
-    label_case: 'upper', label_tracking: 0.42, title_tracking: 0.2, line_height: 1.15,
+    label_case: 'upper', label_tracking: 0.32, title_tracking: 0.04, line_height: 1.1,
   },
   space: {margin_x: 120, margin_y: 90, gap: 24, pad: 28, safe_action: 0.05, safe_title: 0.10, max_lines_title: 3, max_lines: 3},
   stroke: {hair: 1.5, line: 2, bold: 4},
@@ -44,10 +45,13 @@ export const merge = (a, b) => {
 
 export const DESIGN = S.design ? merge(DEFAULT, S.design) : null;          // null: a film without a V3 design -> legacy look
 
-// a slot the style does not define is an error, not a silent swap: the font gate reports it (FONT_MISSING) at render time
+// a slot names a font role; the old slot names are aliases of the same roles. A role the style does not define is an error,
+// not a silent swap: the font gate reports it (FONT_MISSING) at render time
+const ALIAS = {sans: 'body', text: 'body', serif: 'editorial', mono: 'data'};
 const slot = (name) => {
-  const f = {sans: SANS, serif: SERIF, mono: MONO, display: FAMILY.display, text: FAMILY.text}[name];
-  if (!f && typeof console !== 'undefined') console.warn(`FONT_MISSING type slot "${name}" is not defined in the style's gfx.fonts`);
+  const r = ALIAS[name] || name;
+  const f = r === 'display' ? FAMILY.display : r === 'body' ? (FAMILY.text || SANS) : ROLE[r];
+  if (!f && typeof console !== 'undefined') console.warn(`FONT_MISSING type slot "${name}" is not defined in the style's font roles`);
   return f || SANS;
 };
 
@@ -67,7 +71,8 @@ export const resolve = (family, v3 = {}) => {
     variant: v3.layout_variant || d.variants?.[family] || null,
     pal: PAL,
     font: {title: slot(t.title_slot), head: slot(t.head_slot), body: slot(t.body_slot), label: slot(t.label_slot), number: slot(t.number_slot),
-      sans: SANS, serif: SERIF, mono: MONO, display: FAMILY.display || SANS, text: FAMILY.text || SANS},
+      display: slot('display'), editorial: slot('editorial'), data: slot('data'),
+      sans: SANS, serif: SERIF, mono: MONO, text: FAMILY.text || SANS},
     px: (name) => Math.round((t[name] ?? name) * sc),                       // a size token in px at the style's scale
     min: Math.round(t.min * sc), title_min: Math.round(t.title_min * sc),
     safe: {x: W * d.space.safe_title, y: H * d.space.safe_title, ax: W * d.space.safe_action, ay: H * d.space.safe_action},

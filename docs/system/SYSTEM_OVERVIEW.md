@@ -14,4 +14,4 @@ Claude Code điều phối theo chặng → engine `doc.py` (Python) tính thờ
 - Bản ổn định: `1bce2cb`; V3 đồ họa + Muse fallback **chưa commit** (20 M, 44 ??).
 - Đồ họa V3: đã build, chưa có template nào được duyệt cho phim thật; B01 (Lean Worker) chờ duyệt.
 - Rủi ro lớn nhất: node_modules Remotion của mọi phim trỏ vào thư mục phim 01 Amazon; connector MCP toàn tài khoản đội context ~95k/lượt; `claude -p` không MCP đang BLOCKED (cần `/login`).
-- Tài liệu gốc đã dùng lại: `docs/GFX_V3_REPORT.md`, `GFX_V3_AUDIT.md`, `DO_HOA_V3.md`, `QUY_TRINH.md`, skill `doc-pipeline`, `documentary-graphics` registries, `TEST_REPORT.md` Yellowstone.
+- Tài liệu gốc đã dùng lại: `docs/archive/GFX_V3_REPORT.md`, `archive/GFX_V3_AUDIT.md`, `DO_HOA_V3.md`, `QUY_TRINH.md`, skill `doc-pipeline`, `documentary-graphics` registries, `TEST_REPORT.md` Yellowstone.

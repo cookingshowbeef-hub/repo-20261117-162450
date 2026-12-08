@@ -20,7 +20,7 @@ Chỉ ghi nhận, không sửa. Số token lấy từ `side-session-notes/.../gf
 | Lãng phí lớn nhất đã thấy | poll render 18 lần × ~170k ≈ 3M cache read (~27% chi phí A) — đã sửa luật trong SKILL.md | TEST_REPORT |
 | Hạn mức Pro 5h | test Yellowstone A+B+điều phối: 74% → 97% | TEST_REPORT |
 | Cả phim một session (phim 13) | 70–110% hạn mức 5h, hội thoại 373k (lý do tách chặng) | doc-pipeline SKILL.md |
-| Render Remotion vs HyperFrames | HF chậm 1,5–1,9×, RAM ít hơn ~20% (SVG hero) | GFX_V3_REPORT §3–4 |
+| Render Remotion vs HyperFrames | HF chậm 1,5–1,9×, RAM ít hơn ~20% (SVG hero) | archive/GFX_V3_REPORT §3–4 |
 | Toàn phim Jakarta (token) | NOT_MEASURED | — |
 
 ## 2. Version control và phục hồi

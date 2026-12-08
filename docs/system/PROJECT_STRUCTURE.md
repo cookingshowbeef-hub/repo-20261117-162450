@@ -46,7 +46,7 @@ ENGINE/
 │   └─ hyperframes/             package.json ghim hyperframes 0.10.17, gsap 3.14.2, three 0.187.0 (+ node_modules, gitignored)
 ├─ tools/                       overnight.py, mini_sheets.py, font_index.py, geo_assets.py, gfx_qa.py, gfx_bench.py,
 │                               lemo_styles.py, per_line_template_film12.py, muse-mcp/ (README)
-├─ docs/                        QUY_TRINH, CHAY_TU_DONG, NHAN_KICH_BAN, PICKER_SONNET, KE_HOACH_HINH, DO_HOA_V3, GFX_DIRECTIONS,
+├─ docs/                        QUY_TRINH, CHAY_TU_DONG, NHAN_KICH_BAN, PICKER_SONNET, KE_HOACH_HINH, DO_HOA_V3 (gồm định hướng thiết kế), archive/ (báo cáo lịch sử),
 │                               TECHNIQUES(+_REGISTRY.json, 20 kỹ thuật), STYLES, QC_CHECKLIST, TIMELINE_VA_BAI_HOC, GFX_V3_*; system/ (bộ này)
 ├─ claude/skills/               bản gốc 3 skill: doc-pipeline, doc-gfx-styles, documentary-graphics (+ skills/gfx-* ×8)
 ├─ claude/memory/               bản sao memory (22 file, trùng khớp với memory người dùng)

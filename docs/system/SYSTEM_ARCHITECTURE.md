@@ -98,7 +98,7 @@ flowchart TD
 
 **Thứ tự ưu tiên khi xung đột** (sau thắng trước):
 1. Token trong code (`resolve.js` ghi rõ): `DEFAULT` ← `style.json design` (styles/<name>.json `gfx.design` + `film.json gfx.design`) ← `design.families[style_family]` ← `design.references[reference_id]` ← `overlay.tokens` (dòng OV).
-2. Quy tắc làm việc (theo tài liệu, không có code ép): luật người dùng (1080p, giấy phép mở, không OpenAI image) > quyết định người dùng trong `HANDOVER.md`/`PHIEU_PHIM.md` > `gfx_skills.json` của phim > `rules`/`notes` của style > SKILL.md của skill > mặc định engine. Phân cấp hình (GFX_DIRECTIONS): B cutaway chính, A editorial phụ, C diorama cho hero. Thứ tự (2) là suy ra từ các tài liệu: **NOT_VERIFIED** là luật chính thức.
+2. Quy tắc làm việc (theo tài liệu, không có code ép): luật người dùng (1080p, giấy phép mở, không OpenAI image) > quyết định người dùng trong `HANDOVER.md`/`PHIEU_PHIM.md` > `gfx_skills.json` của phim > `rules`/`notes` của style > SKILL.md của skill > mặc định engine. Phân cấp hình (DO_HOA_V3 mục 10): B cutaway chính, A editorial phụ, C diorama cho hero. Thứ tự (2) là suy ra từ các tài liệu: **NOT_VERIFIED** là luật chính thức.
 
 **Mức độ hoàn thiện từng khối**
 | Khối | Trạng thái |

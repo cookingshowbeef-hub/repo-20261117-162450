@@ -1,9 +1,11 @@
 // LIST family (adaptive, level 2). Structured content where the STRUCTURE is the information: order, opposition, time,
 // steps, cause and effect, parent/child. Each layout draws its structure (axis, arrows, tree), not only stacked lines.
-//   standard      {title, items: [...]}                       numbered column, each item on its beat, earlier items dim
+//   standard      {title, items: [text | [label, text]], marker} numbered (or marker 'check') column, each item on its beat, earlier dim
 //   comparison    {title, cols: [a, b], rows: [[label, a, b]]} two columns with a shared row label, winner per row optional (+)
-//   timeline      {title, events: [{t, text}]}                horizontal axis with dated ticks, a cursor travelling with the beats
-//   process       {title, steps: [...]}                       chevron chain, the active step lit, connectors filling
+//   timeline      {title, events: [{t, text}], cursor}        horizontal axis with dated ticks, a cursor travelling with the beats
+//                                                             (cursor: event index at the start, then after each beat)
+//   process       {title, steps: [...], active}               chevron chain, the active step lit (active: a fixed step, 0-based)
+//   bars          {title, rows: [{label, value, shown, note}], unit, sub}  horizontal bars against the largest, values on their beats
 //   causal-flow   {title, nodes: [...], loop}                 boxes joined by drawn arrows, optional loop arrow from last to first
 //   hierarchical  {title, root, children: [{text, children}]} a tree drawn from the root, branches growing on the beats
 import React from 'react';
@@ -18,7 +20,7 @@ const Head = ({S, title, at}) => title ? (
     <Line S={S} at={at + 0.15} w={160} style={{marginTop: S.space.gap * 0.6}} />
   </div>) : null;
 
-const Standard = ({S, dur, at, title, items = []}) => {
+const Standard = ({S, dur, at, title, items = [], marker}) => {
   const t = useT(), a = at[0] ?? 0, M = S.space;
   const act = activeIdx(t, at, items.length, a);
   return (
@@ -29,8 +31,15 @@ const Standard = ({S, dur, at, title, items = []}) => {
         {items.map((it, i) => (
           <div key={i} style={{display: 'flex', alignItems: 'baseline', gap: M.gap, marginBottom: M.gap,
             opacity: i < act ? 1 - (1 - S.opacity.dim_item) * k(t, beat(at, i + 1, a), beat(at, i + 1, a) + 0.4) : 1}}>
-            <Txt S={S} r="number" at={beat(at, i, a)} style={{fontSize: S.px('head') * 0.7, minWidth: 90, color: S.pal.accent_text}}>{String(i + 1).padStart(2, '0')}</Txt>
-            <Txt S={S} r="body" at={beat(at, i, a) + 0.1} maxWidth={860} maxLines={2}>{it}</Txt>
+            {marker === 'check'   /* a drawn tick: display fonts rarely have the check glyph */
+              ? <svg width={90} height={S.px('head') * 0.6} viewBox="0 0 90 56" style={{flex: 'none', alignSelf: 'center'}}>
+                  <path d="M10 30 L32 50 L78 6" fill="none" stroke={S.pal.accent_text} strokeWidth={S.stroke.bold * 1.6} strokeLinecap="round" strokeLinejoin="round"
+                    strokeDasharray="110" strokeDashoffset={110 * (1 - k(t, beat(at, i, a), beat(at, i, a) + 0.5, 0, 1, S.ease.out))} /></svg>
+              : <Txt S={S} r="number" at={beat(at, i, a)} style={{fontSize: S.px('head') * 0.7, minWidth: 90, color: S.pal.accent_text}}>{String(i + 1).padStart(2, '0')}</Txt>}
+            {Array.isArray(it)
+              ? <div><Txt S={S} r="label" at={beat(at, i, a) + 0.05} color={S.pal.accent_text}>{it[0]}</Txt>
+                  <Txt S={S} r="sub" at={beat(at, i, a) + 0.2} maxWidth={860} maxLines={2} style={{marginTop: 6}}>{it[1]}</Txt></div>
+              : <Txt S={S} r="body" at={beat(at, i, a) + 0.1} maxWidth={860} maxLines={2}>{it}</Txt>}
           </div>))}
       </div>
     </Env>
@@ -65,15 +74,17 @@ const Comparison = ({S, dur, at, title, cols = ['', ''], rows = []}) => {
   );
 };
 
-const Timeline = ({S, dur, at, title, events = []}) => {
+const Timeline = ({S, dur, at, title, events = [], cursor}) => {
   const t = useT(), a = at[0] ?? 0, M = S.space;
   const n = events.length, x0 = M.margin_x + 40, x1 = W - M.margin_x - 40, y = H * 0.56;
   const X = (i) => x0 + (n > 1 ? (i / (n - 1)) * (x1 - x0) : (x1 - x0) / 2);
   const grow = k(t, a, a + 1.0, 0, 1, S.ease.inout);
-  const act = activeIdx(t, at, n, a + 0.6);
+  // cursor: the event shown at the start, then one per beat (a chain that walks back and forth); else one event per beat
+  const ci = cursor ? Math.max(-1, ...at.map((b, i) => (t >= b ? i : -1))) : null;
+  const act = cursor ? cursor[ci + 1] ?? cursor[cursor.length - 1] : activeIdx(t, at, n, a + 0.6);
   // the progress bar travels from the previous event to the active one as each beat lands
   const prevX = act <= 0 ? x0 : X(act - 1);
-  const cur = act < 0 ? x0 : prevX + (X(act) - prevX) * k(t, beat(at, act, a + 0.6), beat(at, act, a + 0.6) + 0.6, 0, 1, S.ease.inout);
+  const cur = act < 0 ? x0 : cursor ? X(act) : prevX + (X(act) - prevX) * k(t, beat(at, act, a + 0.6), beat(at, act, a + 0.6) + 0.6, 0, 1, S.ease.inout);
   const colW = Math.min(400, (x1 - x0) / Math.max(n - 1, 1) - M.gap);
   return (
     <Env S={S} dur={dur}>
@@ -82,7 +93,7 @@ const Timeline = ({S, dur, at, title, events = []}) => {
       <div style={{position: 'absolute', left: x0, top: y, width: (x1 - x0) * grow, height: S.stroke.line, background: rgba(S.pal.text, 0.7)}} />
       <div style={{position: 'absolute', left: x0, top: y - 1, width: Math.max(0, cur - x0), height: S.stroke.bold, background: S.pal.accent}} />
       {events.map((e, i) => {
-        const b = beat(at, i, a + 0.6), on = t >= b, up = i % 2 === 0;
+        const b = cursor ? a : beat(at, i, a + 0.6), on = cursor ? i === act : t >= b, up = i % 2 === 0;
         const u = k(t, b, b + 0.5, 0, 1, S.ease.out);
         return (
           <React.Fragment key={i}>
@@ -104,10 +115,10 @@ const Timeline = ({S, dur, at, title, events = []}) => {
   );
 };
 
-const Process = ({S, dur, at, title, steps = []}) => {
+const Process = ({S, dur, at, title, steps = [], active}) => {
   const t = useT(), a = at[0] ?? 0, M = S.space;
   const n = steps.length, gap = 36, w = (W - 2 * M.margin_x - gap * (n - 1)) / Math.max(n, 1), h = 200, y = H * 0.42;
-  const act = activeIdx(t, at, n, a + 0.4);
+  const act = active ?? activeIdx(t, at, n, a + 0.4);
   return (
     <Env S={S} dur={dur}>
       <Backdrop S={S} side="center" />
@@ -215,4 +226,32 @@ const Hierarchical = ({S, dur, at, title, root, children = []}) => {
   );
 };
 
-export const LIST = {standard: Standard, comparison: Comparison, timeline: Timeline, process: Process, 'causal-flow': CausalFlow, hierarchical: Hierarchical};
+const Bars = ({S, dur, at, title, rows = [], unit = '', sub}) => {
+  const t = useT(), a = at[0] ?? 0, M = S.space;
+  const mx = Math.max(...rows.map((r) => Math.abs(Number(r.value) || 0)), 1e-9);
+  const n = rows.length, lw = 420, bw = W - 2 * M.margin_x - lw - 260, rh = Math.min(118, (H * 0.56) / Math.max(n, 1)), y0 = H * 0.27;
+  return (
+    <Env S={S} dur={dur}>
+      <Backdrop S={S} side="left" box={{x: M.margin_x - M.pad, y: y0 - M.pad, w: W - 2 * M.margin_x + 2 * M.pad, h: rh * n + 2 * M.pad}} />
+      <Head S={S} title={title} at={a} />
+      {rows.map((r, i) => {
+        const b = beat(at, i, a + 0.3, 0.45), u = k(t, b, b + 0.9, 0, 1, S.ease.out), y = y0 + i * rh;
+        const f = Math.abs(Number(r.value) || 0) / mx;
+        return (
+          <div key={i} style={{position: 'absolute', left: M.margin_x, top: y, width: W - 2 * M.margin_x, height: rh, display: 'flex', alignItems: 'center'}}>
+            <div style={{width: lw}}>
+              <Txt S={S} r="body" at={b} maxWidth={lw - 30} maxLines={1}>{r.label}</Txt>
+              {r.note && <Txt S={S} r="caption" at={b + 0.15} color={S.pal.dim} maxWidth={lw - 30} maxLines={1}>{r.note}</Txt>}
+            </div>
+            <div style={{width: bw, height: Math.max(14, rh * 0.26), background: rgba(S.pal.text, S.opacity.grid)}}>
+              <div style={{width: `${f * u * 100}%`, height: '100%', background: i === 0 ? S.pal.warm : S.pal.accent}} />
+            </div>
+            <Txt S={S} r="number" at={b + 0.3} style={{fontSize: S.px('head') * 0.5, marginLeft: M.gap, fontVariantNumeric: 'tabular-nums'}}>{r.shown ?? `${r.value}${unit ? ' ' + unit : ''}`}</Txt>
+          </div>);
+      })}
+      {sub && <div style={{position: 'absolute', left: M.margin_x, top: y0 + rh * n + M.gap * 1.6}}><Txt S={S} r="caption" at={a + 0.6} color={S.pal.dim} maxWidth={W - 2 * M.margin_x}>{sub}</Txt></div>}
+    </Env>
+  );
+};
+
+export const LIST = {standard: Standard, comparison: Comparison, timeline: Timeline, process: Process, 'causal-flow': CausalFlow, hierarchical: Hierarchical, bars: Bars};
