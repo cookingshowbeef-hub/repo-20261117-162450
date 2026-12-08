@@ -388,3 +388,6 @@ def run(P, args):
         kinds[s["src"].split(":")[0]] = kinds.get(s["src"].split(":")[0], 0) + 1
     print(f"{len(shots)} shots, film {ed.TL['end']:.1f}s | median {np.median(d):.1f}s, max {d.max():.1f}s, <1.8s {np.sum(d < 1.8)} | {kinds}")
     print("distinct pictures:", len({s['src'] for s in shots if not s['src'].startswith('plate')}))
+    from .muse import check as muse_check                    # Muse clips: <= 4 s on screen, only ones looked at and kept
+    for w in muse_check(P):
+        print("warning:", w)

@@ -104,6 +104,18 @@ python doc.py 12 freesound list "ice cracking" 2 30   /   freesound get ice_crac
 
 Đây là bước cuối của chặng 2. Chỉ làm khi đã tìm hết stock, Commons và kho footage mà một khối vẫn thiếu hình: ít hơn 1 hình cho mỗi 3,6 giây, hoặc không có hình nào khớp lời.
 
+Engine lo phần cơ học (`docpipe/muse.py`):
+```
+python doc.py <prj> muse gaps [--handover]      # khối thiếu hình -> 02_B-Roll/muse/gaps.json (khối không có hình nào xếp đầu)
+python doc.py <prj> muse add <raw.mp4> <tên> --block K12 --prompt "cinematic documentary shot, 16:9 landscape, ..."
+python doc.py <prj> muse keep <tên>   |   muse drop <tên> "lý do"
+python doc.py <prj> muse list                   # ngân sách 6 clip, clip chờ duyệt, cảnh Muse trên 4 s
+```
+- `gaps` bỏ qua phần nằm dưới đồ họa toàn màn hình. Ngưỡng đổi bằng `edit.muse_gap` trong film.json.
+- `add` từ chối clip dọc, nâng 16:9 lên 1080p bỏ tiếng (lệnh ffmpeg bên dưới), trích 3 khung vào `muse/_check/`, ghi `muse.json` và `muse_log.md`, chặn khi đã đủ 6 clip.
+- `drop` chuyển clip vào `muse/unused/`, không xóa. `edit` cảnh báo cảnh Muse dài hơn 4 s hoặc clip chưa `keep`.
+- Session vẫn tự viết prompt và gọi tool `muse_*`; các luật dưới đây giữ nguyên.
+
 - **Khi nào được dùng:**
   - Session phải có tool `muse_*` (Muse-Chat-MCP, cài theo `tools/muse-mcp/README.md`).
   - Chạy đêm tắt mọi MCP, nên đêm không dùng Muse: ghi các khối thiếu vào `## Chờ người dùng`.
