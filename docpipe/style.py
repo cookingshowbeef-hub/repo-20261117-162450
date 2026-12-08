@@ -182,7 +182,9 @@ def gfx(P):
 
 
 ENGINE_PUBLIC = os.path.join(os.path.dirname(STYLES_DIR), "templates", "remotion", "public")
-PUBLIC_DIRS = lambda: [ENGINE_PUBLIC]
+# private font library of this machine (fonts not cleared for the public repo, e.g. UVN): ~/.docpipe/public/fonts + FONTS.json
+LOCAL_PUBLIC = os.path.join(os.path.expanduser("~"), ".docpipe", "public")
+PUBLIC_DIRS = lambda: [ENGINE_PUBLIC] + ([LOCAL_PUBLIC] if os.path.isdir(LOCAL_PUBLIC) else [])
 
 
 def system_fonts():
@@ -256,7 +258,13 @@ def write_gfx(P):
     src = P.p("06_Graphics", "remotion", "src")
     if not os.path.exists(os.path.join(src, "style.js")):
         return False                          # films made before styles: their JSX keeps its own constants
-    g, warn = sync_fonts(P, gfx(P))
+    g = gfx(P)
+    if not os.path.exists(os.path.join(src, "lib", "resolve.js")):
+        # a pre-V3 Remotion copy has no Style Resolver: keep its style.json exactly as before (no design tokens, no display font)
+        g.pop("design", None)
+        for slot in ("display", "text"):
+            (g.get("fonts") or {}).pop(slot, None)
+    g, warn = sync_fonts(P, g)
     for w in dict.fromkeys(warn):
         print(f"  ! gfx: {w}")
     dst = os.path.join(src, "style.json")
@@ -299,14 +307,12 @@ def check(P, overlays=None, music=None):
     except FileNotFoundError:
         return "no timeline yet", []
     minutes = TL["end"] / 60
-    if overlays is not None and R.get("gfx_per_min"):
-        lo, hi = R["gfx_per_min"]
-        rate = len(overlays) / minutes if minutes else 0
-        bits.append(f"{rate:.1f} gfx/min ({lo}-{hi})")
-        if rate < lo - 0.05:
-            warn.append(f"warning: {len(overlays)} graphics = {rate:.1f}/min, style wants {lo}-{hi} -> about {round(lo * minutes)}-{round(hi * minutes)}")
-        elif rate > hi + 0.5:
-            warn.append(f"warning: {rate:.1f} graphics/min is well above the style's {lo}-{hi}")
+    if overlays is not None:
+        # V3 (user decision 07/12/2026): content graphics vs identity graphics, count + on-screen time, echo text cards
+        from .gfxplan import stats
+        b, w = stats(P, overlays, R)
+        bits += b
+        warn += w
     if music is not None and R.get("music_coverage") is not None:
         speech = sum(l["end"] - l["start"] for l in TL["lines"]) or 1
         on = 0.0

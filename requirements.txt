@@ -8,3 +8,6 @@ faster-whisper>=1.1
 # GPU timings for faster-whisper (NVIDIA only; CPU works without these, slower)
 nvidia-cublas-cu12
 nvidia-cudnn-cu12
+# graphics tools (V3): tools/geo_assets.py (DEM/raster) and tools/font_index.py (font library); versions as tested
+rasterio==1.4.3
+fonttools==4.55.3

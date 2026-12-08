@@ -6,9 +6,70 @@
  "edit": {"target": 4.2, "min": 2.8, "max": 6.0, "fade": 0.5},
  "render": {"grade": {"contrast": 0.34, "lift": 1, "cool": 0.05, "warm": 0.0, "saturation": 0.45, "vignette": 0.34, "letterbox": 2.39}},
  "gfx": {
+  "design": {
+   "_doc": "Case file: tall condensed display, typewriter mono body and labels, no rounded panels, flat (depth 0), heavy scrim, typed reveals.",
+   "type": {
+    "title_slot": "display",
+    "head_slot": "display",
+    "body_slot": "text",
+    "label_slot": "text",
+    "number_slot": "display",
+    "title_weight": 400,
+    "head_weight": 400,
+    "body_weight": 400,
+    "label_weight": 600,
+    "number_weight": 400,
+    "body_italic": false,
+    "title": 150,
+    "head": 104,
+    "sub": 40,
+    "body": 34,
+    "label": 22,
+    "caption": 20,
+    "number": 190,
+    "label_tracking": 0.2,
+    "title_tracking": 0.06,
+    "line_height": 1.0
+   },
+   "space": {
+    "margin_x": 120,
+    "margin_y": 90,
+    "gap": 18,
+    "pad": 24
+   },
+   "stroke": {
+    "hair": 1,
+    "line": 1.5,
+    "bold": 3
+   },
+   "opacity": {
+    "scrim": 0.9
+   },
+   "background": "scrim",
+   "depth": 0,
+   "hierarchy": "color",
+   "shadow": {
+    "panel": "none"
+   },
+   "motion": {
+    "in": 0.7,
+    "out": 0.4,
+    "stagger": 0.3,
+    "style": "type"
+   },
+   "variants": {
+    "chapter": "scientific",
+    "lower": "scientific-label",
+    "words": "tracked-annotation",
+    "list": "hierarchical",
+    "map": "footage-integrated"
+   }
+  },
+  "fonts_vi": {"display": {"family": "Anton", "fallback": "sans-serif", "files": [{"file": "fonts/Anton-Regular.ttf", "weight": "400"}]}},
   "palette": {"text": "#E9E9E6", "dim": "#9A9A96", "accent": "#C8302B", "accent_text": "#E0524C", "danger": "#C8302B", "danger_text": "#E0524C",
               "warm": "#C9A15A", "bg": "#080808", "land": "#1C1C1C", "sea": "#080808"},
-  "fonts": {"serif": {"family": "Courier New", "fallback": "monospace", "files": []}},
+  "fonts": {"display": {"family": "Bebas Neue", "fallback": "sans-serif", "files": [{"file": "fonts/BebasNeue-Regular.ttf", "weight": "400"}]},"text": {"family": "IBM Plex Mono", "fallback": "monospace", "files": [{"file": "fonts/IBMPlexMono-Regular.ttf", "weight": "400"}, {"file": "fonts/IBMPlexMono-SemiBold.ttf", "weight": "600"}, {"file": "fonts/IBMPlexMono-Bold.ttf", "weight": "700"}]},
+            "serif": {"family": "Courier New", "fallback": "monospace", "files": []}},
   "motion": {"rise": {"dy": 0, "blur": 12, "len": 1.1}, "tracking": 1.2},
   "grain": 0.09
  },

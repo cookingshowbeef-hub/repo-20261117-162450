@@ -2,7 +2,7 @@
 - [Documentary style direction](documentary-style-direction.md) — Netflix-doc craft with AI voice-over, no filmed interviews (now the netflix-cold default style)
 - [Music and motion tool choices](music-and-motion-tool-choices.md) — Suno via AI33 + BGM library (no vidIQ music); Remotion/HyperFrames graphics; vet b-roll
 - [Render 1080p by default](render-1080-default.md) — 1080p only; 4K only when the user asks
-- [Graphics density](graphics-density.md) — netflix-cold default 2.5–3 graphics/min, pinned to the words; other styles set their own rate
+- [Graphics density](graphics-density.md) — netflix-cold ~2.5–3 graphics/min as a soft guide (never a quota), pinned to the words; other styles set their own rate
 - [Music coverage](music-coverage.md) — netflix-cold default: near-continuous score ~15 dB under narration; 65% at -21 dB was 'lacking'
 - [Doc pipeline engine](doc-pipeline-engine.md) — shared doc.py engine + Vietnamese workflow guide for new films
 - [Stage per session](stage-per-session.md) — one stage per session via HANDOVER.md; no blocking questions mid-stage; orchestrator session chains stages
@@ -18,3 +18,4 @@
 - [Usage-saving models](usage-saving-models.md) — stage 1 Opus 5.5, stages 2-4 + subagents Sonnet 5.5 (full ids: CLI aliases = 5.0); SKILL.md kept short
 - [New timeline, no direct edit](new-timeline-not-direct-edit.md) — never edit inside Premiere/Resolve; rebuild writes timeline_vN, old ones kept
 - [Fonts and gfx styles](fonts-and-gfx-styles.md) — named fonts auto-downloaded (doc.py fonts get, free only, VI glyphs); gfx looks from skill doc-gfx-styles (Lemo, not in repo)
+- [Graphics skill library](graphics-skill-library.md) — documentary-graphics router + 8 gfx-* skills; registry first; choice saved in gfx_skills.json

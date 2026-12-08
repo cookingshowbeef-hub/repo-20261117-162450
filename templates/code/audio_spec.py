@@ -1,6 +1,6 @@
 """Music and sound for the film (mixed by `doc.py <prj> audio final`).
 
-Library: Y:\\Data Footage\\Discovery\\Kien  (BGM_NoCopyright = Kevin MacLeod / Incompetech, CC BY 4.0, credited automatically;
+Library: film.json audio.library, default DOCPIPE_LIBRARY (docpipe/ctx.py, ~/.docpipe/settings.env)  (BGM_NoCopyright = Kevin MacLeod / Incompetech, CC BY 4.0, credited automatically;
 SFX_Vault = 1001 Sound Effects) plus CC0 Freesound sounds fetched with `doc.py <prj> freesound get <name> <id>` (use as "fs:<name>").
 House style: score under nearly all of the narration (the qc step wants ≥ 85%), about 15 dB under the voice after ducking;
 silence only as a deliberate beat. A cue changes with the story's turn, not at random.

@@ -14,7 +14,7 @@ and Premiere need). A font that is not there (a commercial font such as Helvetic
 A Vietnamese film needs a font with Vietnamese glyphs: `get` refuses one without them (--force to use it anyway).
 Premiere's own text only sees fonts installed in Windows: right-click the downloaded .ttf > Install if it is wanted there.
 """
-import difflib, json, os, re, sys, time, urllib.request
+import difflib, json, os, re, subprocess, sys, time, urllib.request
 
 CATALOGUE = "https://api.fontsource.org/v1/fonts"
 CACHE = os.path.join(os.path.expanduser("~"), ".docpipe", "fontsource.json")
@@ -181,6 +181,10 @@ def run(P, args):
     entry = {"family": f["family"], "fallback": FALLBACK.get(f.get("category"), "sans-serif"), "files": files}
     if P is None:
         print('style.json: "gfx": {"fonts": {"<sans|serif|mono>": ' + json.dumps(entry, ensure_ascii=False) + "}}")
+        # the shared folder goes to the public repo: keep FONTS.json and OFL.txt (copyright notices) in step with its files
+        r = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools", "font_index.py"), dest],
+                           capture_output=True, text=True, encoding="utf-8")
+        print("\n".join(l for l in r.stdout.splitlines() if l.startswith(("->", "!"))) or r.stderr.strip())
         return
     slot = o["slot"] or ("serif" if f.get("category") == "serif" else "mono" if f.get("category") == "monospace" else "sans")
     fp = os.path.join(P.code, "film.json")

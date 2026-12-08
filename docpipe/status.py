@@ -1,0 +1,224 @@
+"""Where a film stands, read from its files (no LLM, writes only 05_Renders/status.json).
+
+  doc.py <prj> status [--json]       summary + 05_Renders/status.json; --json prints the JSON and writes nothing
+
+Each part: DONE | PENDING (not made yet) | STALE (made, but an input changed after it) | FAILED (made, but a check fails) |
+BLOCKED (cannot start: an earlier part is missing) | NEEDS_REVIEW (made; a person has to look) | STALE_STYLE (the generated
+06_Graphics/remotion/src/style.json no longer matches film.json + the style, its sources). A file that exists is not DONE
+when it is older than what it was made from. Visual approval is never set here: a person records it in
+05_Renders/approvals.json {"visual": {"status": "PASS" | "FAIL", "by": "...", "date": "...", "note": "..."}}.
+"""
+import glob, json, os, re, sys, time
+
+ORDER = ["script", "narration", "timeline", "footage", "gfx_plan", "style", "gfx_render", "audio", "premiere", "tech_qa", "visual"]
+NEXT = {"script": "write/check 04_Scripts_Code/Narration.md and FACT_CHECK.md (stage 1)",
+        "narration": "doc.py <prj> voice", "timeline": "doc.py <prj> timeline", "footage": "doc.py <prj> search / pick / fetch (stage 2), then edit",
+        "gfx_plan": "doc.py <prj> overlays (after overlay_spec.py; V3: gfx_skills.json)",
+        "style": "rewrite src/style.json from film.json + style: python -c \"from docpipe.ctx import Project; from docpipe.style import write_gfx; write_gfx(Project(r'<prj>'))\" (renders nothing)", "gfx_render": "doc.py <prj> gfx  or  runjob <id>",
+        "audio": "doc.py <prj> audio final", "premiere": "doc.py <prj> premiere, then xmlcheck", "tech_qa": "doc.py <prj> qc",
+        "visual": "the user looks at the timeline/graphics and records the verdict in 05_Renders/approvals.json"}
+
+
+def mt(p):
+    return os.path.getmtime(p) if p and os.path.exists(p) else None
+
+
+def newest(paths):
+    ts = [mt(p) for p in paths if mt(p)]
+    return max(ts) if ts else None
+
+
+def part(state, detail, files=None, missing=None):
+    return {"state": state, "detail": detail, **({"files": files} if files else {}), **({"missing": missing} if missing else {})}
+
+
+def made(out, inputs, what):
+    """DONE / STALE / PENDING for one output file against the files it was made from."""
+    if not mt(out):
+        return part("PENDING", f"no {what}")
+    src = [p for p in inputs if mt(p)]
+    late = [os.path.basename(p) for p in src if mt(p) > mt(out) + 1]
+    return part("STALE", f"{what} older than {', '.join(late)}") if late else part("DONE", what)
+
+
+def collect(P):
+    R = P.renders
+    code = P.code
+    S = {}
+    # script + fact check
+    nar = os.path.join(code, P.cfg.get("narration_md", "Narration.md"))
+    fc = os.path.join(code, "FACT_CHECK.md")
+    if not mt(nar):
+        S["script"] = part("PENDING", "no Narration.md")
+    else:
+        rows = [l for l in open(fc, encoding="utf-8").read().splitlines() if l.startswith("|") and not re.match(r"^\|\s*(Claim|-)", l)] if mt(fc) else []
+        open_rows = [l for l in rows if re.search(r"unverified|todo|\?\s*\|\s*$|needs", l, re.I)]
+        S["script"] = (part("NEEDS_REVIEW", f"FACT_CHECK.md has no checked claim") if not rows else
+                       part("NEEDS_REVIEW", f"{len(open_rows)} of {len(rows)} claims not verified") if open_rows else part("DONE", f"script + {len(rows)} checked claims"))
+    # narration + word alignment
+    nj = os.path.join(P.root, "01_Voice", "narration.json")
+    S["narration"] = made(nj, [nar], "narration.json")
+    if S["narration"]["state"] == "DONE":
+        try:
+            n = json.load(open(nj, encoding="utf-8"))
+            ids = [l["id"] for l in (n if isinstance(n, list) else n.get("lines", []))]
+        except Exception:
+            ids = []
+        nowords = [i for i in ids if not glob.glob(os.path.join(P.root, "01_Voice", "lines", f"{i}*.words.json"))]
+        if nowords:
+            S["narration"] = part("FAILED", f"{len(nowords)} lines without word timings", missing=nowords[:10])
+        else:
+            S["narration"]["detail"] += f", {len(ids)} lines with word timings"
+    tl = os.path.join(R, "timeline.json")
+    S["timeline"] = made(tl, [nj], "timeline.json") if mt(nj) else part("BLOCKED", "no narration")
+    # footage
+    picks = os.path.join(P.root, "02_B-Roll", "candidates", "picks.json")
+    ed = os.path.join(R, "edit.json")
+    if not mt(tl):
+        S["footage"] = part("BLOCKED", "no timeline")
+    elif not mt(picks) and not mt(ed):
+        S["footage"] = part("PENDING", "no picks.json / edit.json")
+    else:
+        S["footage"] = made(ed, [tl, picks, os.path.join(code, "script_template.md")], "edit.json")
+    # graphics plan
+    ov = os.path.join(R, "overlays.json")
+    spec = os.path.join(code, "overlay_spec.py")
+    v3 = os.path.exists(P.p("06_Graphics", "remotion", "src", "lib", "resolve.js"))
+    if not mt(tl):
+        S["gfx_plan"] = part("BLOCKED", "no timeline")
+    else:
+        S["gfx_plan"] = made(ov, [spec, tl], "overlays.json")
+        if v3 and S["gfx_plan"]["state"] == "DONE" and not mt(os.path.join(code, "gfx_skills.json")):
+            S["gfx_plan"] = part("PENDING", "V3 film without gfx_skills.json (documentary-graphics router)")
+    S["style"] = style_state(P)
+    # graphics render (newest .vN per overlay; job runner state when there is one)
+    rows = json.load(open(ov, encoding="utf-8")) if mt(ov) else []
+    od = P.p("06_Graphics", "render", "ov")
+    srcs = [f for f in glob.glob(P.p("06_Graphics", "remotion", "src", "**", "*.*"), recursive=True) if not re.search(r"\.bak|\.orig", f)]
+    src_t = newest(srcs + [P.p("06_Graphics", "remotion", "src", "style.json")])
+    miss, stale, failed = [], [], []
+    for o in rows:
+        cands = glob.glob(os.path.join(od, f"{o['id']}_{o['kind']}.mov")) + glob.glob(os.path.join(od, f"{o['id']}_{o['kind']}.v*.mov"))
+        if not cands:
+            miss.append(o["id"])
+            continue
+        st = _read(P.p("06_Graphics", "jobs", f"{o['id']}.state.json"))
+        if st and (st.get("last") or {}).get("status") == "FAILED":
+            failed.append(o["id"])
+        elif max(mt(c) for c in cands) + 1 < (src_t or 0):
+            stale.append(o["id"])
+    if not rows:
+        S["gfx_render"] = part("BLOCKED" if S["gfx_plan"]["state"] != "DONE" else "DONE", "no overlays planned" if not mt(ov) else "0 graphics")
+    elif failed:
+        S["gfx_render"] = part("FAILED", f"{len(failed)} job(s) failed", missing=failed)
+    elif miss:
+        S["gfx_render"] = part("PENDING", f"{len(rows) - len(miss)}/{len(rows)} rendered", missing=miss[:15])
+    elif stale:
+        S["gfx_render"] = part("STALE", f"{len(stale)} graphics older than the Remotion sources/style (render again or confirm unchanged)", missing=stale[:15])
+    elif S["gfx_plan"]["state"] != "DONE":
+        S["gfx_render"] = part("STALE", f"{len(rows)} graphics rendered, but the plan is {S['gfx_plan']['state']} ({S['gfx_plan']['detail']})")
+    else:
+        S["gfx_render"] = part("DONE", f"{len(rows)} graphics rendered")
+    # audio
+    mix = P.p("07_Audio", "final_mix.wav")
+    S["audio"] = made(mix, [os.path.join(code, "audio_spec.py"), tl], "final_mix.wav") if mt(tl) else part("BLOCKED", "no timeline")
+    # premiere XML (+ consistency check)
+    xs = glob.glob(os.path.join(R, "premiere", "timeline*.xml"))
+    num = lambda f: int((re.search(r"_v(\d+)\.xml$", f) or [0, 1])[1])
+    xml = max(xs, key=num) if xs else None
+    if not xml:
+        S["premiere"] = part("PENDING" if mt(ed) else "BLOCKED", "no timeline XML" + ("" if mt(ed) else " (no edit.json)"))
+    else:
+        S["premiere"] = made(xml, [ed, ov, mix], os.path.basename(xml))
+        from .xmlcheck import check
+        tl_end = (_read(tl) or {}).get("end")
+        rep = check(xml, {"rows": {o["id"]: o for o in rows}, "end": tl_end} if rows else None)
+        if rep["ERROR"]:
+            S["premiere"] = part("FAILED", f"{os.path.basename(xml)}: {len(rep['ERROR'])} XML errors (doc.py <prj> xmlcheck)", missing=rep["ERROR"][:5])
+        else:
+            S["premiere"]["detail"] += f", xmlcheck 0 ERROR / {len(rep['WARNING'])} WARNING (Premiere import not verified)"
+    # technical QA
+    qc = os.path.join(R, "QC_REPORT.md")
+    if not mt(qc):
+        S["tech_qa"] = part("PENDING" if xml else "BLOCKED", "no QC_REPORT.md")
+    else:
+        fixes = open(qc, encoding="utf-8").read().count("**FIX**")
+        st = made(qc, [ed, ov, mix, xml], "QC_REPORT.md")
+        S["tech_qa"] = st if st["state"] != "DONE" else (part("FAILED", f"QC_REPORT.md has {fixes} FIX rows") if fixes else part("DONE", "QC report clean"))
+    # visual approval: only what a person recorded
+    ap = (_read(os.path.join(R, "approvals.json")) or {}).get("visual")
+    if ap and ap.get("status") == "PASS":
+        later = [k for k in ("gfx_render", "premiere") if S[k]["state"] in ("STALE", "FAILED")]
+        S["visual"] = part("STALE", f"approved {ap.get('date')} but {', '.join(later)} changed since") if later else part("DONE", f"approved by {ap.get('by')} {ap.get('date')}")
+    elif ap and ap.get("status") == "FAIL":
+        S["visual"] = part("FAILED", f"rejected: {ap.get('note', '')}")
+    else:
+        S["visual"] = part("NEEDS_REVIEW" if xml else "BLOCKED", "no visual verdict from a person (never set automatically)")
+    # blockers recorded by the stages
+    blockers = []
+    ho = os.path.join(R, "HANDOVER.md")
+    if mt(ho):
+        blockers += [l.strip("-* ").strip() for l in open(ho, encoding="utf-8").read().splitlines() if re.search(r"BLOCK|NEEDS_ASSET|NEEDS_REVIEW|blocker", l, re.I)][:6]
+    for o in rows:
+        flags = [k for k in ("NEEDS_ASSET", "NEEDS_REVIEW") if k in json.dumps(o)]
+        if flags:
+            blockers.append(f"{o['id']}: {', '.join(flags)}")
+    nxt = next((k for k in ORDER if S[k]["state"] not in ("DONE",)), None)
+    return {"project": os.path.basename(P.root), "checked": time.strftime("%Y-%m-%d %H:%M:%S"), "parts": S,
+            "blockers": blockers[:12], "next": {"part": nxt, "action": NEXT.get(nxt)} if nxt else None}
+
+
+def style_state(P):
+    """STALE_STYLE when src/style.json differs from what write_gfx would make now (palette, design, motion, font families...).
+    Read-only: nothing is copied or written."""
+    from .style import gfx
+    src = P.p("06_Graphics", "remotion", "src")
+    if not os.path.exists(os.path.join(src, "style.js")):
+        return part("DONE", "film made before styles: its graphics keep their own constants")
+    cur = _read(os.path.join(src, "style.json"))
+    if cur is None:
+        return part("PENDING", "no src/style.json")
+    g = gfx(P)
+    if not os.path.exists(os.path.join(src, "lib", "resolve.js")):
+        g.pop("design", None)
+        for slot in ("display", "text"):
+            (g.get("fonts") or {}).pop(slot, None)
+    fam = lambda x: {k: (v or {}).get("family") for k, v in (x.get("fonts") or {}).items()}
+    diff = sorted(k for k in set(g) | set(cur) if k != "fonts" and g.get(k) != cur.get(k))
+    if fam(g) != fam(cur):
+        diff.append("fonts")
+    if not diff:
+        return part("DONE", "src/style.json matches film.json + style")
+    det = []
+    for k in diff[:3]:
+        a, b = cur.get(k), g.get(k)
+        if isinstance(a, dict) and isinstance(b, dict):
+            ks = [x for x in set(a) | set(b) if a.get(x) != b.get(x)][:4]
+            det.append(f"{k}." + "/".join(f"{x} {a.get(x)}->{b.get(x)}" for x in ks))
+        else:
+            det.append(k)
+    return part("STALE_STYLE", "src/style.json is older than its sources: " + "; ".join(det)[:160])
+
+
+def _read(p):
+    try:
+        return json.load(open(p, encoding="utf-8")) if p and os.path.exists(p) else None
+    except Exception:
+        return None
+
+
+def run(P, args):
+    rep = collect(P)
+    if "--json" in args:                           # to stdout only: nothing is written
+        return print(json.dumps(rep, ensure_ascii=False, indent=1))
+    json.dump(rep, open(os.path.join(P.renders, "status.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    print(f"status {rep['project']}")
+    for k in ORDER:
+        s = rep["parts"][k]
+        print(f"  {k:10s} {s['state']:12s} {s['detail'][:110]}")
+    for b in rep["blockers"][:5]:
+        print(f"  blocker: {b[:120]}")
+    if rep["next"]:
+        print(f"  next: {rep['next']['part']} -> {rep['next']['action']}")
+    print("  (05_Renders/status.json)")
+    return rep

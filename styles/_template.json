@@ -27,7 +27,7 @@
  },
 
  "_rules": "Luật kiểm tra: số đồ họa mỗi phút [thấp, cao], tỉ lệ thời lượng lời dẫn có nhạc, nhạc thấp hơn giọng bao nhiêu dB, số cue nhạc Suno",
- "rules": {"gfx_per_min": [2.5, 3.0], "music_coverage": 0.85, "music_under_voice_db": 15, "suno_cues": [4, 6]},
+ "rules": {"gfx_per_min": [2.5, 3.0], "content_gfx_per_min": [1.8, 3.0], "echo_cards_max": 0.15, "music_coverage": 0.85, "music_under_voice_db": 15, "suno_cues": [4, 6]},
 
  "_notes": "Hướng dẫn bằng lời cho Claude ở từng chặng",
  "notes": {

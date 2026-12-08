@@ -1,0 +1,14 @@
+{
+  "name": "docpipe-hyperframes",
+  "private": true,
+  "description": "Experimental second graphics engine (V3). Remotion stays the primary engine. Pinned versions.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "dependencies": {
+    "gsap": "3.14.2",
+    "hyperframes": "0.10.17",
+    "three": "0.187.0"
+  }
+}

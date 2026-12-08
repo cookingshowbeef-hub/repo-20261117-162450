@@ -7,6 +7,69 @@
  "render": {"grade": {"contrast": 0.24, "lift": 0, "cool": 0.0, "warm": 0.0, "saturation": 1.08, "vignette": 0.08}},
  "audio": {"duck_db": 7},
  "gfx": {
+  "design": {
+   "_doc": "Explainer: bold geometric sans everywhere, solid panels, thick strokes, weight (not size) carries hierarchy, quick snappy motion.",
+   "type": {
+    "title_slot": "display",
+    "head_slot": "display",
+    "body_slot": "text",
+    "label_slot": "display",
+    "number_slot": "display",
+    "title_weight": 800,
+    "head_weight": 700,
+    "body_weight": 500,
+    "label_weight": 700,
+    "number_weight": 800,
+    "body_italic": false,
+    "title": 116,
+    "head": 80,
+    "sub": 44,
+    "body": 38,
+    "label": 24,
+    "caption": 22,
+    "number": 168,
+    "label_tracking": 0.14,
+    "title_tracking": -0.01,
+    "line_height": 1.1
+   },
+   "space": {
+    "margin_x": 110,
+    "margin_y": 84,
+    "gap": 22,
+    "pad": 32
+   },
+   "stroke": {
+    "hair": 2,
+    "line": 3,
+    "bold": 6
+   },
+   "opacity": {
+    "panel": 0.9
+   },
+   "background": "panel",
+   "depth": 1,
+   "hierarchy": "weight",
+   "motion": {
+    "in": 0.5,
+    "out": 0.35,
+    "stagger": 0.22,
+    "style": "snap",
+    "ease_out": [
+     0.2,
+     1.2,
+     0.4,
+     1
+    ]
+   },
+   "variants": {
+    "chapter": "minimal",
+    "lower": "editorial",
+    "words": "data-reveal",
+    "list": "process",
+    "map": "geographic-vector"
+   }
+  },
+  "fonts": {"display": {"family": "Montserrat", "fallback": "sans-serif", "files": [{"file": "fonts/Montserrat-wght.ttf", "weight": "100 900"}]}, "text": {"family": "Inter", "fallback": "sans-serif", "files": [{"file": "fonts/Inter-opsz-wght.ttf", "weight": "100 900"}]}},
   "palette": {"text": "#FFFFFF", "dim": "#C9D1D9", "accent": "#F5C518", "accent_text": "#FFD84D", "danger": "#FF5A4E", "danger_text": "#FF7A6E",
               "warm": "#FF9F43", "bg": "#101418", "land": "#24303A", "sea": "#101418"},
   "motion": {"ease_out": [0.2, 1.2, 0.4, 1], "rise": {"dy": 30, "blur": 0, "len": 0.5}, "tracking": 0.6},

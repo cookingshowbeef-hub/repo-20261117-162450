@@ -29,6 +29,10 @@ Steps, in order (see docs/QUY_TRINH.md):
   pull               read the comment markers straight from Resolve -> REVIEW_NOTES.md
   credits            05_Renders/CREDITS.md
   qc [film]          05_Renders/QC_REPORT.md (film = the file Resolve rendered; default: the engine render)
+  status [--json]    where the film stands, part by part (DONE/PENDING/STALE/FAILED/BLOCKED/NEEDS_REVIEW) + next action
+  job <id>           graphics job manifest 06_Graphics/jobs/JOB_<id>.json (engine facts + 06_Graphics/jobs/<id>.creative.json)
+  runjob <id> [--dry-run|--force|--preview|--from STEP]  validate, render, verify, QA, sheet; skips what is done for the same inputs
+  xmlcheck [file]    check the Premiere XML (paths, in/out, tracks, overlaps, gaps, rate); never edits it
   lint               check timeline + overlays + edit + media in a scratch folder, print only the problems (before build)
   build              timeline + overlays + edit (after any change to the template or the specs)
 Media: search <set> | pick px:1=desc ... [--where X] | fetch | commons [topics] | sheets | freesound list "q" | freesound get name id
@@ -146,6 +150,9 @@ def main():
              "search": media.search, "pick": media.pick, "fetch": media.fetch, "commons": media.commons, "sheets": media.sheets,
              "freesound": media.freesound, "review": premiere.premiere if P.cfg.get("editor") == "premiere" else resolve.review, "premiere": premiere.premiere, "notes": resolve.notes, "push": resolve.push, "pull": resolve.pull, "style": style.run,
              "fonts": lambda P, a: __import__("docpipe.fonts", fromlist=["run"]).run(P, a)}
+    if step in ("status", "job", "runjob", "xmlcheck"):
+        from docpipe import status as st, jobs, xmlcheck
+        return {"status": st.run, "job": jobs.make, "runjob": jobs.run, "xmlcheck": xmlcheck.run}[step](P, args)
     if step == "lint":
         from docpipe import lint
         return lint.run(P, args)

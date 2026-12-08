@@ -47,7 +47,7 @@ def _first_dir(*paths):
 PROJECTS = setting("DOCPIPE_PROJECTS") or _first_dir(os.path.join(DOC_ROOT, "04. Dự án đang Edit - Active Projects"),
                                                      os.path.join(ENGINE_ROOT, "projects"))
 BGM_VAULT = setting("DOCPIPE_BGM") or os.path.join(DOC_ROOT, "02. Giọng đọc & Âm thanh - Voice & Audio", "03. Nhạc nền Phim tài liệu - BGM Tracks")
-AUDIO_LIBRARY = setting("DOCPIPE_LIBRARY", r"Y:\Data Footage\Discovery\Kien")      # holds BGM_NoCopyright and SFX_Vault
+AUDIO_LIBRARY = setting("DOCPIPE_LIBRARY", r"Y:\Data Footage\Discovery\nguồn")     # holds BGM_NoCopyright and SFX_Vault (other machines: DOCPIPE_LIBRARY in settings.env)
 
 DEFAULTS = {
     "title": "UNTITLED",

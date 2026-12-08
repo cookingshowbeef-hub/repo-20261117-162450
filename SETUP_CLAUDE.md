@@ -93,8 +93,10 @@ RESOLVE_MCP_DIR=C:\Users\<tên>\davinci-resolve-mcp                             
 ```
 xcopy /E /I "<ENGINE>\claude\skills\doc-pipeline" "%USERPROFILE%\.claude\skills\doc-pipeline"
 xcopy /E /I "<ENGINE>\claude\skills\doc-gfx-styles" "%USERPROFILE%\.claude\skills\doc-gfx-styles"
-python "<ENGINE>	ools\lemo_styles.py"
+python "<ENGINE>\tools\lemo_styles.py"
 ```
+
+- **Model cho subagent:** gộp `"env": {"CLAUDE_CODE_SUBAGENT_MODEL": "claude-sonnet-5-5"}` vào `%USERPROFILE%\.claude\settings.json`. Giữ các mục khác đang có trong file. Lý do: alias `sonnet` của CLI vẫn trỏ về bản 5.0.
 
 - `doc-gfx-styles`: tham khảo phong cách đồ họa và tải font theo tên. `lemo_styles.py` tải 15 style tham khảo (Lemo-Opuscar) về `%USERPROFILE%\.docpipe\lemo-styles` (khoảng 6 MB, chỉ để trên máy, không đưa vào repo).
 
@@ -162,3 +164,42 @@ Phải ra khoảng 295 cảnh và 65 đồ họa trong vài giây.
 3. Claude: kịch bản hình → `overlays`/`gfx stills` → `music` → `lint` → `build` → `audio final` → `premiere`.
 4. Người dùng import `05_Renders/premiere/timeline.xml` vào Premiere, gắn LUT bằng adjustment layer ở V2, chỉnh trên timeline.
 5. Người dùng tự xuất bản cuối trong Premiere. Claude chạy `qc` + `credits` trên file đó.
+
+## 11. Cập nhật máy đã cài (khi repo có thay đổi mới)
+
+> **Gửi Claude:** người dùng nói "cập nhật engine" hoặc "pull bản mới" thì làm các bước dưới đây, rồi báo những gì đã đổi (`git log --oneline` từ commit cũ tới commit mới).
+
+1. **Lấy code mới:**
+   - Chạy `git -C "<ENGINE>" pull`.
+   - Máy này có sửa engine mà chưa commit: báo người dùng, không `reset` hay `stash` khi chưa được đồng ý.
+   - **Máy chưa có git, hoặc thư mục engine tải bằng ZIP** (không có thư mục `.git`): chuyển sang git một lần, để từ sau chỉ cần `pull`.
+     1. Cài git: `winget install Git.Git`, rồi mở terminal mới.
+     2. Chép thư mục engine sang `<ENGINE>_backup`. Hỏi người dùng trước khi chép.
+     3. Chạy lần lượt:
+        ```
+        git -C "<ENGINE>" init
+        git -C "<ENGINE>" remote add origin <link repo>
+        git -C "<ENGINE>" fetch origin
+        git -C "<ENGINE>" checkout -f -B main origin/main
+        ```
+     4. File do engine tạo ra (`node_modules`, `projects`…) không nằm trong repo nên vẫn còn nguyên.
+     5. Nếu người dùng từng tự sửa file engine trên máy này, so với bản backup rồi báo họ.
+2. **Cài thư viện nếu file khai báo thay đổi:**
+   - `requirements.txt` đổi: chạy `python -m pip install -r requirements.txt`.
+   - `templates/remotion/package.json` đổi: chạy `npm install` trong `templates/remotion`.
+   - Cách xem file nào đổi: `git diff --stat <commit cũ> HEAD`.
+3. **Chép đè skill.** Claude đọc skill ở `~/.claude/skills`, không đọc bản trong repo:
+   ```
+   xcopy /E /I /Y "<ENGINE>\claude\skills\doc-pipeline" "%USERPROFILE%\.claude\skills\doc-pipeline"
+   xcopy /E /I /Y "<ENGINE>\claude\skills\doc-gfx-styles" "%USERPROFILE%\.claude\skills\doc-gfx-styles"
+   ```
+4. **Gộp memory:**
+   - Chép các file `.md` trong `claude/memory/` (trừ `MEMORY.md`) vào thư mục memory của máy (bước 6), ghi đè file cùng tên.
+   - Thêm vào `MEMORY.md` của máy những dòng mà máy chưa có. Không xóa dòng riêng của máy.
+5. **Kiểm tra:**
+   - Chạy `python setup_check.py`.
+   - Mục "Claude skills" phải OK, tức bản cài khớp bản trong repo.
+   - Thiếu style đồ họa tham khảo thì chạy `python tools/lemo_styles.py`.
+6. **Mở session mới:** skill và memory chỉ được nạp khi session bắt đầu.
+
+Phim, key và `settings.env` không nằm trong repo, nên `pull` không đụng tới chúng.

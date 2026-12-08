@@ -1,0 +1,73 @@
+# Production Quickstart — V3.0-rc1
+
+Hướng dẫn ngắn để làm phim Discovery bằng engine `doc.py`. Chi tiết từng bước có trong `docs/QUY_TRINH.md` và skill `doc-pipeline`.
+
+## 1. Bắt đầu phim mới
+1. Mở một session Claude **mới** (Lean Director). Đưa kịch bản và, nếu có, file style.
+2. Director chạy `python doc.py intake <script>` và hỏi phiếu phim: ngôn ngữ, giọng, style… Sau đó chạy `python doc.py new --intake phieu.json`.
+3. Đi theo từng chặng, mỗi chặng một session (xem HANDOVER.md):
+   - `voice` → `timeline` → `script`;
+   - b-roll: `search` / `pick` / `fetch`;
+   - `overlays`;
+   - graphics (mục 2);
+   - `edit` → `music` / `audio` → `premiere` → `xmlcheck` → `qc`.
+4. Không cố định phong cách. Mỗi phim tự chọn style và Graphics Skill qua router `documentary-graphics`. Jakarta và Yellowstone chỉ là ví dụ, không phải template.
+
+## 2. Graphics
+- **Graphic đơn giản** (tiêu đề, lower third, thẻ số liệu dùng kit có sẵn): khai báo trong `overlay_spec.py`, rồi chạy `doc.py <prj> overlays` và `doc.py <prj> gfx`. Gom chung, không cần worker.
+- **Hero / graphic phức tạp:**
+  1. Director viết `06_Graphics/jobs/<id>.creative.json` (animation, cues theo cụm chữ của lời dẫn, fixes, style_frame, limits).
+  2. Viết yêu cầu vào một file `task.md`.
+  3. Chạy:
+     ```
+     python tools/lean_worker.py <prj> <id> --task-file task.md
+     ```
+     Launcher tự sinh manifest, viết brief và chạy worker. Worker không có MCP, dùng 6 tool, chỉ đọc và sửa trong thư mục dự án. Nó tự render và QA bằng `runjob`.
+  4. Director chỉ đọc `06_Graphics/jobs/<id>.director.json`, không đọc transcript.
+- Có vài graphic nhỏ cùng một component thì gom vào một task cho một worker. Chọn cách chạy theo độ phức tạp và phụ thuộc thực tế, không phải mỗi graphic một worker.
+- Cue: chuỗi = đầu cụm từ. Muốn đúng một chữ thì dùng `{"phrase": "...", "anchor": "word", "word": "..."}`; ngoài ra có `"anchor": "end"`, `"offset"`, và `"t"` để khóa giờ.
+
+## 3. Đọc kết quả và xử lý job lỗi
+`director.json` → `next_action`:
+
+| Tình huống | Làm gì |
+|---|---|
+| `technical_qa` = TECHNICAL_PASS, `contact_sheet` = DONE | Đưa sheet / preview cho người dùng duyệt hình (`visual_approval` luôn PENDING cho tới khi người dùng duyệt) |
+| `render_status` FAILED | Xem `blocking_issues` và log; gửi worker thêm một vòng (`--task-file` mô tả lỗi) |
+| `technical_qa` FAIL (QA blocker) | Worker sửa component; `runjob` tự tạo bản `.vN` mới, không ghi đè |
+| `contact_sheet` FAILED | Render vẫn tốt. Kiểm tra thư mục QA, rồi `doc.py <prj> runjob <id> --from sheet` |
+| `ask_person` true | Hỏi người dùng đúng câu trong `next_action` (lựa chọn sáng tạo, quyền, blocker ngoài job) |
+| Thiếu dữ liệu manifest | `doc.py <prj> job <id>` báo MISSING: sửa overlays / creative, không tự bịa |
+
+- Chạy lại `runjob` khi đầu vào không đổi: không render lại (cache).
+- `--force` render bản mới.
+- `--preview` thêm proxy MP4.
+
+## 4. Tiếp tục khi hết context
+1. Mở session mới.
+2. `python doc.py <prj> status`: liệt kê các phần chưa DONE và `next`.
+3. Đọc phần đầu `HANDOVER.md`.
+4. Với graphic đang dở: `06_Graphics/jobs/<id>.state.json` và `<id>.result.json` cho biết đã xong bước nào. `runjob` tự resume từ bước hỏng.
+5. Session worker có thể nối tiếp: `python tools/lean_worker.py <prj> <id> --resume <session_id>`. `session_id` nằm trong `director.json` → `logs.worker`.
+
+Không đọc lại engine, docs hay audit cũ.
+
+## 5. Import Premiere
+1. `python doc.py <prj> premiere`, rồi `python doc.py <prj> xmlcheck`. Phải có 0 ERROR. Mỗi WARNING phải đọc; overflow UNDETERMINED cần quyết định.
+2. Premiere → File → Import → `05_Renders/premiere/timeline_vN.xml`.
+3. Kiểm tra trong Premiere:
+   - không có media offline;
+   - graphic có nền trong suốt, b-roll hiện bên dưới;
+   - graphic khớp đúng chữ trong lời dẫn;
+   - giọng đọc, nhạc, SFX đúng track;
+   - track text (nếu có) chỉnh sửa được;
+   - độ dài sequence đúng.
+4. Không chỉnh trực tiếp trong Premiere để sửa lỗi engine. Sửa spec, rồi `premiere` dựng lại `timeline_vN+1`.
+5. xmlcheck sạch **không** có nghĩa là import thành công. Chỉ người dùng mở trong Premiere mới xác nhận được.
+
+Mẫu nghiệm thu V3: `20. Jakarta…/05_Renders/premiere/_import_test/import_sample_v1.xml`. Mẫu gồm b-roll, voiceover, graphic Remotion và HyperFrames có alpha, timing theo chữ, nhạc và SFX.
+
+## 6. Luật giữ nguyên
+- Render 1080p. Không dùng ffmpeg cho bản cut cuối. Không ảnh OpenAI. Chỉ dùng asset có giấy phép mở.
+- Không quay về minimalist để tiết kiệm token.
+- Không commit hay push khi người dùng chưa duyệt. Muse commit tách riêng.

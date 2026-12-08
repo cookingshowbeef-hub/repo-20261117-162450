@@ -1,0 +1,619 @@
+{
+ "_doc": "written by tools/font_index.py from the font files; open-licence fonts only (no commercial files here)",
+ "families": {
+  "Anton": {
+   "files": [
+    {
+     "file": "fonts/Anton-Regular.ttf",
+     "weight": "400",
+     "italic": false
+    }
+   ],
+   "vietnamese": true,
+   "license": "OFL-1.1"
+  },
+  "Archivo Black": {
+   "files": [
+    {
+     "file": "fonts/ArchivoBlack-Regular.ttf",
+     "weight": "400",
+     "italic": false
+    }
+   ],
+   "vietnamese": false,
+   "license": "OFL-1.1"
+  },
+  "Barlow Condensed": {
+   "files": [
+    {
+     "file": "fonts/BarlowCondensed-Black.ttf",
+     "weight": "900",
+     "italic": false
+    },
+    {
+     "file": "fonts/BarlowCondensed-Bold.ttf",
+     "weight": "700",
+     "italic": false
+    },
+    {
+     "file": "fonts/BarlowCondensed-ExtraBold.ttf",
+     "weight": "800",
+     "italic": false
+    },
+    {
+     "file": "fonts/BarlowCondensed-Regular.ttf",
+     "weight": "400",
+     "italic": false
+    },
+    {
+     "file": "fonts/BarlowCondensed-SemiBold.ttf",
+     "weight": "600",
+     "italic": false
+    }
+   ],
+   "vietnamese": true,
+   "license": "OFL-1.1"
+  },
+  "Be Vietnam Pro": {
+   "files": [
+    {
+     "file": "fonts/BeVietnamPro-Bold.ttf",
+     "weight": "700",
+     "italic": false
+    },
+    {
+     "file": "fonts/BeVietnamPro-Light.ttf",
+     "weight": "300",
+     "italic": false
+    },
+    {
+     "file": "fonts/BeVietnamPro-Regular.ttf",
+     "weight": "400",
+     "italic": false
+    },
+    {
+     "file": "fonts/BeVietnamPro-SemiBold.ttf",
+     "weight": "600",
+     "italic": false
+    }
+   ],
+   "vietnamese": true,
+   "license": "OFL-1.1"
+  },
+  "Bebas Neue": {
+   "files": [
+    {
+     "file": "fonts/BebasNeue-Regular.ttf",
+     "weight": "400",
+     "italic": false
+    }
+   ],
+   "vietnamese": false,
+   "license": "OFL-1.1"
+  },
+  "Cinzel": {
+   "files": [
+    {
+     "file": "fonts/Cinzel-wght.ttf",
+     "weight": "400 900",
+     "italic": false
+    }
+   ],
+   "vietnamese": false,
+   "license": "OFL-1.1"
+  },
+  "IBM Plex Mono": {
+   "files": [
+    {
+     "file": "fonts/IBMPlexMono-Bold.ttf",
+     "weight": "700",
+     "italic": false
+    },
+    {
+     "file": "fonts/IBMPlexMono-Regular.ttf",
+     "weight": "400",
+     "italic": false
+    },
+    {
+     "file": "fonts/IBMPlexMono-SemiBold.ttf",
+     "weight": "600",
+     "italic": false
+    }
+   ],
+   "vietnamese": true,
+   "license": "OFL-1.1"
+  },
+  "IBM Plex Sans": {
+   "files": [
+    {
+     "file": "fonts/IBMPlexSans-wdth-wght.ttf",
+     "weight": "100 700",
+     "italic": false
+    }
+   ],
+   "vietnamese": true,
+   "license": "OFL-1.1"
+  },
+  "Inter": {
+   "files": [
+    {
+     "file": "fonts/Inter-opsz-wght.ttf",
+     "weight": "100 900",
+     "italic": false
+    }
+   ],
+   "vietnamese": true,
+   "license": "OFL-1.1"
+  },
+  "Jost": {
+   "files": [
+    {
+     "file": "fonts/Jost-wght.ttf",
+     "weight": "100 900",
+     "italic": false
+    }
+   ],
+   "vietnamese": false,
+   "license": "OFL-1.1"
+  },
+  "League Spartan": {
+   "files": [
+    {
+     "file": "fonts/LeagueSpartan-wght.ttf",
+     "weight": "100 900",
+     "italic": false
+    }
+   ],
+   "vietnamese": true,
+   "license": "OFL-1.1"
+  },
+  "Lora": {
+   "files": [
+    {
+     "file": "fonts/Lora-Italic.ttf",
+     "weight": "400 700",
+     "italic": true
+    },
+    {
+     "file": "fonts/Lora-Regular.ttf",
+     "weight": "400 700",
+     "italic": false
+    }
+   ],
+   "vietnamese": true,
+   "license": "OFL-1.1"
+  },
+  "Manrope": {
+   "files": [
+    {
+     "file": "fonts/Manrope-wght.ttf",
+     "weight": "200 800",
+     "italic": false
+    }
+   ],
+   "vietnamese": true,
+   "license": "OFL-1.1"
+  },
+  "Montserrat": {
+   "files": [
+    {
+     "file": "fonts/Montserrat-wght.ttf",
+     "weight": "100 900",
+     "italic": false
+    }
+   ],
+   "vietnamese": true,
+   "license": "OFL-1.1"
+  },
+  "Oswald": {
+   "files": [
+    {
+     "file": "fonts/Oswald-wght.ttf",
+     "weight": "200 700",
+     "italic": false
+    }
+   ],
+   "vietnamese": true,
+   "license": "OFL-1.1"
+  },
+  "Outfit": {
+   "files": [
+    {
+     "file": "fonts/Outfit-wght.ttf",
+     "weight": "100 900",
+     "italic": false
+    }
+   ],
+   "vietnamese": false,
+   "license": "OFL-1.1"
+  },
+  "Playfair Display": {
+   "files": [
+    {
+     "file": "fonts/PlayfairDisplay-wght.ttf",
+     "weight": "400 900",
+     "italic": false
+    }
+   ],
+   "vietnamese": true,
+   "license": "OFL-1.1"
+  },
+  "Space Grotesk": {
+   "files": [
+    {
+     "file": "fonts/SpaceGrotesk-wght.ttf",
+     "weight": "300 700",
+     "italic": false
+    }
+   ],
+   "vietnamese": true,
+   "license": "OFL-1.1"
+  }
+ },
+ "files": [
+  {
+   "file": "fonts/Anton-Regular.ttf",
+   "family": "Anton",
+   "weight": "400",
+   "italic": false,
+   "axes": [],
+   "vietnamese": true,
+   "vi_missing": "",
+   "glyphs": 978,
+   "license": "OFL-1.1",
+   "license_url": "https://scripts.sil.org/OFL"
+  },
+  {
+   "file": "fonts/ArchivoBlack-Regular.ttf",
+   "family": "Archivo Black",
+   "weight": "400",
+   "italic": false,
+   "axes": [],
+   "vietnamese": false,
+   "vi_missing": "ơưƠƯảạằẳẵắặầẩẫấậẻẽẹề",
+   "glyphs": 423,
+   "license": "OFL-1.1",
+   "license_url": "http://scripts.sil.org/OFL"
+  },
+  {
+   "file": "fonts/BarlowCondensed-Black.ttf",
+   "family": "Barlow Condensed",
+   "weight": "900",
+   "italic": false,
+   "axes": [],
+   "vietnamese": true,
+   "vi_missing": "",
+   "glyphs": 525,
+   "license": "OFL-1.1",
+   "license_url": "http://scripts.sil.org/OFL"
+  },
+  {
+   "file": "fonts/BarlowCondensed-Bold.ttf",
+   "family": "Barlow Condensed",
+   "weight": "700",
+   "italic": false,
+   "axes": [],
+   "vietnamese": true,
+   "vi_missing": "",
+   "glyphs": 525,
+   "license": "OFL-1.1",
+   "license_url": "http://scripts.sil.org/OFL"
+  },
+  {
+   "file": "fonts/BarlowCondensed-ExtraBold.ttf",
+   "family": "Barlow Condensed",
+   "weight": "800",
+   "italic": false,
+   "axes": [],
+   "vietnamese": true,
+   "vi_missing": "",
+   "glyphs": 525,
+   "license": "OFL-1.1",
+   "license_url": "http://scripts.sil.org/OFL"
+  },
+  {
+   "file": "fonts/BarlowCondensed-Regular.ttf",
+   "family": "Barlow Condensed",
+   "weight": "400",
+   "italic": false,
+   "axes": [],
+   "vietnamese": true,
+   "vi_missing": "",
+   "glyphs": 525,
+   "license": "OFL-1.1",
+   "license_url": "http://scripts.sil.org/OFL"
+  },
+  {
+   "file": "fonts/BarlowCondensed-SemiBold.ttf",
+   "family": "Barlow Condensed",
+   "weight": "600",
+   "italic": false,
+   "axes": [],
+   "vietnamese": true,
+   "vi_missing": "",
+   "glyphs": 525,
+   "license": "OFL-1.1",
+   "license_url": "http://scripts.sil.org/OFL"
+  },
+  {
+   "file": "fonts/BeVietnamPro-Bold.ttf",
+   "family": "Be Vietnam Pro",
+   "weight": "700",
+   "italic": false,
+   "axes": [],
+   "vietnamese": true,
+   "vi_missing": "",
+   "glyphs": 459,
+   "license": "OFL-1.1",
+   "license_url": "https://scripts.sil.org/OFL"
+  },
+  {
+   "file": "fonts/BeVietnamPro-Light.ttf",
+   "family": "Be Vietnam Pro",
+   "weight": "300",
+   "italic": false,
+   "axes": [],
+   "vietnamese": true,
+   "vi_missing": "",
+   "glyphs": 459,
+   "license": "OFL-1.1",
+   "license_url": "https://scripts.sil.org/OFL"
+  },
+  {
+   "file": "fonts/BeVietnamPro-Regular.ttf",
+   "family": "Be Vietnam Pro",
+   "weight": "400",
+   "italic": false,
+   "axes": [],
+   "vietnamese": true,
+   "vi_missing": "",
+   "glyphs": 459,
+   "license": "OFL-1.1",
+   "license_url": "https://scripts.sil.org/OFL"
+  },
+  {
+   "file": "fonts/BeVietnamPro-SemiBold.ttf",
+   "family": "Be Vietnam Pro",
+   "weight": "600",
+   "italic": false,
+   "axes": [],
+   "vietnamese": true,
+   "vi_missing": "",
+   "glyphs": 459,
+   "license": "OFL-1.1",
+   "license_url": "https://scripts.sil.org/OFL"
+  },
+  {
+   "file": "fonts/BebasNeue-Regular.ttf",
+   "family": "Bebas Neue",
+   "weight": "400",
+   "italic": false,
+   "axes": [],
+   "vietnamese": false,
+   "vi_missing": "ơưƠƯảạằẳẵắặầẩẫấậẻẽẹề",
+   "glyphs": 461,
+   "license": "OFL-1.1",
+   "license_url": "http://scripts.sil.org/OFL"
+  },
+  {
+   "file": "fonts/Cinzel-wght.ttf",
+   "family": "Cinzel",
+   "weight": "400 900",
+   "italic": false,
+   "axes": [
+    "wght"
+   ],
+   "vietnamese": false,
+   "vi_missing": "ơưƠƯảạằẳẵắặầẩẫấậẻẽẹề",
+   "glyphs": 367,
+   "license": "OFL-1.1",
+   "license_url": "https://scripts.sil.org/OFL"
+  },
+  {
+   "file": "fonts/IBMPlexMono-Bold.ttf",
+   "family": "IBM Plex Mono",
+   "weight": "700",
+   "italic": false,
+   "axes": [],
+   "vietnamese": true,
+   "vi_missing": "",
+   "glyphs": 930,
+   "license": "OFL-1.1",
+   "license_url": "http://scripts.sil.org/OFL"
+  },
+  {
+   "file": "fonts/IBMPlexMono-Regular.ttf",
+   "family": "IBM Plex Mono",
+   "weight": "400",
+   "italic": false,
+   "axes": [],
+   "vietnamese": true,
+   "vi_missing": "",
+   "glyphs": 930,
+   "license": "OFL-1.1",
+   "license_url": "http://scripts.sil.org/OFL"
+  },
+  {
+   "file": "fonts/IBMPlexMono-SemiBold.ttf",
+   "family": "IBM Plex Mono",
+   "weight": "600",
+   "italic": false,
+   "axes": [],
+   "vietnamese": true,
+   "vi_missing": "",
+   "glyphs": 930,
+   "license": "OFL-1.1",
+   "license_url": "http://scripts.sil.org/OFL"
+  },
+  {
+   "file": "fonts/IBMPlexSans-wdth-wght.ttf",
+   "family": "IBM Plex Sans",
+   "weight": "100 700",
+   "italic": false,
+   "axes": [
+    "wdth",
+    "wght"
+   ],
+   "vietnamese": true,
+   "vi_missing": "",
+   "glyphs": 891,
+   "license": "OFL-1.1",
+   "license_url": "http://scripts.sil.org/OFL"
+  },
+  {
+   "file": "fonts/Inter-opsz-wght.ttf",
+   "family": "Inter",
+   "weight": "100 900",
+   "italic": false,
+   "axes": [
+    "opsz",
+    "wght"
+   ],
+   "vietnamese": true,
+   "vi_missing": "",
+   "glyphs": 2849,
+   "license": "OFL-1.1",
+   "license_url": "https://openfontlicense.org"
+  },
+  {
+   "file": "fonts/Jost-wght.ttf",
+   "family": "Jost",
+   "weight": "100 900",
+   "italic": false,
+   "axes": [
+    "wght"
+   ],
+   "vietnamese": false,
+   "vi_missing": "ơưƠƯảạằẳẵắặầẩẫấậẻẽẹề",
+   "glyphs": 524,
+   "license": "OFL-1.1",
+   "license_url": "http://scripts.sil.org/OFL"
+  },
+  {
+   "file": "fonts/LeagueSpartan-wght.ttf",
+   "family": "League Spartan",
+   "weight": "100 900",
+   "italic": false,
+   "axes": [
+    "wght"
+   ],
+   "vietnamese": true,
+   "vi_missing": "",
+   "glyphs": 561,
+   "license": "OFL-1.1",
+   "license_url": "https://scripts.sil.org/OFL"
+  },
+  {
+   "file": "fonts/Lora-Italic.ttf",
+   "family": "Lora",
+   "weight": "400 700",
+   "italic": true,
+   "axes": [
+    "wght"
+   ],
+   "vietnamese": true,
+   "vi_missing": "",
+   "glyphs": 778,
+   "license": "OFL-1.1",
+   "license_url": "https://scripts.sil.org/OFL"
+  },
+  {
+   "file": "fonts/Lora-Regular.ttf",
+   "family": "Lora",
+   "weight": "400 700",
+   "italic": false,
+   "axes": [
+    "wght"
+   ],
+   "vietnamese": true,
+   "vi_missing": "",
+   "glyphs": 778,
+   "license": "OFL-1.1",
+   "license_url": "https://scripts.sil.org/OFL"
+  },
+  {
+   "file": "fonts/Manrope-wght.ttf",
+   "family": "Manrope",
+   "weight": "200 800",
+   "italic": false,
+   "axes": [
+    "wght"
+   ],
+   "vietnamese": true,
+   "vi_missing": "",
+   "glyphs": 678,
+   "license": "OFL-1.1",
+   "license_url": "https://openfontlicense.org"
+  },
+  {
+   "file": "fonts/Montserrat-wght.ttf",
+   "family": "Montserrat",
+   "weight": "100 900",
+   "italic": false,
+   "axes": [
+    "wght"
+   ],
+   "vietnamese": true,
+   "vi_missing": "",
+   "glyphs": 1312,
+   "license": "OFL-1.1",
+   "license_url": "https://openfontlicense.org"
+  },
+  {
+   "file": "fonts/Oswald-wght.ttf",
+   "family": "Oswald",
+   "weight": "200 700",
+   "italic": false,
+   "axes": [
+    "wght"
+   ],
+   "vietnamese": true,
+   "vi_missing": "",
+   "glyphs": 850,
+   "license": "OFL-1.1",
+   "license_url": "https://scripts.sil.org/OFL"
+  },
+  {
+   "file": "fonts/Outfit-wght.ttf",
+   "family": "Outfit",
+   "weight": "100 900",
+   "italic": false,
+   "axes": [
+    "wght"
+   ],
+   "vietnamese": false,
+   "vi_missing": "ơưƠƯảạằẳẵắặầẩẫấậẻẽẹề",
+   "glyphs": 360,
+   "license": "OFL-1.1",
+   "license_url": "https://scripts.sil.org/OFL"
+  },
+  {
+   "file": "fonts/PlayfairDisplay-wght.ttf",
+   "family": "Playfair Display",
+   "weight": "400 900",
+   "italic": false,
+   "axes": [
+    "wght"
+   ],
+   "vietnamese": true,
+   "vi_missing": "",
+   "glyphs": 659,
+   "license": "OFL-1.1",
+   "license_url": "http://scripts.sil.org/OFL"
+  },
+  {
+   "file": "fonts/SpaceGrotesk-wght.ttf",
+   "family": "Space Grotesk",
+   "weight": "300 700",
+   "italic": false,
+   "axes": [
+    "wght"
+   ],
+   "vietnamese": true,
+   "vi_missing": "",
+   "glyphs": 735,
+   "license": "OFL-1.1",
+   "license_url": "https://scripts.sil.org/OFL"
+  }
+ ]
+}

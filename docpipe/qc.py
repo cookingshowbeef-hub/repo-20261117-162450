@@ -115,8 +115,10 @@ def qc(P, args):
     gpm = len(O) / mins
     if RU.get("gfx_per_min"):                                         # the film's style sets the density (null = not checked)
         lo, hi = RU["gfx_per_min"]
-        row(gpm >= lo - 0.05, "Graphics density", f"{len(O)} graphics, {gpm:.1f}/min",
-            f"{lo}-{hi}/min, style {sty} ({round(lo * mins)}-{round(hi * mins)} in this film)")
+        # a soft guide, never a quota: reported, not a FIX (a graphic is added only where the picture needs it)
+        where = "under" if gpm < lo - 0.05 else "over" if gpm > hi + 0.3 else "within"
+        row(True, "Graphics density (soft guide)", f"{len(O)} graphics, {gpm:.1f}/min, {where} the guide",
+            f"about {lo}-{hi}/min for style {sty}; never add graphics to reach it")
     full = [o for o in O if o["kind"] in E["full_kinds"]]
     stat = [f"{o['id']} {o['p']['dur'] - max(o['p']['at']):.1f}s" for o in full if o["p"]["dur"] - max(o["p"]["at"]) > P.cfg["overlay"]["full_hold"] + 0.1]
     row(not stat, "Full-screen graphics holding still", f"{len(stat)} " + ", ".join(stat[:5]), f"≤ {P.cfg['overlay']['full_hold']} s after the last beat")

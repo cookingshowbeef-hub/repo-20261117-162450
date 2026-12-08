@@ -16,9 +16,11 @@ Engine nằm ở `D:\4. bot\documentary\06. Kịch bản & Công cụ Code - Scr
 | Từng bước, luật dựng | `docs/QUY_TRINH.md` (chỉ mục của chặng đang làm) |
 | Chọn, chỉnh hoặc tạo style | `docs/STYLES.md` |
 | Thiết kế đồ họa theo phong cách tham khảo, tải font theo tên | skill `doc-gfx-styles` |
+| Chọn skill đồ họa (cutaway, bản đồ, cơ chế khoa học...), kit kỹ thuật chuyển động | skill `documentary-graphics` (đọc `SKILL_REGISTRY.json` trước) |
 | Chọn b-roll bằng agent | `docs/PICKER_SONNET.md` |
 | Vẫn thiếu b-roll: clip AI Muse (dự phòng) | `docs/QUY_TRINH.md` mục 3, "Thiếu b-roll" |
 | Chặng 3: kế hoạch hình | `docs/KE_HOACH_HINH.md` |
+| Chặng 3: đồ họa V3 (thiết kế trước, hero spec, dữ liệu mở, QA nhiều khung) | `docs/DO_HOA_V3.md` |
 | Mở timeline, góp ý, lỗi Premiere/Resolve/engine | `docs/TIMELINE_VA_BAI_HOC.md` |
 | Duyệt phim | `docs/QC_CHECKLIST.md` |
 
@@ -56,6 +58,11 @@ python doc.py <prj> audio final
 python doc.py <prj> premiere       # phim mới -> 05_Renders/premiere/timeline.xml; lần sau timeline_v2.xml, _v3... (không ghi đè)
 python doc.py <prj> review         # = premiere nếu "editor": "premiere"; phim cũ -> review/timeline.fcpxml
 python doc.py <prj> notes <file.edl> | qc "<file>" | credits
+python doc.py <prj> status        # đầu mỗi chặng: trạng thái từng phần + việc kế tiếp (thay vì tự đọc nhiều thư mục)
+python doc.py <prj> job <id>      # JOB_<id>.json tự sinh (giờ, chữ, cue, style, skill, asset); Claude chỉ viết 06_Graphics/jobs/<id>.creative.json
+python doc.py <prj> runjob <id> [--dry-run|--preview|--force]  # render + kiểm + QA + sheet một lệnh; tự bỏ qua bước đã xong, chạy nền, không poll
+python tools/lean_worker.py <prj> <id> --task-file f.md     # Lean Worker: claude -p riêng, context nhỏ, trả JSON ngắn + log token
+python doc.py <prj> xmlcheck      # kiểm XML Premiere sau premiere (không sửa XML; sạch ≠ import thành công)
 ```
 
 ## Luật cứng (người dùng đã yêu cầu)
@@ -75,7 +82,7 @@ python doc.py <prj> notes <file.edl> | qc "<file>" | credits
   - chi tiết: `QUY_TRINH.md` mục 7.
 - **Style:** mỗi phim chọn một (`film.json` `"style"`). Thứ tự đè: DEFAULTS ← style ← `film.json`.
   - **Ở mỗi chặng chạy `doc.py <prj> style` và làm theo `rules` + `notes` của style đó.** Không áp con số của `netflix-cold` cho phim style khác.
-  - Mặc định `netflix-cold`: đồ họa 2,5–3 mỗi phút, nhạc phủ ≥ 85% thời lượng lời dẫn, nhạc thấp hơn giọng khoảng 15 dB.
+  - Mặc định `netflix-cold`: đồ họa khoảng 2,5–3 mỗi phút (định hướng mềm theo nội dung, không phải quota: không thêm graphic chỉ để đủ số), nhạc phủ ≥ 85% thời lượng lời dẫn, nhạc thấp hơn giọng khoảng 15 dB.
   - Chỉnh riêng một phim thì ghi đè trong `film.json`. Style mới thì `"extends"` từ style gần nhất và render still cho người dùng duyệt (`STYLES.md`).
   - Không sửa hằng số màu/font trong `Film.jsx`/`Overlays.jsx` của phim mới: chúng đọc `src/style.json`. Phim cũ giữ nguyên.
   - **Người dùng nêu tên font thì tự tải, không hỏi lại** (`doc.py <prj> fonts get`). Font thương mại thì dùng bản miễn phí gần giống mà lệnh gợi ý; phim tiếng Việt phải dùng font có chữ Việt. Chi tiết: skill `doc-gfx-styles`.

@@ -2,7 +2,9 @@
 
 Beat syntax:  "a1_07:picks"  onset of that phrase in line a1_07 (or the next two lines)   "@a1_07+0.4" / "^a1_07-1"  start / end of a line
 End: a beat (the graphic ends just before it) or "+5" (seconds after the start).
-OV rows: (gfx number, kind, [beats], end, props). Map cameras may name places from public/geo/<map>.json ("pts").
+OV rows: (gfx number, kind, [beats], end, props[, meta]). Map cameras may name places from public/geo/<map>.json ("pts").
+meta (V3, optional): design plan of the graphic - family, layout_variant, visual_purpose, design_level, engine, ... (see
+docpipe/gfxplan.py); validated here, written to overlays.json "meta" and to the props as p.v3. Rows without it are unchanged.
 Checks: every beat found, no two graphics overlapping (counter excepted), beats inside each graphic's life, full-screen kinds held
 at most overlay.full_hold s past their last beat.  A row may set props full_hold=<s> for itself.
 """
@@ -59,7 +61,14 @@ def run(P, args):
     full, hold = P.cfg["edit"]["full_kinds"], P.cfg["overlay"]["full_hold"]
     geo = P.p("06_Graphics", "remotion", "public", "geo")
     out, bad = [], []
-    for gfx, kind, beats, end, p in spec.OV:
+    from .gfxplan import check_meta
+    for row in spec.OV:
+        gfx, kind, beats, end, p = row[:5]
+        meta = row[5] if len(row) > 5 else None
+        if meta is not None:
+            if not isinstance(meta, dict):
+                bad.append(f"GFX{gfx} {kind}: 6th element must be a dict of V3 meta"); continue
+            bad += check_meta(P, gfx, kind, meta)
         try:
             ts = [beat(b) for b in beats]
             t0 = ts[0] - (0.25 if ":" in beats[0] else 0)
@@ -75,8 +84,18 @@ def run(P, args):
         p = unkw(p)
         if hasattr(spec, "fix_props"):
             p = spec.fix_props(kind, p)
-        out.append(dict(id=f"G{gfx:02d}", gfx=gfx, kind=kind, start=round(t0, 3), end=round(t1, 3),
-                        p=dict(p, kind=kind, dur=round(t1 - t0, 3), at=[round(t - t0, 3) for t in ts])))
+        o = dict(id=f"G{gfx:02d}", gfx=gfx, kind=kind, start=round(t0, 3), end=round(t1, 3),
+                 p=dict(p, kind=kind, dur=round(t1 - t0, 3), at=[round(t - t0, 3) for t in ts]))
+        if meta:
+            m = unkw(dict(meta))
+            if isinstance(m.get("animation_beats"), dict):            # named beats -> seconds from the graphic's start
+                try:
+                    m["animation_beats"] = {k: round(beat(v) - t0, 3) for k, v in m["animation_beats"].items()}
+                except KeyError as e:
+                    bad.append(f"GFX{gfx} {kind} animation_beats: {e}")
+            o["meta"] = m
+            o["p"]["v3"] = dict(m, family=m.get("family", kind))
+        out.append(o)
     out.sort(key=lambda o: o["start"])
     for a, b in zip(out, out[1:]):
         if 0 < a["end"] - b["start"] <= 0.3:

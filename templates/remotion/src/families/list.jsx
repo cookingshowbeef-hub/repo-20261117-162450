@@ -1,0 +1,218 @@
+// LIST family (adaptive, level 2). Structured content where the STRUCTURE is the information: order, opposition, time,
+// steps, cause and effect, parent/child. Each layout draws its structure (axis, arrows, tree), not only stacked lines.
+//   standard      {title, items: [...]}                       numbered column, each item on its beat, earlier items dim
+//   comparison    {title, cols: [a, b], rows: [[label, a, b]]} two columns with a shared row label, winner per row optional (+)
+//   timeline      {title, events: [{t, text}]}                horizontal axis with dated ticks, a cursor travelling with the beats
+//   process       {title, steps: [...]}                       chevron chain, the active step lit, connectors filling
+//   causal-flow   {title, nodes: [...], loop}                 boxes joined by drawn arrows, optional loop arrow from last to first
+//   hierarchical  {title, root, children: [{text, children}]} a tree drawn from the root, branches growing on the beats
+import React from 'react';
+import {Env, Txt, Line, Backdrop, rgba, role, k, useT, W, H} from './kit';
+
+const beat = (at, i, a0, step = 0.7) => at[i] ?? a0 + i * step;
+const activeIdx = (t, at, n, a0) => { let j = -1; for (let i = 0; i < n; i++) if (t >= beat(at, i, a0)) j = i; return j; };
+
+const Head = ({S, title, at}) => title ? (
+  <div style={{position: 'absolute', left: S.space.margin_x, top: S.space.margin_y + 20, width: W - 2 * S.space.margin_x}}>
+    <Txt S={S} r="label" at={at} color={S.pal.accent_text}>{title}</Txt>
+    <Line S={S} at={at + 0.15} w={160} style={{marginTop: S.space.gap * 0.6}} />
+  </div>) : null;
+
+const Standard = ({S, dur, at, title, items = []}) => {
+  const t = useT(), a = at[0] ?? 0, M = S.space;
+  const act = activeIdx(t, at, items.length, a);
+  return (
+    <Env S={S} dur={dur}>
+      <Backdrop S={S} side="left" box={{x: M.margin_x - M.pad, y: H * 0.2, w: 1000, h: H * 0.62}} />
+      <Head S={S} title={title} at={a} />
+      <div style={{position: 'absolute', left: M.margin_x, top: H * 0.26, width: 980}}>
+        {items.map((it, i) => (
+          <div key={i} style={{display: 'flex', alignItems: 'baseline', gap: M.gap, marginBottom: M.gap,
+            opacity: i < act ? 1 - (1 - S.opacity.dim_item) * k(t, beat(at, i + 1, a), beat(at, i + 1, a) + 0.4) : 1}}>
+            <Txt S={S} r="number" at={beat(at, i, a)} style={{fontSize: S.px('head') * 0.7, minWidth: 90, color: S.pal.accent_text}}>{String(i + 1).padStart(2, '0')}</Txt>
+            <Txt S={S} r="body" at={beat(at, i, a) + 0.1} maxWidth={860} maxLines={2}>{it}</Txt>
+          </div>))}
+      </div>
+    </Env>
+  );
+};
+
+const Comparison = ({S, dur, at, title, cols = ['', ''], rows = []}) => {
+  const t = useT(), a = at[0] ?? 0, M = S.space;
+  const x0 = M.margin_x, lw = 520, cw = (W - 2 * M.margin_x - lw) / 2, rh = Math.min(120, (H * 0.56) / Math.max(rows.length, 1));
+  return (
+    <Env S={S} dur={dur}>
+      <Backdrop S={S} side="center" kind={S.background === 'scrim' ? 'scrim' : S.background} box={{x: x0 - M.pad, y: H * 0.16, w: W - 2 * (x0 - M.pad), h: H * 0.72}} />
+      <Head S={S} title={title} at={a} />
+      {cols.map((c, j) => (
+        <div key={j} style={{position: 'absolute', left: x0 + lw + j * cw, top: H * 0.26, width: cw - M.gap}}>
+          <Txt S={S} r="head" at={a + 0.2 + j * 0.2} maxWidth={cw - M.gap} maxLines={1} color={j ? S.pal.warm : S.pal.text} style={{fontSize: S.px('head') * 0.55}}>{c}</Txt>
+        </div>))}
+      {rows.map((r, i) => {
+        const b = beat(at, i + 1, a + 0.6), y = H * 0.36 + i * rh;
+        const win = r[3];   // '+a' | '+b'
+        return (
+          <React.Fragment key={i}>
+            <div style={{position: 'absolute', left: x0, top: y - 10, width: (W - 2 * x0) * k(t, b, b + 0.6, 0, 1, S.ease.out), height: S.stroke.hair, background: rgba(S.pal.text, S.opacity.grid)}} />
+            <div style={{position: 'absolute', left: x0, top: y, width: lw - M.gap}}><Txt S={S} r="label" at={b} color={S.pal.dim} maxWidth={lw - M.gap}>{r[0]}</Txt></div>
+            {[r[1], r[2]].map((v, j) => (
+              <div key={j} style={{position: 'absolute', left: x0 + lw + j * cw, top: y - 6, width: cw - M.gap}}>
+                <Txt S={S} r="body" at={b + 0.15 + j * 0.12} maxWidth={cw - M.gap} maxLines={2}
+                  color={win === (j ? '+b' : '+a') ? S.pal.accent_text : S.pal.text}>{v}</Txt></div>))}
+          </React.Fragment>);
+      })}
+    </Env>
+  );
+};
+
+const Timeline = ({S, dur, at, title, events = []}) => {
+  const t = useT(), a = at[0] ?? 0, M = S.space;
+  const n = events.length, x0 = M.margin_x + 40, x1 = W - M.margin_x - 40, y = H * 0.56;
+  const X = (i) => x0 + (n > 1 ? (i / (n - 1)) * (x1 - x0) : (x1 - x0) / 2);
+  const grow = k(t, a, a + 1.0, 0, 1, S.ease.inout);
+  const act = activeIdx(t, at, n, a + 0.6);
+  // the progress bar travels from the previous event to the active one as each beat lands
+  const prevX = act <= 0 ? x0 : X(act - 1);
+  const cur = act < 0 ? x0 : prevX + (X(act) - prevX) * k(t, beat(at, act, a + 0.6), beat(at, act, a + 0.6) + 0.6, 0, 1, S.ease.inout);
+  const colW = Math.min(400, (x1 - x0) / Math.max(n - 1, 1) - M.gap);
+  return (
+    <Env S={S} dur={dur}>
+      <Backdrop S={S} side="bottom" box={{x: 0, y: y - 220, w: W, h: 440}} kind={S.background === 'panel' ? 'band' : undefined} />
+      <Head S={S} title={title} at={a} />
+      <div style={{position: 'absolute', left: x0, top: y, width: (x1 - x0) * grow, height: S.stroke.line, background: rgba(S.pal.text, 0.7)}} />
+      <div style={{position: 'absolute', left: x0, top: y - 1, width: Math.max(0, cur - x0), height: S.stroke.bold, background: S.pal.accent}} />
+      {events.map((e, i) => {
+        const b = beat(at, i, a + 0.6), on = t >= b, up = i % 2 === 0;
+        const u = k(t, b, b + 0.5, 0, 1, S.ease.out);
+        return (
+          <React.Fragment key={i}>
+            <div style={{position: 'absolute', left: X(i) - 9, top: y - 8, width: 18, height: 18, borderRadius: 9, background: on ? S.pal.warm : S.pal.bg,
+              border: `${S.stroke.line}px solid ${S.pal.text}`, transform: `scale(${0.6 + 0.4 * u})`}} />
+            {(() => {
+              // the label box stays inside the margins: first/last labels align to the axis end instead of centring off-frame
+              const lx = Math.max(M.margin_x, Math.min(W - M.margin_x - colW, X(i) - colW / 2));
+              const al = lx > X(i) - colW / 2 + 1 ? 'left' : lx < X(i) - colW / 2 - 1 ? 'right' : 'center';
+              return (
+                <div style={{position: 'absolute', left: lx, width: colW, textAlign: al, ...(up ? {bottom: H - y + 34} : {top: y + 34})}}>
+                  <Txt S={S} r="number" at={b} align={al} color={S.pal.accent_text} style={{fontSize: S.px('head') * 0.5}}>{e.t}</Txt>
+                  <Txt S={S} r="caption" at={b + 0.15} align={al} maxWidth={colW} maxLines={3} style={{marginTop: 6}}>{e.text}</Txt>
+                </div>);
+            })()}
+          </React.Fragment>);
+      })}
+    </Env>
+  );
+};
+
+const Process = ({S, dur, at, title, steps = []}) => {
+  const t = useT(), a = at[0] ?? 0, M = S.space;
+  const n = steps.length, gap = 36, w = (W - 2 * M.margin_x - gap * (n - 1)) / Math.max(n, 1), h = 200, y = H * 0.42;
+  const act = activeIdx(t, at, n, a + 0.4);
+  return (
+    <Env S={S} dur={dur}>
+      <Backdrop S={S} side="center" />
+      <Head S={S} title={title} at={a} />
+      <svg width={W} height={H} style={{position: 'absolute'}}>
+        {steps.map((_, i) => {
+          const x = M.margin_x + i * (w + gap), b = beat(at, i, a + 0.4), u = k(t, b, b + 0.5, 0, 1, S.ease.out), tip = 34;
+          const on = i === act, done = i < act;
+          const d = `M${x},${y} L${x + w - tip},${y} L${x + w},${y + h / 2} L${x + w - tip},${y + h} L${x},${y + h} ${i ? `L${x + tip},${y + h / 2}` : ''} Z`;
+          return <path key={i} d={d} fill={on ? rgba(S.pal.accent, 0.35) : rgba(S.pal.bg, done ? 0.55 : 0.75)} stroke={on ? S.pal.accent : rgba(S.pal.text, 0.5)}
+            strokeWidth={on ? S.stroke.bold : S.stroke.line} opacity={u} transform={`translate(${(1 - u) * -30},0)`} />;
+        })}
+      </svg>
+      {steps.map((s, i) => {
+        const x = M.margin_x + i * (w + gap), b = beat(at, i, a + 0.4);
+        return (
+          <div key={i} style={{position: 'absolute', left: x + 44, top: y + 28, width: w - 88}}>
+            <Txt S={S} r="label" at={b + 0.1} color={S.pal.accent_text}>{String(i + 1).padStart(2, '0')}</Txt>
+            <Txt S={S} r="body" at={b + 0.2} maxWidth={w - 88} maxLines={3} style={{marginTop: 8, fontSize: Math.min(S.px('body'), 38)}}>{s}</Txt>
+          </div>);
+      })}
+    </Env>
+  );
+};
+
+const CausalFlow = ({S, dur, at, title, nodes = [], loop = false}) => {
+  const t = useT(), a = at[0] ?? 0, M = S.space;
+  const n = nodes.length;
+  // two rows when more than 4 nodes: a serpentine reads better than a long single line
+  const perRow = n > 4 ? Math.ceil(n / 2) : n, rows = Math.ceil(n / perRow);
+  const bw = Math.min(380, (W - 2 * M.margin_x - 90 * (perRow - 1)) / perRow), bh = 150;
+  const pos = (i) => {
+    const r = Math.floor(i / perRow), c = i % perRow, cc = r % 2 ? perRow - 1 - c : c;
+    const span = perRow * bw + (perRow - 1) * 90;
+    return {x: (W - span) / 2 + cc * (bw + 90), y: H * (rows > 1 ? 0.3 : 0.42) + r * (bh + 110)};
+  };
+  const arrow = (p, q, u, key) => {
+    const horiz = Math.abs(p.y - q.y) < 1;
+    const [x1, y1, x2, y2] = horiz ? (q.x > p.x ? [p.x + bw, p.y + bh / 2, q.x, q.y + bh / 2] : [p.x, p.y + bh / 2, q.x + bw, q.y + bh / 2])
+      : [p.x + bw / 2, p.y + bh, q.x + bw / 2, q.y];
+    const L = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / L, uy = (y2 - y1) / L;
+    const ex = x1 + (x2 - x1) * u, ey = y1 + (y2 - y1) * u;
+    return (<g key={key}><line x1={x1} y1={y1} x2={ex} y2={ey} stroke={S.pal.accent} strokeWidth={S.stroke.bold} />
+      {u > 0.95 && <path d={`M${x2},${y2} L${x2 - 18 * ux + 9 * uy},${y2 - 18 * uy - 9 * ux} L${x2 - 18 * ux - 9 * uy},${y2 - 18 * uy + 9 * ux} Z`} fill={S.pal.accent} />}</g>);
+  };
+  return (
+    <Env S={S} dur={dur}>
+      <Backdrop S={S} side="center" />
+      <Head S={S} title={title} at={a} />
+      <svg width={W} height={H} style={{position: 'absolute'}}>
+        {nodes.slice(1).map((_, i) => arrow(pos(i), pos(i + 1), k(t, beat(at, i + 1, a + 0.4) - 0.5, beat(at, i + 1, a + 0.4), 0, 1, S.ease.inout), i))}
+        {loop && n > 2 && (() => {
+          const p = pos(n - 1), q = pos(0), u = k(t, beat(at, n, a + 0.4 + n * 0.7), beat(at, n, a + 0.4 + n * 0.7) + 1.0, 0, 1, S.ease.inout);
+          const yb = Math.max(p.y, q.y) + bh + 70, d = `M${p.x + bw / 2},${p.y + bh} L${p.x + bw / 2},${yb} L${q.x + bw / 2},${yb} L${q.x + bw / 2},${q.y + bh}`;
+          return <path d={d} fill="none" stroke={S.pal.warm} strokeWidth={S.stroke.line} strokeDasharray="10 8" pathLength={1} style={{strokeDasharray: 1, strokeDashoffset: 1 - u}} />;
+        })()}
+      </svg>
+      {nodes.map((nd, i) => {
+        const p = pos(i), b = beat(at, i, a + 0.4), u = k(t, b, b + 0.45, 0, 1, S.ease.out);
+        return (
+          <div key={i} style={{position: 'absolute', left: p.x, top: p.y, width: bw, height: bh, opacity: u, transform: `scale(${0.94 + 0.06 * u})`,
+            background: rgba(S.pal.bg, S.opacity.panel), border: `${S.stroke.line}px solid ${i === n - 1 ? S.pal.warm : rgba(S.pal.text, 0.55)}`,
+            borderRadius: S.depth ? 6 : 0, boxShadow: S.depth ? S.shadow.panel : 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, boxSizing: 'border-box'}}>
+            <Txt S={S} r="body" at={b + 0.1} align="center" maxWidth={bw - 32} maxLines={3} style={{fontSize: Math.min(S.px('body'), 36)}}>{nd}</Txt>
+          </div>);
+      })}
+    </Env>
+  );
+};
+
+const Hierarchical = ({S, dur, at, title, root, children = []}) => {
+  const t = useT(), a = at[0] ?? 0, M = S.space;
+  const n = children.length, rw = 520, rh = 120, cw = Math.min(400, (W - 2 * M.margin_x - 40 * (n - 1)) / Math.max(n, 1)), ch = 120;
+  const rx = (W - rw) / 2, ry = H * 0.24, cy = H * 0.56;
+  const cx = (i) => (W - (n * cw + (n - 1) * 40)) / 2 + i * (cw + 40);
+  const box = (x, y, w, h, u, hot) => ({position: 'absolute', left: x, top: y, width: w, height: h, opacity: u, background: rgba(S.pal.bg, S.opacity.panel),
+    border: `${S.stroke.line}px solid ${hot ? S.pal.accent : rgba(S.pal.text, 0.5)}`, borderRadius: S.depth ? 6 : 0, display: 'flex', alignItems: 'center',
+    justifyContent: 'center', padding: 14, boxSizing: 'border-box'});
+  const ru = k(t, a, a + 0.5, 0, 1, S.ease.out);
+  return (
+    <Env S={S} dur={dur}>
+      <Backdrop S={S} side="center" />
+      <Head S={S} title={title} at={a} />
+      <svg width={W} height={H} style={{position: 'absolute'}}>
+        {children.map((_, i) => {
+          const b = beat(at, i + 1, a + 0.6), u = k(t, b - 0.4, b, 0, 1, S.ease.inout);
+          const x1 = W / 2, y1 = ry + rh, xm = cx(i) + cw / 2, ym = (y1 + cy) / 2;
+          const d = `M${x1},${y1} L${x1},${ym} L${xm},${ym} L${xm},${cy}`;
+          return <path key={i} d={d} fill="none" stroke={rgba(S.pal.text, 0.7)} strokeWidth={S.stroke.line} pathLength={1} strokeDasharray={1} strokeDashoffset={1 - u} />;
+        })}
+      </svg>
+      <div style={box(rx, ry, rw, rh, ru, true)}><Txt S={S} r="head" at={a} align="center" maxWidth={rw - 28} maxLines={2} style={{fontSize: S.px('head') * 0.5}}>{root}</Txt></div>
+      {children.map((c, i) => {
+        const b = beat(at, i + 1, a + 0.6), u = k(t, b, b + 0.4, 0, 1, S.ease.out), txt = typeof c === 'string' ? c : c.text;
+        const sub = typeof c === 'string' ? [] : c.children || [];
+        return (
+          <React.Fragment key={i}>
+            <div style={box(cx(i), cy, cw, ch, u)}><Txt S={S} r="body" at={b} align="center" maxWidth={cw - 28} maxLines={2} style={{fontSize: Math.min(S.px('body'), 34)}}>{txt}</Txt></div>
+            <div style={{position: 'absolute', left: cx(i) + 16, top: cy + ch + 18, width: cw - 16}}>
+              {sub.map((s, j) => <Txt key={j} S={S} r="caption" at={b + 0.3 + j * 0.2} color={S.pal.dim} maxWidth={cw - 16} maxLines={2} style={{marginBottom: 8}}>{`— ${s}`}</Txt>)}
+            </div>
+          </React.Fragment>);
+      })}
+    </Env>
+  );
+};
+
+export const LIST = {standard: Standard, comparison: Comparison, timeline: Timeline, process: Process, 'causal-flow': CausalFlow, hierarchical: Hierarchical};

@@ -1,6 +1,6 @@
 ---
 name: graphics-density
-description: "Dense motion graphics that add to the script: 2.5-3 per minute (user's choice 2026-11-18), not bare voice-over on footage"
+description: "Motion graphics that add to the script, not bare voice-over on footage; 2.5-3/min is a soft guide for netflix-cold, never a quota (2026-12-08)"
 metadata:
   node_type: memory
   type: feedback
@@ -17,3 +17,5 @@ The user rejected a Pagpag cut (Nov 2026) for being "mostly voice over on footag
 **How to apply:** Plan a graphics pass alongside the edit at 2.5 to 3 per minute, each pinned to the spoken words. Use act title cards, stats, word lists, timelines, diagrams and quotes, with legible scrims. Pagpag's version is `overlay_spec.py`, then `overlay_pass.py`, then `render_ov.mjs`, then `apply_overlays.py`. See [[documentary-style-direction]] and [[music-and-motion-tool-choices]].
 
 Since 2026-11-25 this rate is the `netflix-cold` default. A film on another style follows that style's `rules.gfx_per_min`, for example 1.8–2.5 for warm-vintage or 3–4 for clean-explainer. See [[edit-style-presets]].
+
+**Soft guide, not a quota (user, 2026-12-08):** the per-minute rate is a direction that follows the film's content. Quality, explanatory value and fit with the footage come first; never add a graphic only to reach the number. `qc` reports the density without a FIX and `style check` warns softly; finished films are not reworked for it.

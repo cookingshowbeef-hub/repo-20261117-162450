@@ -20,3 +20,5 @@
 - **Lint trước build:** sửa template hoặc spec xong thì chạy `lint`. Lệnh in khoảng 15 dòng, gom mọi lỗi và file thiếu. Sửa hết rồi mới chạy `build`; không chạy `build` liên tục để dò từng lỗi một. `overlays` chỉ in bảng đồ họa khi có `-v`.
 - **Đồ họa:** `gfx stills` chỉ render đồ họa mới hoặc đã sửa, gộp chúng vào `stills/_review_N.jpg` (16 khung mỗi ảnh). Chỉ xem các ảnh `_review`; không mở từng PNG, không xem lại khung đã duyệt.
 - Sửa spec bằng Python có `assert` chuỗi gốc, hoặc viết lại cả khối. Ở phim 13, một regex sửa gain trong `audio_spec.py` đã thay nhầm mốc thời gian.
+
+**Phim V3** (template có `src/lib/resolve.js`): trước `overlays`, làm bước Graphics Design Planning cho từng graphic (meta ở phần tử thứ 6 của dòng OV), hero cần spec trước code: `docs/DO_HOA_V3.md`.

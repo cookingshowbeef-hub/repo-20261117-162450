@@ -1,0 +1,41 @@
+{
+  "_doc": "V3 families. group: A identity (reusable) | B adaptive content. level: 1 identity, 2 adaptive (3 = Custom Hero, written per film in src/custom/ after a HERO_SPEC). supports: token groups the layout reads (the resolver report lists style tokens a layout ignores). props: what the overlay row passes. needs: assets that must exist (MISSING_ASSET otherwise).",
+  "common_supports": ["type", "space", "stroke", "opacity", "shadow", "motion", "palette"],
+  "families": {
+    "chapter": {"group": "A", "level": 1, "variants": {
+      "minimal": {"supports": ["background"], "props": ["part", "title", "sub"]},
+      "cinematic-editorial": {"supports": ["background"], "props": ["part", "title", "sub"]},
+      "geographic": {"supports": ["background"], "props": ["part", "title", "place", "coords", "target"]},
+      "layered": {"supports": ["depth"], "props": ["part", "title", "sub", "index"]},
+      "scientific": {"supports": [], "props": ["part", "title", "sub", "code"]}
+    }},
+    "lower": {"group": "A", "level": 1, "variants": {
+      "minimal": {"supports": ["background"], "props": ["name", "role", "side"]},
+      "editorial": {"supports": [], "props": ["name", "role", "kicker"]},
+      "geographic": {"supports": ["background"], "props": ["name", "place", "coords", "date", "side"]},
+      "scientific-label": {"supports": ["background"], "props": ["name", "latin", "code", "scale", "side"]}
+    }},
+    "words": {"group": "B", "level": 2, "variants": {
+      "keyword-reveal": {"supports": ["background"], "props": ["lines", "keyword"]},
+      "data-reveal": {"supports": ["background", "depth"], "props": ["value", "unit", "from", "decimals", "of", "context", "src", "prefix"]},
+      "tracked-annotation": {"supports": [], "props": ["text", "sub", "target", "side"]},
+      "conceptual-comparison": {"supports": ["background", "depth"], "props": ["left", "right", "relation"]},
+      "visual-definition": {"supports": ["background", "depth"], "props": ["term", "pron", "definition", "visual", "label"], "needs": ["visual.image | visual.path"]}
+    }},
+    "list": {"group": "B", "level": 2, "variants": {
+      "standard": {"supports": ["background"], "props": ["title", "items"]},
+      "comparison": {"supports": ["background", "depth"], "props": ["title", "cols", "rows"]},
+      "timeline": {"supports": ["background"], "props": ["title", "events"]},
+      "process": {"supports": [], "props": ["title", "steps"]},
+      "causal-flow": {"supports": ["depth"], "props": ["title", "nodes", "loop"]},
+      "hierarchical": {"supports": ["depth"], "props": ["title", "root", "children"]}
+    }},
+    "map": {"group": "B", "level": 2, "variants": {
+      "satellite-zoom": {"supports": [], "props": ["image", "bbox", "to", "zoom", "label", "place", "source", "date"], "needs": ["image", "bbox"]},
+      "terrain": {"supports": ["background"], "props": ["image", "bbox", "to", "label", "legend", "source"], "needs": ["image", "bbox"]},
+      "geographic-vector": {"supports": [], "props": ["geojson", "bbox", "highlight", "labels", "source", "name_key"], "needs": ["geojson"]},
+      "scientific-data": {"supports": [], "props": ["image", "bbox", "legend", "data_kind", "source", "date", "title"], "needs": ["image", "bbox", "source (else shown as SCIENTIFIC ILLUSTRATION)"]},
+      "footage-integrated": {"supports": ["depth"], "props": ["target", "label", "place", "coords", "inset"]}
+    }}
+  }
+}

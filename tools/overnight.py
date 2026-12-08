@@ -44,8 +44,8 @@ TEMPLATE = {
     "defaults": {"style": "netflix-cold", "paid_stock": False, "stages": [1, 2, 3],
                  "model": {"1": "claude-opus-5-5", "2": "claude-sonnet-5-5", "3": "claude-sonnet-5-5"}, "stage_timeout_h": 4, "use_mcp": False},
     "films": [
-        {"intake": "D:\\4. bot\\documentary\\08. Chạy đêm - Overnight\\phieu\\ten_phim.json"},
-        {"script": "D:\\4. bot\\documentary\\ten_kich_ban.txt", "title": "", "voice": "", "speed": None, "language": "", "note": ""},
+        {"intake": os.path.join(QUEUE_DIR, "phieu", "ten_phim.json")},
+        {"script": os.path.join(DOC_ROOT, "ten_kich_ban.txt"), "title": "", "voice": "", "speed": None, "language": "", "note": ""},
     ],
 }
 
