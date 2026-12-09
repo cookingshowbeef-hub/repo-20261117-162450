@@ -1,6 +1,8 @@
 Fonts in this folder (unmodified files) and their copyright notices,
 read from each font file's own name table (nameID 0):
 
+Alegreya: Copyright 2011 The Alegreya Project Authors (https://github.com/huertatipografica/Alegreya)
+  files: Alegreya-wght.ttf
 Anton: Copyright 2020 The Anton Project Authors (https://github.com/googlefonts/AntonFont.git)
   files: Anton-Regular.ttf
 Archivo Black: Copyright 2017 The Archivo Black Project Authors (https://github.com/Omnibus-Type/ArchivoBlack)
@@ -13,6 +15,8 @@ Bebas Neue: Copyright 2019 The Bebas Neue Project Authors (https://github.com/dh
   files: BebasNeue-Regular.ttf
 Cinzel: Copyright 2020 The Cinzel Project Authors (https://github.com/NDISCOVER/Cinzel)
   files: Cinzel-wght.ttf
+Fraunces: Copyright 2020 The Fraunces Project Authors (github.com/undercasetype/Fraunces)
+  files: Fraunces-SOFT-WONK-opsz-wght.ttf
 IBM Plex Mono: Copyright 2017 IBM Corp. All rights reserved.
   files: IBMPlexMono-Bold.ttf, IBMPlexMono-Regular.ttf, IBMPlexMono-SemiBold.ttf
 IBM Plex Sans: Copyright 2019 IBM Corp. All rights reserved.

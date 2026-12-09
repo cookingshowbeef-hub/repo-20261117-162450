@@ -1,6 +1,17 @@
 {
  "_doc": "written by tools/font_index.py from the font files; open-licence fonts only (no commercial files here)",
  "families": {
+  "Alegreya": {
+   "files": [
+    {
+     "file": "fonts/Alegreya-wght.ttf",
+     "weight": "400 900",
+     "italic": false
+    }
+   ],
+   "vietnamese": true,
+   "license": "OFL-1.1"
+  },
   "Anton": {
    "files": [
     {
@@ -100,6 +111,17 @@
     }
    ],
    "vietnamese": false,
+   "license": "OFL-1.1"
+  },
+  "Fraunces": {
+   "files": [
+    {
+     "file": "fonts/Fraunces-SOFT-WONK-opsz-wght.ttf",
+     "weight": "100 900",
+     "italic": false
+    }
+   ],
+   "vietnamese": true,
    "license": "OFL-1.1"
   },
   "IBM Plex Mono": {
@@ -251,6 +273,20 @@
   }
  },
  "files": [
+  {
+   "file": "fonts/Alegreya-wght.ttf",
+   "family": "Alegreya",
+   "weight": "400 900",
+   "italic": false,
+   "axes": [
+    "wght"
+   ],
+   "vietnamese": true,
+   "vi_missing": "",
+   "glyphs": 1254,
+   "license": "OFL-1.1",
+   "license_url": "http://scripts.sil.org/OFL"
+  },
   {
    "file": "fonts/Anton-Regular.ttf",
    "family": "Anton",
@@ -406,6 +442,23 @@
    "vietnamese": false,
    "vi_missing": "ơưƠƯảạằẳẵắặầẩẫấậẻẽẹề",
    "glyphs": 367,
+   "license": "OFL-1.1",
+   "license_url": "https://scripts.sil.org/OFL"
+  },
+  {
+   "file": "fonts/Fraunces-SOFT-WONK-opsz-wght.ttf",
+   "family": "Fraunces",
+   "weight": "100 900",
+   "italic": false,
+   "axes": [
+    "SOFT",
+    "WONK",
+    "opsz",
+    "wght"
+   ],
+   "vietnamese": true,
+   "vi_missing": "",
+   "glyphs": 624,
    "license": "OFL-1.1",
    "license_url": "https://scripts.sil.org/OFL"
   },

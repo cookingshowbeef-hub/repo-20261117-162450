@@ -9,6 +9,7 @@
 //   causal-flow   {title, nodes: [...], loop}                 boxes joined by drawn arrows, optional loop arrow from last to first
 //   hierarchical  {title, root, children: [{text, children}]} a tree drawn from the root, branches growing on the beats
 import React from 'react';
+import {AbsoluteFill} from 'remotion';
 import {Env, Txt, Line, Backdrop, rgba, role, k, useT, W, H} from './kit';
 
 const beat = (at, i, a0, step = 0.7) => at[i] ?? a0 + i * step;
@@ -254,4 +255,212 @@ const Bars = ({S, dur, at, title, rows = [], unit = '', sub}) => {
   );
 };
 
-export const LIST = {standard: Standard, comparison: Comparison, timeline: Timeline, process: Process, 'causal-flow': CausalFlow, hierarchical: Hierarchical, bars: Bars};
+// --- duration-ticks: same-unit pictorial duration comparison (e.g. 1 tick = 10 years, NO invented calendar start year).
+//     Integrates cleanly along lower dark footage bands with optional OpenCV-tracked target leader to a landmark in frame.
+const DurationTicks = ({
+  S, dur, at, title, scope, unit = 'năm', axisLabel, tickUnit = 10, majorEvery = 10,
+  items = [], note, locale = 'vi-VN', track,
+}) => {
+  const t = useT(), a = at[0] ?? 0;
+  const cl = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
+  const sec = S.pal.second || S.pal.warm || S.pal.accent;
+  const accT = S.pal.accent_text || S.pal.accent;
+  const sh = `0 2px 14px ${rgba(S.pal.bg, 0.95)}, 0 1px 4px rgba(0,0,0,0.92), 0 0 24px ${rgba(S.pal.bg, 0.65)}`;
+  const fmt = (v) => Number(v).toLocaleString(locale);
+
+  const maxVal = Math.max(...items.map((it) => Number(it.value) || 0), tickUnit);
+  const totalTicks = maxVal / tickUnit;
+  const x0 = 136, x1 = 1784, axisW = x1 - x0;
+  const pxPerUnit = axisW / maxVal;
+  const pxPerTick = pxPerUnit * tickUnit;
+
+  // Frame-exact OpenCV tracked landmark anchor (e.g. Sigiriya rock summit in sig_025)
+  let pinX = null, pinY = null;
+  if (track && Array.isArray(track.pts) && track.pts.length) {
+    const fps = track.fps || 30;
+    const fExact = cl(t * fps, 0, track.pts.length - 1);
+    const i0 = Math.floor(fExact), i1 = Math.min(track.pts.length - 1, i0 + 1), fr = fExact - i0;
+    pinX = track.pts[i0][0] + (track.pts[i1][0] - track.pts[i0][0]) * fr;
+    pinY = track.pts[i0][1] + (track.pts[i1][1] - track.pts[i0][1]) * fr;
+  }
+
+  const fadeIn = k(t, a, a + 0.55, 0, 1, S.ease.out);
+  const rowYs = [676, 818]; // sits cleanly across the dark lower plain, leaving sky & Sigiriya silhouette 100% clear
+
+  return (
+    <Env S={S} dur={dur}>
+      {/* Soft top-and-bottom cinema scrim: middle sky + horizon + Sigiriya rock stay 100% bright & clear */}
+      <AbsoluteFill style={{opacity: fadeIn,
+        background: `linear-gradient(180deg, ${rgba(S.pal.bg, 0.64)} 0%, ${rgba(S.pal.bg, 0.14)} 22%, ${rgba(S.pal.bg, 0.0)} 36%, ${rgba(S.pal.bg, 0.0)} 52%, ${rgba(S.pal.bg, 0.62)} 68%, ${rgba(S.pal.bg, 0.88)} 100%)`}} />
+
+      {/* Bare editorial header (top-left open sky) */}
+      <div style={{position: 'absolute', left: 136, top: 68, width: 1180}}>
+        {scope && (
+          <div style={{display: 'flex', alignItems: 'center', gap: 12, marginBottom: 6}}>
+            <div style={{width: 4, height: 20, background: S.pal.accent, borderRadius: 2}} />
+            <Txt S={S} r="label" at={a} color={accT} maxWidth={1120} maxLines={1} style={{textShadow: sh}}>{scope}</Txt>
+          </div>
+        )}
+        {title && (
+          <div style={{fontFamily: S.font.display, fontWeight: 700, fontSize: 44, color: S.pal.text, lineHeight: 1.14,
+            opacity: k(t, a + 0.1, a + 0.65, 0, 1, S.ease.out), textShadow: sh, whiteSpace: 'nowrap'}}>
+            {title}
+          </div>
+        )}
+      </div>
+
+      {/* Main SVG: same-unit tick tracks + OpenCV-tracked leader to Sigiriya rock */}
+      <svg width={W} height={H} style={{position: 'absolute', left: 0, top: 0}}>
+        <defs>
+          <filter id="c2Shadow" x="-25%" y="-25%" width="150%" height="150%">
+            <feDropShadow dx="0" dy="2" stdDeviation="3" floodColor={S.pal.bg} floodOpacity="0.92" />
+          </filter>
+        </defs>
+
+        {/* Shared zero-origin vertical guide connecting both duration rows */}
+        <line x1={x0} y1={rowYs[0] - 28} x2={x0} y2={rowYs[1] + 58} stroke={rgba(S.pal.text, 0.55)} strokeWidth={1.8} opacity={fadeIn} />
+
+        {items.map((it, idx) => {
+          const y = rowYs[idx] ?? (rowYs[0] + idx * 140);
+          const cue = at[idx + 1] ?? (a + 0.45 + idx * 1.35);
+          const u = k(t, cue, cue + (it.accent ? 0.9 : 1.7), 0, 1, S.ease.inout);
+          const nExact = Number(it.value) / tickUnit;
+          const nFull = Math.floor(nExact);
+          const frac = nExact - nFull;
+          const shownTicks = nExact * u;
+          const col = it.accent ? S.pal.accent : sec;
+          const spanPx = nExact * pxPerTick;
+          const isShort = nExact < 15;
+
+          return (
+            <g key={idx} opacity={u > 0.01 ? 1 : 0}>
+              {/* Baseline track */}
+              <line x1={x0} y1={y + 34} x2={x0 + (isShort ? Math.max(spanPx, 10) : axisW) * u} y2={y + 34}
+                stroke={rgba(col, isShort ? 0.9 : 0.45)} strokeWidth={isShort ? 2.6 : 1.6} />
+
+              {/* Full ticks (same exact pitch pxPerTick for EVERY item!) */}
+              {Array.from({length: nFull}).map((_, ti) => {
+                const tf = cl(shownTicks - ti, 0, 1);
+                if (tf <= 0.01) return null;
+                const isMajor = (ti + 1) % majorEvery === 0;
+                const hTick = isShort ? 36 : (isMajor ? 34 : 20);
+                const tx = x0 + ti * pxPerTick;
+                return (
+                  <rect key={ti} x={tx + 1} y={y + 34 - hTick * tf} width={Math.max(2.6, pxPerTick - 4.2)} height={hTick * tf}
+                    rx={1.2} fill={isShort ? S.pal.accent : (isMajor ? S.pal.text : rgba(col, 0.88))} />
+                );
+              })}
+
+              {/* Fractional final tick (e.g. 0.8 of a 10-year tick for 18 years = 1.8 ticks!) */}
+              {frac > 0.01 && shownTicks > nFull && (() => {
+                const ff = cl((shownTicks - nFull) / frac, 0, 1);
+                const hTick = isShort ? 36 : 24;
+                const tx = x0 + nFull * pxPerTick;
+                const fullW = Math.max(2.6, pxPerTick - 4.2);
+                return (
+                  <g>
+                    {/* Faint dashed outline of 1 full tick so the 0.8 fraction is unmistakable */}
+                    <rect x={tx + 1} y={y + 34 - hTick} width={fullW} height={hTick} rx={1.2}
+                      fill="none" stroke={rgba(col, 0.55)} strokeWidth={1.2} strokeDasharray="3 2" />
+                    <rect x={tx + 1} y={y + 34 - hTick} width={fullW * frac * ff} height={hTick} rx={1.2}
+                      fill={S.pal.accent} />
+                  </g>
+                );
+              })()}
+
+              {/* Highlight glow bracket around the short duration (18 năm = 1,8 vạch) */}
+              {isShort && u > 0.5 && (
+                <rect x={x0 - 4} y={y - 8} width={spanPx + 8} height={48} rx={3}
+                  fill={rgba(S.pal.accent, 0.18)} stroke={S.pal.accent} strokeWidth={2} opacity={k(t, cue + 0.4, cue + 0.9)} />
+              )}
+
+              {/* Elapsed duration ticks under the long bar (strictly duration length, NEVER a calendar timeline!) */}
+              {!isShort && [0, 200, 400, 600, 800, 1000, maxVal].map((mv, mi) => {
+                const mx = x0 + mv * pxPerUnit;
+                const mu = cl((shownTicks * tickUnit - mv + 80) / 140, 0, 1);
+                return (
+                  <g key={mi} opacity={mu}>
+                    <line x1={mx} y1={y + 34} x2={mx} y2={y + 44} stroke={rgba(S.pal.text, 0.6)} strokeWidth={1.4} />
+                    <text x={mx} y={y + 68} textAnchor={mi === 0 ? 'start' : (mv === maxVal ? 'end' : 'middle')}
+                      fill={rgba(S.pal.text, 0.82)} fontFamily={S.font.data} fontWeight={600} fontSize={22} style={{filter: 'url(#c2Shadow)'}}>
+                      {mv === 0 ? '0' : `${mv === maxVal && it.approx ? '~' : ''}${fmt(mv)}`}
+                    </text>
+                  </g>
+                );
+              })}
+              {!isShort && axisLabel && (
+                <text x={x1} y={y + 98} textAnchor="end" fill={accT} fontFamily={S.font.body} fontWeight={600} fontSize={21}
+                  opacity={k(t, cue + 0.6, cue + 1.2, 0, 1, S.ease.out)} style={{filter: 'url(#c2Shadow)'}}>
+                  {axisLabel}
+                </text>
+              )}
+
+              {/* OpenCV-tracked hairline leader linking the short Sigiriya bar directly up to Sigiriya rock summit! */}
+              {pinX != null && idx === (track.itemIdx ?? 0) && (() => {
+                const lu = k(t, cue + 0.45, cue + 1.05, 0, 1, S.ease.out);
+                const sx = x0 + spanPx * 0.5, sy = y - 10;
+                const kneeY = sy - 92;
+                return (
+                  <g opacity={lu}>
+                    <polyline points={`${sx},${sy} ${sx},${kneeY} ${pinX},${kneeY} ${pinX},${pinY + 18}`}
+                      fill="none" stroke={S.pal.accent} strokeWidth={1.8} strokeDasharray="5 4"
+                      pathLength={1} strokeDashoffset={1 - lu} />
+                    <circle cx={pinX} cy={pinY} r={14} fill={rgba(S.pal.accent, 0.22)} stroke={S.pal.accent} strokeWidth={2.2} />
+                    <circle cx={pinX} cy={pinY} r={4} fill={S.pal.text} />
+                  </g>
+                );
+              })()}
+            </g>
+          );
+        })}
+      </svg>
+
+      {/* Bare editorial row labels directly adjacent to their tick tracks */}
+      {items.map((it, idx) => {
+        const y = rowYs[idx] ?? (rowYs[0] + idx * 140);
+        const cue = at[idx + 1] ?? (a + 0.45 + idx * 1.35);
+        const u = k(t, cue + 0.15, cue + 0.7, 0, 1, S.ease.out);
+        const nExact = Number(it.value) / tickUnit;
+        const isShort = nExact < 15;
+        const col = it.accent ? S.pal.accent : sec;
+        const spanPx = nExact * pxPerTick;
+        const valTxt = `${it.approx ? '~' : ''}${fmt(it.value)} ${unit}`;
+        const tickTxt = `${nExact.toLocaleString(locale, {maximumFractionDigits: 1})} vạch`;
+        return (
+          <div key={idx} style={{
+            position: 'absolute',
+            left: isShort ? x0 + spanPx + 24 : x0,
+            top: isShort ? y - 18 : y - 56,
+            opacity: u, transform: `translateY(${(1 - u) * 8}px)`,
+            display: 'flex', alignItems: 'baseline', gap: 16, whiteSpace: 'nowrap',
+          }}>
+            <span style={{fontFamily: S.font.display, fontWeight: 700, fontSize: 30, color: S.pal.text, textShadow: sh}}>
+              {it.label}
+            </span>
+            {it.period && (
+              <span style={{fontFamily: S.font.data, fontWeight: 600, fontSize: 26, color: S.pal.dim, textShadow: sh}}>
+                {it.period}
+              </span>
+            )}
+            <span style={{fontFamily: S.font.data, fontWeight: 700, fontSize: isShort ? 38 : 34, color: col, fontVariantNumeric: 'tabular-nums', textShadow: sh}}>
+              {valTxt}
+            </span>
+            <span style={{fontFamily: S.font.editorial, fontStyle: 'italic', fontSize: 23, color: rgba(S.pal.text, 0.84), textShadow: sh}}>
+              {`(${tickTxt}${it.ratioNote ? ` · ${it.ratioNote}` : ''})`}
+            </span>
+          </div>
+        );
+      })}
+
+      {/* Bottom scale note (strictly inside 5% safe zone) */}
+      {note && (
+        <div style={{position: 'absolute', left: 136, top: 944, opacity: k(t, a + 0.8, a + 1.4, 0, 1, S.ease.out),
+          fontFamily: S.font.editorial, fontStyle: 'italic', fontSize: 23, color: S.pal.dim, textShadow: sh, whiteSpace: 'nowrap'}}>
+          {note}
+        </div>
+      )}
+    </Env>
+  );
+};
+
+export const LIST = {standard: Standard, comparison: Comparison, timeline: Timeline, process: Process, 'causal-flow': CausalFlow, hierarchical: Hierarchical, bars: Bars, 'duration-ticks': DurationTicks};

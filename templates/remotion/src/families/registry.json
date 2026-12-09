@@ -27,7 +27,10 @@
     }},
     "words": {"group": "B", "level": 2, "variants": {
       "keyword-reveal": {"supports": ["background"], "props": ["lines", "keyword"]},
-      "data-reveal": {"supports": ["background", "depth"], "props": ["value", "to", "unit", "from", "decimals", "of", "context", "src", "prefix", "locale"]},
+      "data-reveal": {"supports": ["background", "depth"], "props": ["value", "to", "unit", "from", "decimals", "of", "context", "src", "prefix", "locale", "scope", "label", "isotype", "track"]},
+      "elevation-ruler": {"supports": ["background", "depth"], "props": ["title", "scope", "unit", "max", "step", "items", "note", "locale"]},
+      "area-compare": {"supports": ["background", "depth"], "props": ["title", "scope", "unit", "items", "note", "locale", "track"]},
+      "env-measure": {"supports": ["background", "depth"], "props": ["scope", "title", "splitAt", "height", "area", "locale"]},
       "tracked-annotation": {"supports": [], "props": ["text", "sub", "target", "side"]},
       "conceptual-comparison": {"supports": ["background", "depth"], "props": ["left", "right", "relation"]},
       "visual-definition": {"supports": ["background", "depth"], "props": ["term", "pron", "definition", "visual", "label"], "needs": ["visual.image | visual.path"]},
@@ -41,14 +44,16 @@
       "process": {"supports": [], "props": ["title", "steps", "active"]},
       "causal-flow": {"supports": ["depth"], "props": ["title", "nodes", "loop"]},
       "hierarchical": {"supports": ["depth"], "props": ["title", "root", "children"]},
-      "bars": {"supports": ["background"], "props": ["title", "rows", "unit", "sub"]}
+      "bars": {"supports": ["background"], "props": ["title", "rows", "unit", "sub"]},
+      "duration-ticks": {"supports": ["background"], "props": ["title", "scope", "unit", "axisLabel", "tickUnit", "majorEvery", "items", "note", "locale", "track"]}
     }},
     "map": {"group": "B", "level": 2, "variants": {
       "satellite-zoom": {"supports": [], "props": ["image", "bbox", "to", "zoom", "label", "place", "source", "date"], "needs": ["image", "bbox"]},
       "terrain": {"supports": ["background"], "props": ["image", "bbox", "to", "label", "legend", "source"], "needs": ["image", "bbox"]},
       "geographic-vector": {"supports": [], "props": ["geojson", "bbox", "highlight", "labels", "source", "name_key"], "needs": ["geojson"]},
       "scientific-data": {"supports": [], "props": ["image", "bbox", "legend", "data_kind", "source", "date", "title"], "needs": ["image", "bbox", "source (else shown as SCIENTIFIC ILLUSTRATION)"]},
-      "footage-integrated": {"supports": ["depth"], "props": ["target", "label", "place", "coords", "inset"]}
+      "footage-integrated": {"supports": ["depth"], "props": ["target", "label", "place", "coords", "inset"]},
+      "geographic-footprint": {"supports": ["background"], "props": ["image", "bbox", "coastGeojson", "adminGeojson", "name_key", "title", "scope", "unit", "note", "source", "locale", "items", "maxR", "introDur", "introLabel", "introCoords", "focusAt", "legendValues"], "needs": ["image", "bbox"]}
     }}
   }
 }

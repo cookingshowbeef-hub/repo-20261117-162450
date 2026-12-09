@@ -231,4 +231,230 @@ const FootageIntegrated = ({S, dur, at, target = [1160, 520], label, place, coor
   );
 };
 
-export const MAP = {'satellite-zoom': SatelliteZoom, terrain: Terrain, 'geographic-vector': GeoVector, 'scientific-data': ScientificData, 'footage-integrated': FootageIntegrated};
+// --- geographic-footprint: area-proportional circles (area ∝ value, radius ∝ sqrt(value)) on a real DEM/satellite map
+//     with optional OSM coastline/district boundaries and optional footage-to-graphic transparent opening (introDur).
+const GeographicFootprint = ({
+  S, dur, at, image, bbox, coastGeojson, adminGeojson, name_key = 'name',
+  title, scope, unit = 'người', note, source, locale = 'vi-VN',
+  items = [], maxR = 76, introDur = 0, introLabel, introCoords, focusAt,
+  legendValues = [],
+}) => {
+  const t = useT(), a = at[0] ?? 0;
+  const coast = useJson(coastGeojson);
+  const admin = useJson(adminGeojson);
+  if (!image || !bbox) return <Env S={S} dur={dur}><Missing S={S} what="geographic-footprint image + bbox (assets/geo)" /></Env>;
+  if ((coastGeojson && coast === null) || (adminGeojson && admin === null)) return null;
+
+  const sec = S.pal.second || S.pal.warm || S.pal.accent;
+  const accT = S.pal.accent_text || S.pal.accent;
+  const sh = `0 2px 14px ${rgba(S.pal.bg, 0.95)}, 0 1px 4px rgba(0,0,0,0.92)`;
+
+  // Place island cleanly on the right-center with true cos(lat) equirectangular aspect, leaving open left ocean for title & legend
+  const mapBox = {x: 820, y: 46, w: 690, h: 988};
+  const P = proj(bbox, mapBox);
+  const maxVal = Math.max(...items.map((x) => Number(x.value) || 0), 1);
+
+  // Footage-to-graphic transition: frames [0 .. introDur] show live footage underneath with locator reticle,
+  // then map smoothly blooms in & pulls back slightly around focusAt (e.g. Colombo)
+  const mapIn = introDur > 0 ? k(t, Math.max(0.1, introDur - 0.55), introDur + 0.25, 0, 1, S.ease.inout) : k(t, 0, 0.5, 0, 1, S.ease.out);
+  const introOut = introDur > 0 ? 1 - k(t, Math.max(0.1, introDur - 0.45), introDur + 0.1, 0, 1, S.ease.inout) : 0;
+  const introIn = introDur > 0 ? k(t, 0.1, 0.45, 0, 1, S.ease.out) : 0;
+  const [fx, fy] = focusAt ? P.f(focusAt) : [P.x + P.w * 0.5, P.y + P.h * 0.5];
+  const camScale = introDur > 0 ? 1 + 0.16 * (1 - mapIn) : 1;
+
+  const pathOf = (g) => {
+    if (!g) return '';
+    const lineStr = (cs) => cs.map((c, i) => `${i ? 'L' : 'M'}${P.f(c).map((v) => v.toFixed(1)).join(',')}`).join('');
+    if (g.type === 'LineString') return lineStr(g.coordinates);
+    if (g.type === 'MultiLineString') return g.coordinates.map(lineStr).join(' ');
+    if (g.type === 'Polygon') return g.coordinates.map((cs) => lineStr(cs) + 'Z').join(' ');
+    if (g.type === 'MultiPolygon') return g.coordinates.flatMap((p) => p.map((cs) => lineStr(cs) + 'Z')).join(' ');
+    return '';
+  };
+
+  const highlightNames = new Set(items.map((it) => it.adminName).filter(Boolean));
+  const adminFeats = (admin && admin.features) ? admin.features.filter((f) => highlightNames.has(f.properties?.[name_key])) : [];
+  const coastFeats = (coast && coast.features) ? coast.features : [];
+  const fmt = (v) => Number(v).toLocaleString(locale);
+  const legVals = legendValues.length ? legendValues : [maxVal, Math.round(maxVal * 0.25)];
+  const legMaxR = maxR * 0.72;
+  const legCx = 212, legBotY = 892;
+
+  return (
+    <Env S={S} dur={dur}>
+      {/* Optional opening aerial footage locator (transparent background so real Colombo footage plays live!) */}
+      {introDur > 0 && introOut > 0.01 && (
+        <AbsoluteFill style={{opacity: introIn * introOut}}>
+          <AbsoluteFill style={{background: `linear-gradient(180deg, ${rgba(S.pal.bg, 0.45)} 0%, transparent 32%, transparent 72%, ${rgba(S.pal.bg, 0.58)} 100%)`}} />
+          <svg width={W} height={H} style={{position: 'absolute'}}>
+            <circle cx={W * 0.5} cy={H * 0.48} r={44} fill="none" stroke={S.pal.accent} strokeWidth={2.2} strokeDasharray="8 6" />
+            <circle cx={W * 0.5} cy={H * 0.48} r={6} fill={S.pal.accent} />
+            <line x1={W * 0.5 - 64} y1={H * 0.48} x2={W * 0.5 - 48} y2={H * 0.48} stroke={S.pal.text} strokeWidth={1.6} />
+            <line x1={W * 0.5 + 48} y1={H * 0.48} x2={W * 0.5 + 64} y2={H * 0.48} stroke={S.pal.text} strokeWidth={1.6} />
+          </svg>
+          {introLabel && (
+            <div style={{position: 'absolute', left: 120, bottom: 92}}>
+              <div style={{fontFamily: S.font.display, fontWeight: 700, fontSize: 42, color: S.pal.text, textShadow: sh}}>{introLabel}</div>
+              {introCoords && <div style={{fontFamily: S.font.data, fontWeight: 600, fontSize: 24, color: accT, letterSpacing: '0.08em', textShadow: sh}}>{coordTxt(introCoords)}</div>}
+            </div>
+          )}
+        </AbsoluteFill>
+      )}
+
+      {/* Map canvas (fades smoothly over footage at introDur -> becomes full cartographic plate) */}
+      <AbsoluteFill style={{opacity: mapIn, background: S.pal.bg}}>
+        {/* Subtle cartographic ocean vignette + coordinate graticule */}
+        <AbsoluteFill style={{background: `radial-gradient(ellipse 64% 78% at 62% 50%, ${rgba(sec, 0.12)} 0%, ${rgba(S.pal.bg, 0)} 70%)`}} />
+
+        <div style={{position: 'absolute', inset: 0, transform: `scale(${camScale})`, transformOrigin: `${fx}px ${fy}px`}}>
+          {/* Real Copernicus DEM relief raster blended seamlessly into deep AD-A ocean (no hard box edges!) */}
+          <div style={{
+            position: 'absolute', left: P.x, top: P.y, width: P.w, height: P.h,
+            WebkitMaskImage: 'radial-gradient(ellipse 48% 49% at 50% 50%, #000 72%, transparent 99%)',
+            maskImage: 'radial-gradient(ellipse 48% 49% at 50% 50%, #000 72%, transparent 99%)',
+          }}>
+            <Img src={assetUrl(image)} style={{width: '100%', height: '100%', filter: 'contrast(1.12) brightness(1.06) sepia(0.14)'}} />
+          </div>
+
+          <svg width={W} height={H} style={{position: 'absolute', left: 0, top: 0}}>
+            {/* Subtle cartographic lat/lon graticule across the ocean */}
+            {[80, 81].map((lon) => {
+              const [gx] = P.f([lon, 8]);
+              return <g key={`lon${lon}`} opacity={0.18}>
+                <line x1={gx} y1={48} x2={gx} y2={1032} stroke={S.pal.text} strokeWidth={1} strokeDasharray="3 8" />
+                <text x={gx + 6} y={76} fill={S.pal.dim} fontFamily={S.font.data} fontSize={18}>{`${lon}°E`}</text>
+              </g>;
+            })}
+            {[6, 7, 8, 9, 10].map((lat) => {
+              const [, gy] = P.f([80.5, lat]);
+              return <g key={`lat${lat}`} opacity={0.18}>
+                <line x1={760} y1={gy} x2={1760} y2={gy} stroke={S.pal.text} strokeWidth={1} strokeDasharray="3 8" />
+                <text x={1756} y={gy - 6} textAnchor="end" fill={S.pal.dim} fontFamily={S.font.data} fontSize={18}>{`${lat}°N`}</text>
+              </g>;
+            })}
+
+            {/* Crisp OSM coastline outline */}
+            {coastFeats.map((f, i) => (
+              <path key={`c${i}`} d={pathOf(f.geometry)} fill="none" stroke={rgba(S.pal.text, 0.28)} strokeWidth={1.1} />
+            ))}
+
+            {/* Highlighted OSM district administrative boundaries */}
+            {adminFeats.map((f, i) => {
+              const nm = f.properties?.[name_key];
+              const idxItem = items.findIndex((it) => it.adminName === nm);
+              const cue = at[idxItem + 1] ?? (a + introDur + 0.4 + Math.max(0, idxItem) * 0.75);
+              const u = k(t, cue, cue + 0.55, 0, 1, S.ease.out);
+              const col = items[idxItem]?.accent ? S.pal.accent : sec;
+              return (
+                <path key={`a${i}`} d={pathOf(f.geometry)} fill="none" stroke={col} strokeWidth={1.6} opacity={0.55 * u} />
+              );
+            })}
+
+            {/* Area-proportional circles (area ∝ value => r = maxR * sqrt(value / maxVal)) + clean leader lines */}
+            {items.map((it, i) => {
+              const cue = at[i + 1] ?? (a + introDur + 0.55 + i * 0.8);
+              const u = k(t, cue, cue + 0.75, 0, 1, S.ease.out);
+              const [cx, cy] = P.f(it.at);
+              const r = maxR * Math.sqrt(Math.max(0, Number(it.value)) / maxVal);
+              const col = it.accent ? S.pal.accent : sec;
+              const side = it.side || (cx < P.x + P.w * 0.52 ? 'left' : 'right');
+              const lx = it.labelX ?? (side === 'left' ? 680 : 1490);
+              const ly = it.labelY ?? cy;
+              const ex = side === 'left' ? cx - r - 6 : cx + r + 6;
+              return (
+                <g key={i} opacity={u > 0.01 ? 1 : 0}>
+                  {/* Outer halo ring + proportional filled disk */}
+                  <circle cx={cx} cy={cy} r={r * u} fill={rgba(col, it.accent ? 0.36 : 0.30)} stroke={col} strokeWidth={2.6} />
+                  <circle cx={cx} cy={cy} r={r * u + 7} fill="none" stroke={col} strokeWidth={1.2} strokeDasharray="4 4" opacity={0.55 * u} />
+                  <circle cx={cx} cy={cy} r={4.5} fill={S.pal.text} stroke={S.pal.bg} strokeWidth={1.8} opacity={u} />
+                  {/* Elbow leader cleanly into open ocean */}
+                  <polyline
+                    points={`${ex},${cy} ${side === 'left' ? lx + 24 : lx - 24},${ly} ${lx},${ly}`}
+                    fill="none" stroke={col} strokeWidth={1.8} pathLength={1} strokeDasharray={1} strokeDashoffset={1 - u}
+                  />
+                </g>
+              );
+            })}
+
+            {/* Proportional-area scale legend (nested circles, bottom-left) */}
+            <g opacity={k(t, a + introDur + 0.5, a + introDur + 1.1, 0, 1, S.ease.out)}>
+              {legVals.map((lv, li) => {
+                const lr = legMaxR * Math.sqrt(lv / maxVal);
+                const cy = legBotY - lr;
+                return (
+                  <g key={li}>
+                    <circle cx={legCx} cy={cy} r={lr} fill="none" stroke={rgba(S.pal.text, li === 0 ? 0.65 : 0.45)} strokeWidth={1.6} strokeDasharray={li === 0 ? undefined : '4 3'} />
+                    <line x1={legCx} y1={cy - lr} x2={legCx + legMaxR + 26} y2={cy - lr} stroke={rgba(S.pal.text, 0.4)} strokeWidth={1.2} />
+                    <text x={legCx + legMaxR + 34} y={cy - lr + 7} fill={S.pal.text} fontFamily={S.font.data} fontWeight={600} fontSize={22}>
+                      {fmt(lv)}
+                    </text>
+                  </g>
+                );
+              })}
+              <text x={120} y={legBotY + 34} fill={S.pal.dim} fontFamily={S.font.editorial} fontStyle="italic" fontSize={21}>
+                {note || 'Diện tích hình tròn tỷ lệ thuận với dân số huyện'}
+              </text>
+            </g>
+          </svg>
+        </div>
+
+        {/* Bare editorial header (top-left, open ocean) */}
+        <div style={{position: 'absolute', left: 120, top: 76, width: 640}}>
+          {scope && (
+            <div style={{display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8}}>
+              <div style={{width: 4, height: 20, background: S.pal.accent, borderRadius: 2}} />
+              <Txt S={S} r="label" at={a + introDur} color={accT} maxWidth={610} maxLines={1} style={{textShadow: sh}}>{scope}</Txt>
+            </div>
+          )}
+          {title && (
+            <div style={{fontFamily: S.font.display, fontWeight: 700, fontSize: 46, color: S.pal.text, lineHeight: 1.15,
+              opacity: k(t, a + introDur + 0.1, a + introDur + 0.65, 0, 1, S.ease.out), textShadow: sh}}>
+              {title}
+            </div>
+          )}
+        </div>
+
+        {/* District data callout labels positioned cleanly in open ocean (never overlapping map or circles) */}
+        {items.map((it, i) => {
+          const cue = at[i + 1] ?? (a + introDur + 0.55 + i * 0.8);
+          const u = k(t, cue + 0.25, cue + 0.75, 0, 1, S.ease.out);
+          const [cx, cy] = P.f(it.at);
+          const side = it.side || (cx < P.x + P.w * 0.52 ? 'left' : 'right');
+          const lx = it.labelX ?? (side === 'left' ? 680 : 1490);
+          const ly = it.labelY ?? cy;
+          const col = it.accent ? S.pal.accent : sec;
+          const boxW = 350;
+          const left = side === 'left' ? lx - boxW - 14 : lx + 14;
+          return (
+            <div key={i} style={{position: 'absolute', left, top: ly - 44, width: boxW, opacity: u,
+              transform: `translateY(${(1 - u) * 10}px)`, textAlign: side === 'left' ? 'right' : 'left'}}>
+              <div style={{fontFamily: S.font.display, fontWeight: 700, fontSize: 30, color: S.pal.text, lineHeight: 1.15, textShadow: sh, whiteSpace: 'nowrap'}}>
+                {it.label}
+              </div>
+              <div style={{fontFamily: S.font.data, fontWeight: 700, fontSize: it.accent ? 44 : 38, color: col, fontVariantNumeric: 'tabular-nums',
+                lineHeight: 1.08, marginTop: 2, textShadow: sh, whiteSpace: 'nowrap'}}>
+                {`${fmt(it.value)} ${unit}`}
+              </div>
+              {it.sub && (
+                <div style={{fontFamily: S.font.editorial, fontStyle: 'italic', fontSize: 21, color: S.pal.dim, marginTop: 4, textShadow: sh, whiteSpace: 'nowrap'}}>
+                  {it.sub}
+                </div>
+              )}
+            </div>
+          );
+        })}
+
+        {/* Mandatory map & data source attribution (bottom-right, strictly inside 5% safe zone) */}
+        {source && (
+          <div style={{position: 'absolute', right: 120, bottom: 60, maxWidth: 1020, textAlign: 'right',
+            opacity: k(t, a + introDur + 0.4, a + introDur + 0.9, 0, 1, S.ease.out),
+            fontFamily: S.font.body, fontSize: 20, color: rgba(S.pal.text, 0.72), textShadow: sh}}>
+            {source}
+          </div>
+        )}
+      </AbsoluteFill>
+    </Env>
+  );
+};
+
+export const MAP = {'satellite-zoom': SatelliteZoom, terrain: Terrain, 'geographic-vector': GeoVector, 'scientific-data': ScientificData, 'footage-integrated': FootageIntegrated, 'geographic-footprint': GeographicFootprint};

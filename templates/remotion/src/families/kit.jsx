@@ -59,7 +59,7 @@ export const In = ({S, at = 0, len, children, style, motion}) => {
   const sh = S.shadow.text ?? SH;
   const base = {textShadow: sh, ...style};
   if (m === 'wipe') return <div style={{...base, clipPath: `inset(-20% ${(1 - u) * 100}% -20% 0)`}}>{children}</div>;
-  if (m === 'draw') return <div style={{...base, clipPath: `inset(0 0 ${(1 - u) * 100}% 0)`}}>{children}</div>;
+  if (m === 'draw') return <div style={{...base, opacity: u > 0 ? 1 : 0, clipPath: `inset(-30% 0 ${(1 - u) * 100}% 0)`}}>{children}</div>;
   if (m === 'snap') { const v = k(t, at, at + L * 0.4, 0, 1, S.ease.out); return <div style={{...base, opacity: v, transform: `scale(${0.95 + 0.05 * v})`, transformOrigin: 'left center'}}>{children}</div>; }
   if (m === 'type' && (typeof children === 'string')) {
     const n = Math.floor(k(t, at, at + Math.max(L, children.length * 0.035), 0, children.length, (x) => x));
