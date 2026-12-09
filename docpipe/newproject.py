@@ -66,6 +66,8 @@ def create(active, *args):
         os.makedirs(os.path.join(root, d))
     code = os.path.join(root, "04_Scripts_Code")
     for f in os.listdir(os.path.join(TPL, "code")):
+        if not os.path.isfile(os.path.join(TPL, "code", f)):   # __pycache__ and other folders
+            continue
         dst = "pools_example.py" if f == "pools.py" else f
         shutil.copy2(os.path.join(TPL, "code", f), os.path.join(code, dst))
     style_val, style_note = adopt(style_src, code)
