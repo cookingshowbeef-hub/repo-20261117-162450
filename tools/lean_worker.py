@@ -74,7 +74,9 @@ def brief(P, gid, job, task, rounds):
              "## Read these (nothing else unless one of them points to it)"]
     lines += [f"- {k}: {v}" for k, v in files if v]
     lines += ["- modules the component imports (open only the function you need): " + "; ".join(other),
-              f"- locked style: manifest engine.locked_style (src/style.json); do not change palette or fonts", "",
+              f"- locked style: manifest engine.locked_style (src/style.json); do not change palette or fonts",
+              f"- film direction (when the manifest has locked_style.film_direction): keep the graphic in harmony with its look and this"
+              f" chapter's treatment; it never overrides the Art Direction", "",
               "## Quality contract (manifest \"quality\"; the gate is the engine's)", quality_lines(job.get("quality") or {}), "",
               "## Motion techniques for this graphic", json.dumps(techniques(eng), ensure_ascii=False, indent=0), "",
               "## How to run",

@@ -12,6 +12,7 @@
 
 Steps, in order (see docs/QUY_TRINH.md):
   style [set <preset | file.json | brief>]  the film's style and the settings it gives; set = use it (a .json is copied to 04_Scripts_Code/style.json)
+  style lock [gfx] [--note "why"]          lock the Film Direction (style.json) or, with gfx, the Art Direction (gfx_skills.json); a change after the lock needs --note
   voice [ids]        narration markdown -> voice lines + word timings           (01_Voice)
   timeline           lines on the film clock                                     (05_Renders/timeline.json)
   script             readable script with V.O. text and numbered GFX             (04_Scripts_Code/<title>_Script.md)
@@ -107,7 +108,7 @@ def gfx(P, args):
             or shutil.which("node") or sys.exit("no node.exe: install Node.js 20+ or set REMOTION_NODE"))
     rem = P.p("06_Graphics", "remotion")
     from docpipe.style import write_gfx
-    if write_gfx(P):                               # the film's style -> src/style.json (palette, fonts, motion)
+    if write_gfx(P, strict=True):                  # the film's style -> src/style.json (palette, fonts, motion); new films: Art Direction tokens or stop
         print(f"gfx: style {P.cfg.get('style') or '(none)'} -> 06_Graphics/remotion/src/style.json")
     env = dict(os.environ, DOC_OUT=P.renders)
     if args[:1] == ["stills"]:                     # only new or changed graphics, then one review sheet of just those

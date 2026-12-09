@@ -13,14 +13,14 @@ When the user sends a script, do not create the project yet. Follow docs/NHAN_KI
 1. Run `doc.py intake <script> --save phieu.json`. Keywords only give candidates.
 2. Read the script yourself and write `art_direction` in the card:
    - 7-part analysis;
-   - film style;
+   - film direction (Claude designs the film's own style; preset only if the user asks; key `film_direction`, 9 Dec 2026);
    - 1 primary and up to 2 secondary Graphics Skills, with status, and a `plan` for any skill that is not READY;
    - 0–3 references (only those that fit), a palette, and fonts for 4 roles chosen for the film's subject, with a verified commercial licence;
    - title, lower third, chapter and motion directions.
 3. Run `doc.py intake --check phieu.json` until it reports 0 errors.
 4. Show the card, the preview `phieu_art_direction.md` and the reference posters.
 5. Ask two rounds:
-   - round 1: language, film style, Art Direction (approve all, or let stage 3 choose; edits typed in Other), run mode;
+   - round 1: language, Film Direction (approve / edit / a preset), Art Direction (approve all, or let stage 3 choose; edits typed in Other), run mode;
    - round 2: voice, title/folder, narration, cost.
 6. Run `doc.py new --intake`. It writes the art direction into `gfx_skills.json` with `"status": "proposal"`. Stage 3 checks it against the footage, records changes, gets the fonts and runs `doc.py <prj> fonts check` (0 errors), then sets `locked`.
 

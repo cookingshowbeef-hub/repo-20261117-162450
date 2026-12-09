@@ -23,20 +23,20 @@ python doc.py <dự án> <bước> [tham số]
 
 **Cách chuẩn: phiếu phim** (chi tiết: `docs/NHAN_KICH_BAN.md`). Nhận kịch bản thì Claude chưa tạo dự án.
 1. Claude chạy `python doc.py intake "<kịch bản>" --save phieu.json` (chỉ đọc; từ khoá chỉ cho ứng viên).
-2. Claude đọc kịch bản và viết **Art Direction** vào phiếu:
+2. Claude đọc kịch bản và viết **Film Direction** (phong cách riêng của phim: màu, nhịp, shot, nhạc, âm thanh, chuyển cảnh, cảm xúc, từng chương; không bắt buộc preset) và **Art Direction** vào phiếu:
    - phân tích nội dung;
-   - style phim;
    - Graphics Skill chính và phụ, kèm trạng thái;
    - tham khảo, palette, font 4 vai trò;
    - title, lower third, chapter, motion.
 
    Sau đó chạy `python doc.py intake --check phieu.json`.
-3. Claude cho bạn xem phiếu, bản xem trước Art Direction và ảnh mẫu, rồi hỏi 2 lượt:
-   - **Lượt 1:** ngôn ngữ, style phim, Art Direction (duyệt toàn bộ hoặc chỉnh từng phần), cách chạy (ngay / tự chuyển chặng / qua đêm).
+3. Claude cho bạn xem phiếu, bản xem trước Film Direction + Art Direction và ảnh mẫu, rồi hỏi 2 lượt:
+   - **Lượt 1:** ngôn ngữ, Film Direction (duyệt, chỉnh, hoặc chọn preset), Art Direction (duyệt toàn bộ hoặc chỉnh từng phần), cách chạy (ngay / tự chuyển chặng / qua đêm).
    - **Lượt 2:** giọng (id AI33), tựa và thư mục, lời dẫn giữ nguyên hay sửa nhẹ, chi phí (stock trả phí, ngân sách nhạc).
 
 Sau đó Claude chạy `python doc.py new --intake phieu.json`. Lệnh này:
 - ghi giọng, tốc độ, ngôn ngữ và ngân sách vào `film.json`;
+- ghi Film Direction vào `04_Scripts_Code/style.json` (`"status": "proposal"`, rồi `doc.py <prj> style lock`);
 - ghi Art Direction vào `04_Scripts_Code/gfx_skills.json` (`"status": "proposal"`; chặng 3 đối chiếu với footage rồi chốt);
 - tạo `04_Scripts_Code/PHIEU_PHIM.md`;
 - mở `05_Renders/HANDOVER.md` với các quyết định.
@@ -50,7 +50,7 @@ python doc.py new "12. Tên phim (20 Phút) - slug" "FILM TITLE" --script kich_b
 python doc.py styles                       # các phong cách có sẵn
 ```
 
-**Người dùng đưa kịch bản kèm file style (tùy chọn); không có file style thì dùng mặc định `netflix-cold`.** File style là `.json` tự điền từ `styles/_template.json`, tên một preset, hoặc một bản mô tả (`.md/.txt/.docx/.pdf`, ảnh) để Claude chuyển thành `04_Scripts_Code/style.json`. Phong cách là một file `styles/<tên>.json`, quyết định grade, letterbox, nhịp cắt, nhịp nghỉ, màu, font và chuyển động đồ họa, mật độ đồ họa, độ phủ nhạc, cùng ghi chú cho từng chặng (`notes`: b-roll, đồ họa, prompt nhạc). Mặc định là `netflix-cold`. Đổi sau: `doc.py <prj> style set <tên>`; xem thông số: `doc.py <prj> style`. Chi tiết và cách tạo phong cách mới: `docs/STYLES.md`. **Mọi con số "mục tiêu" bên dưới là của `netflix-cold`; phim dùng style khác thì theo `rules` và `notes` của style đó.**
+**Phim mới dùng Film Direction riêng do Claude thiết kế (`04_Scripts_Code/style.json`, xem `docs/STYLES.md`); preset chỉ khi người dùng yêu cầu. Người dùng có thể đưa kèm file style (tùy chọn).** File style là `.json` tự điền từ `styles/_template.json`, tên một preset, hoặc một bản mô tả (`.md/.txt/.docx/.pdf`, ảnh) để Claude chuyển thành `04_Scripts_Code/style.json`. Phong cách là một file `styles/<tên>.json`, quyết định grade, letterbox, nhịp cắt, nhịp nghỉ, màu, font và chuyển động đồ họa, mật độ đồ họa, độ phủ nhạc, cùng ghi chú cho từng chặng (`notes`: b-roll, đồ họa, prompt nhạc). Phim cũ dùng preset, mặc định `netflix-cold`. Đổi sau: `doc.py <prj> style set <tên>`; xem thông số: `doc.py <prj> style`. Chi tiết và cách tạo phong cách mới: `docs/STYLES.md`. **Mọi con số "mục tiêu" bên dưới là của `netflix-cold`; phim có Film Direction hay style khác thì theo thông số, `rules` và `notes` của phim đó (`notes.chapters`: định hướng từng chương, engine chưa áp riêng).**
 
 Lệnh này tạo các thư mục `01_Voice … 07_Audio` và chép file mẫu vào `04_Scripts_Code`. Nó cũng tạo `06_Graphics/remotion`, có thư viện đồ họa và `node_modules` dùng chung qua junction.
 
@@ -195,7 +195,7 @@ python doc.py 12 gfx G07 G15      # chỉ render lại vài cái
 ```
 
 - **Mật độ theo `rules.gfx_per_min` của style** (`lint` báo nếu lệch). Với `netflix-cold`: **2,5–3 đồ họa mỗi phút**, tức 50–60 đồ họa cho phim 20 phút (người dùng chốt 18/11/2026; phim 13 đạt 2,8). Aral V2 dày hơn (khoảng 45 đồ họa trong 12 phút), đó là mức trần chứ không phải mục tiêu. Phim chỉ có lời dẫn trên footage thì quá trống.
-- **Phim mới (V3 Native):** mỗi đồ họa là một V3 family (`families/registry.json`: title, end, chapter, lower, words, list, map) hoặc composition riêng của phim (`src/custom/`). Tên kind cũ vẫn viết được (stat, end_text, timeline, process, checks, split_labels, quote, define, bars, records, stamp) và tự vào family (`gfxplan.KIND_FAMILY`); kind khác là NEEDS_DESIGN. **Màu, font, chuyển động chữ, hạt phim lấy từ style** (`gfx` trong `styles/<tên>.json`, ghi đè được bằng `"gfx"` trong `film.json`); `gfx` tự ghi `src/style.json` trước khi render. Không sửa hằng số màu trong JSX nữa.
+- **Phim mới (V3 Native):** mỗi đồ họa là một V3 family (`families/registry.json`: title, end, chapter, lower, words, list, map) hoặc composition riêng của phim (`src/custom/`). Tên kind cũ vẫn viết được (stat, end_text, timeline, process, checks, split_labels, quote, define, bars, records, stamp) và tự vào family (`gfxplan.KIND_FAMILY`); kind khác là NEEDS_DESIGN. **Màu, font, design token lấy từ Art Direction** (`gfx_skills.json`: palette, `design`, fonts) đè lên `gfx` của style, rồi `"gfx"` trong `film.json`; phim cũ lấy từ style như trước; thiếu token thì `DESIGN_REQUEST`, không dùng style cũ thay; `gfx` tự ghi `src/style.json` trước khi render. Không sửa hằng số màu trong JSX nữa.
 - **Đồ họa toàn màn hình (bản đồ…) phải luôn chuyển động**: camera đẩy chậm hoặc vật thể trượt vào. Đứng yên tối đa 6 s sau nhịp cuối, vì Oymyakon từng có 15 s bản đồ đứng im. Bên dưới chúng có một tấm nền màu, nên b-roll không chớp lộ ra giữa hai bản đồ.
 - Giữa thẻ tựa và thẻ phần đầu tiên phải có ≥ 1,5 s màn đen.
 - **Chỉ duyệt phần đã đổi:** `gfx stills` nhớ dấu của từng đồ họa (`stills/_hash.json`, gồm nội dung đồ họa và mã nguồn Remotion). Lần sau chỉ render và đưa vào `_review_N.jpg` những cái mới hoặc đã sửa; sửa mã dùng chung (families, lib) thì mọi khung được làm lại. Chỉ xem `_review_N.jpg`, không mở từng PNG. Thử trên phim 13: lần đầu 76 khung mất 3 phút; sửa một đồ họa thì 18 giây và một hàng ảnh để xem.

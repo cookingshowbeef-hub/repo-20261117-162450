@@ -239,7 +239,7 @@ def engine_version(rem):
 
 def build(P, gid):
     """-> (job dict, [problems]). Problems = missing required data (the job cannot run)."""
-    from .style import gfx as style_gfx
+    from .style import gfx as style_gfx, lock_state, is_direction, own_file, art_direction
     row, ov_path = overlay_row(P, gid)
     probs = []
     kind, p = row["kind"], row.get("p", {})
@@ -264,7 +264,18 @@ def build(P, gid):
     level = meta.get("level", level)
     skills = _read(os.path.join(P.code, "gfx_skills.json"), {}) or {}
     per = (skills.get("per_graphic") or {}).get(gid, {})
-    g = style_gfx(P)
+    new_film = is_direction(P) or art_direction(P) is not None          # V3 Native: fonts by role from the Art Direction
+    g, design_req = style_gfx(P, roles=new_film, report=True)
+    probs += [f"DESIGN_REQUEST {r} (the Art Direction decides it: no old style is used in its place)" for r in design_req]
+    probs += [f"{w}: {m}" for w, m in lock_state(P) if w == "GFX_CHANGED_AFTER_LOCK"]
+    film_dir = None                                  # only what a graphics worker needs of the Film Direction: the look + this chapter
+    if is_direction(P):
+        fd_notes = P.cfg.get("notes") or {}
+        sec = {ln["id"].split("_")[0] for ln in lines if "_" in str(ln.get("id"))}
+        film_dir = {"status": (own_file(P)[1] or {}).get("status"),
+                    **{k: fd_notes.get(k) for k in ("concept", "visual_identity", "color") if fd_notes.get(k)},
+                    "chapter": {s: v for s, v in (fd_notes.get("chapters") or {}).items() if s in sec} or None,
+                    "note": "harmony only: the Art Direction (gfx_skills.json, src/style.json) decides palette, tokens and fonts"}
     cre_p = jdir(P, f"{gid}.creative.json")
     cre = _read(cre_p, {}) or {}
     unknown = sorted(set(cre) - set(CREATIVE) - {"_doc"})
@@ -302,7 +313,8 @@ def build(P, gid):
             "words": words, "cues_s": cues, "cue_detail": cue_detail,
             "locked_style": {"style": P.cfg.get("style"), "palette": g.get("palette"),
                              "fonts": {k: {"family": v.get("family"), "files": [x.get("file") for x in v.get("files") or []]} for k, v in (g.get("fonts") or {}).items()},
-                             "style_json": os.path.relpath(os.path.join(rem, "src", "style.json"), P.root)},
+                             "style_json": os.path.relpath(os.path.join(rem, "src", "style.json"), P.root),
+                             **({"film_direction": film_dir} if film_dir else {})},
             "skill": {"primary": skills.get("primary"), "secondary": skills.get("secondary"), "this_graphic": per or None,
                       "film_fonts_note": skills.get("fonts"), "style_note": skills.get("style")},
             "meta": meta, "level": level,

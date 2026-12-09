@@ -37,18 +37,37 @@ def parse(args):
     if opt.get("intake"):
         from .intake import load_card
         c = load_card(opt["intake"])
-        return c["folder"], c["title"], c["style"], c["script"], c
+        fd = c["film_direction"]                       # a preset name only when the user asked for one; else the Film Direction
+        return c["folder"], c["title"], fd if isinstance(fd, str) and fd != "auto" else None, c["script"], c
     if len(pos) > 2:
         opt.setdefault("style", pos[2])
     if len(pos) < 2:
         sys.exit(USAGE)
-    return pos[0], pos[1], opt.get("style") or "netflix-cold", opt.get("script"), None
+    return pos[0], pos[1], opt.get("style"), opt.get("script"), None     # no --style: a Film Direction Claude writes (no preset)
+
+
+def film_direction(code, card, brief_note=None):
+    """04_Scripts_Code/style.json = the Film Direction ("status": "proposal"): the card's, or an empty one stage 1 fills
+    from the script (docs/NHAN_KICH_BAN.md). No preset, no netflix-cold inheritance."""
+    import time
+    from .intake import fd_style, empty_fd
+    if card is not None and isinstance(card.get("film_direction"), dict):
+        s, note = fd_style(card), "Film Direction from the film card -> 04_Scripts_Code/style.json (status proposal; lock: doc.py <prj> style lock)"
+    else:
+        s = fd_style({"film_direction": empty_fd(), "title": (card or {}).get("title", "")})
+        s["history"] = [{"when": time.strftime("%Y-%m-%d %H:%M"), "what": "empty Film Direction", "why": "stage 1 writes it from the script"}]
+        note = ("empty Film Direction -> 04_Scripts_Code/style.json: stage 1 writes it from the script before voice/timeline"
+                " (docs/NHAN_KICH_BAN.md), then doc.py <prj> style lock" + (f"; {brief_note}" if brief_note else ""))
+    json.dump(s, open(os.path.join(code, "style.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    return "style.json", note
 
 
 def create(active, *args):
     name, title, style_src, script, card = parse(args)
     from .style import load as load_style, adopt, BRIEF_EXT, _read
-    if os.path.isfile(style_src):              # a file: check it can be used before making any folder
+    if not style_src:                          # Adaptive Film Direction: 04_Scripts_Code/style.json, written below
+        pass
+    elif os.path.isfile(style_src):            # a file: check it can be used before making any folder
         if not style_src.lower().endswith((".json",) + BRIEF_EXT):
             sys.exit(f"--style {style_src}: give a preset name, a .json style file, or a brief ({', '.join(BRIEF_EXT)})")
         if style_src.lower().endswith(".json"):
@@ -70,8 +89,12 @@ def create(active, *args):
             continue
         dst = "pools_example.py" if f == "pools.py" else f
         shutil.copy2(os.path.join(TPL, "code", f), os.path.join(code, dst))
-    style_val, style_note = adopt(style_src, code)
-    style_val = style_val or "netflix-cold"        # a brief: default until Claude writes style.json
+    if style_src:
+        style_val, style_note = adopt(style_src, code)
+    else:
+        style_val, style_note = None, None
+    if not style_val:                              # no preset asked for (or a brief): the film's own Film Direction
+        style_val, style_note = film_direction(code, card, style_note)
     script_note = "no script yet: write 04_Scripts_Code/Narration.md"
     if script:
         ext = os.path.splitext(script)[1].lower()

@@ -1,6 +1,18 @@
-# Phong cách edit (style)
+# Phong cách phim: Film Direction và preset
 
-Mỗi phong cách là một file `styles/<tên>.json`. Phim chọn phong cách bằng một dòng trong `film.json`:
+**Phim mới (từ 09/12/2026): Adaptive Film Direction.** Claude làm đạo diễn, tự thiết kế phong cách của từng phim từ kịch bản (concept, visual identity, màu, contrast/saturation, nhịp dựng, độ dài shot, chọn shot, nhạc, âm thanh, chuyển cảnh, cảm xúc, từng chương, cao trào và khoảng lặng). Không bắt buộc chọn preset; không mặc định kế thừa `netflix-cold`.
+
+- Film Direction là file `04_Scripts_Code/style.json` của phim, cùng định dạng với một style dưới đây, cộng `"status": "proposal" | "locked"` và `"history"`. `film.json` ghi `"style": "style.json"`. Viết ở phiếu phim (`docs/NHAN_KICH_BAN.md`, khoá `film_direction`) hoặc ở chặng 1.
+- **Thông số bắt buộc ghi rõ** (khoá `AESTHETIC` trong `docpipe/style.py`): `render.grade` (contrast, lift, cool, saturation, vignette), `edit` (target, min, max, fade, plate), `timing` (gap_line, gap_block, act_card), `audio.duck_db`, `rules` (gfx_per_min, music_coverage, music_under_voice_db, suno_cues). Mặc định của engine cho các khoá này là số cũ của netflix-cold (giữ cho phim cũ), nên Film Direction thiếu khoá nào thì `doc.py <prj> style` báo `FILM_DIRECTION_INCOMPLETE` và `style lock` từ chối. Các khoá khác của mặc định là kỹ thuật trung tính (1920×1080, 30 fps, crf, −14 LUFS, mức giọng, whisper, giới hạn clip).
+- **Phần sáng tạo** ở `notes`: `concept`, `visual_identity`, `color`, `pacing`, `broll`, `music`, `sound`, `transition`, `emotional_arc`, `climax_silence`, `chapters` (`{chương: cách xử lý}`), có thể thêm `narration`, `graphics` (chỉ quan hệ với đồ họa, không chọn palette/font).
+- **Theo chương:** `notes.chapters` là định hướng cho chọn footage, dựng, nhạc. Engine vẫn áp **một** grade, **một** độ dài cắt và **một** mức nhạc cho cả phim (LUT, nhịp, mức nhạc riêng từng chương chưa làm).
+- **Khoá:** `doc.py <prj> style lock` (kiểm đủ rồi ghi `status locked` + dấu vân tay của style.json và các khoá thẩm mỹ trong film.json). Đổi sau khi khoá thì `FILM_DIRECTION_CHANGED_AFTER_LOCK` cho tới khi `style lock --note "lý do"`.
+- **Đồ họa tách riêng:** palette, `design` token và font do Art Direction (`gfx_skills.json`) quyết định. Thứ tự: gfx của style (preset hoặc Film Direction) < Art Direction < `film.json` `gfx`. Giá trị của style bị Art Direction thay được báo (`FILM_STYLE_GFX_REPLACED`), không âm thầm. Màu components cần mà Art Direction không ghi (dim, accent_text...) được suy ra từ chính màu của Art Direction (`palette_derived`). Thiếu bg/ink/accent, `design` token hay font thì `DESIGN_REQUEST`: `doc.py <prj> gfx` và job manifest dừng, không dùng phong cách cũ thay thế. Khoá: `doc.py <prj> style lock gfx`; đổi palette/token/font (kể cả qua `film.json` `gfx`) sau đó phải `--note`, nếu không render đồ họa dừng (`GFX_CHANGED_AFTER_LOCK`).
+- Phim cũ (preset hoặc không có style, `gfx_skills.json` dạng cũ không có `"status"`) chạy y như trước.
+
+**4 preset** (`netflix-cold`, `warm-vintage`, `clean-explainer`, `noir-crime`) được giữ: để tham khảo sáng tạo, dùng khi người dùng yêu cầu, và cho phim cũ. Không tạo preset cố định mới để thay chúng.
+
+Mỗi preset là một file `styles/<tên>.json`. Phim chọn preset bằng một dòng trong `film.json`:
 
 ```json
 "style": "warm-vintage"
@@ -16,10 +28,10 @@ python doc.py new "18. Tên (20 Phút) - slug" "TITLE" --script kich_ban.md --st
 
 | `--style` là | Engine làm gì |
 |---|---|
-| bỏ trống | Dùng mặc định `netflix-cold` (template mẫu) |
+| bỏ trống | Film Direction trống ở `04_Scripts_Code/style.json`; chặng 1 viết nó từ kịch bản (không preset) |
 | tên preset (`noir-crime`) | Dùng preset trong `styles/` |
 | file `.json` | Kiểm tra (JSON hợp lệ, khóa gõ sai, mã màu), chép thành `04_Scripts_Code/style.json`; `film.json` ghi `"style": "style.json"` |
-| file mô tả `.md/.txt/.docx/.pdf` hoặc ảnh | Chép thành `04_Scripts_Code/STYLE_BRIEF.<ext>`; phim tạm dùng `netflix-cold` đến khi Claude viết `style.json` từ brief |
+| file mô tả `.md/.txt/.docx/.pdf` hoặc ảnh | Chép thành `04_Scripts_Code/STYLE_BRIEF.<ext>`; Film Direction trống đến khi Claude viết `style.json` từ brief |
 
 `--script`: file `.md/.txt` vào thẳng `Narration.md`; file khác (`.docx`, `.pdf`) giữ là `SCRIPT_SOURCE.<ext>` để Claude chuyển.
 
@@ -37,7 +49,8 @@ Người dùng chỉ cần nêu tên font, Claude tự tải: `python doc.py <pr
 
 ```
 python doc.py styles                         # các preset có sẵn
-python doc.py <prj> style                    # style của phim và mọi thông số nó cho ra
+python doc.py <prj> style                    # Film Direction / preset của phim, Art Direction, mọi thông số nó cho ra
+python doc.py <prj> style lock [gfx] [--note "lý do"]   # khoá Film Direction (hoặc Art Direction với gfx)
 python doc.py <prj> style set warm-vintage   # đổi sang preset
 python doc.py <prj> style set D:\style.json  # đổi sang file của người dùng (chép vào 04_Scripts_Code/style.json)
 python doc.py <prj> style set style.json     # dùng style.json đã có trong 04_Scripts_Code (sau khi Claude viết từ brief)

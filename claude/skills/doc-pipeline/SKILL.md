@@ -1,6 +1,6 @@
 ---
 name: doc-pipeline
-description: Làm phim tài liệu lời dẫn AI theo nhiều phong cách edit (style preset: Netflix lạnh, ấm cổ điển, explainer, noir...) bằng engine doc.py (Aral V2 / Pagpag / Oymyakon) - kịch bản, giọng đọc, b-roll, đồ họa Remotion, nhạc, rồi dựng sẵn timeline Adobe Premiere Pro (phim mới) hoặc DaVinci Resolve (phim cũ) để người dùng xem, chỉnh và tự xuất bản cuối. Use for any documentary film task in "D:\4. bot\documentary": new film, edit style (doc.py styles / style set, styles/*.json), voice, b-roll search, graphics, audio mix, Premiere timeline (premiere), Resolve review timeline (review/notes/push/pull), QC, credits, or when the user mentions doc.py, timeline.xml, timeline.fcpxml, Premiere, a film number like "phim 12", or Resolve markers/EDL.
+description: Làm phim tài liệu lời dẫn AI với Film Direction riêng cho từng phim (Claude thiết kế màu, nhịp, nhạc, âm thanh, chương; 4 preset Netflix lạnh, ấm cổ điển, explainer, noir chỉ để tham khảo hoặc khi người dùng yêu cầu) bằng engine doc.py (Aral V2 / Pagpag / Oymyakon) - kịch bản, giọng đọc, b-roll, đồ họa Remotion, nhạc, rồi dựng sẵn timeline Adobe Premiere Pro (phim mới) hoặc DaVinci Resolve (phim cũ) để người dùng xem, chỉnh và tự xuất bản cuối. Use for any documentary film task in "D:\4. bot\documentary": new film, film direction / edit style (doc.py style, style lock, style set, styles/*.json), voice, b-roll search, graphics, audio mix, Premiere timeline (premiere), Resolve review timeline (review/notes/push/pull), QC, credits, or when the user mentions doc.py, timeline.xml, timeline.fcpxml, Premiere, a film number like "phim 12", or Resolve markers/EDL.
 ---
 
 # Doc pipeline - phim tài liệu lời dẫn AI
@@ -14,7 +14,7 @@ Engine nằm ở `D:\4. bot\documentary\06. Kịch bản & Công cụ Code - Scr
 | Nhận kịch bản mới | `docs/NHAN_KICH_BAN.md` (**bắt buộc**, xem mục dưới) |
 | Chạy `chain` / `overnight` | `docs/CHAY_TU_DONG.md` |
 | Từng bước, luật dựng | `docs/QUY_TRINH.md` (chỉ mục của chặng đang làm) |
-| Chọn, chỉnh hoặc tạo style | `docs/STYLES.md` |
+| Film Direction, preset, chỉnh style | `docs/STYLES.md` (cách viết Film Direction: `docs/NHAN_KICH_BAN.md`) |
 | Thiết kế đồ họa theo phong cách tham khảo, tải font theo tên | skill `doc-gfx-styles` |
 | Chọn skill đồ họa (cutaway, bản đồ, cơ chế khoa học...), kit kỹ thuật chuyển động, cấp L1–L4, font theo vai trò | skill `documentary-graphics` (đọc `SKILL_REGISTRY.json` trước; phim mới chỉ đi V3: family hoặc composition riêng) |
 | Chọn b-roll bằng agent | `docs/PICKER_SONNET.md` |
@@ -42,12 +42,13 @@ Engine nằm ở `D:\4. bot\documentary\06. Kịch bản & Công cụ Code - Scr
 ## Lệnh (chạy từ ENGINE; `<prj>` là số thư mục dự án, ví dụ `12`)
 
 ```
-python doc.py styles                                   # các phong cách có sẵn (styles/*.json)
+python doc.py styles                                   # 4 preset (tham khảo; phim mới dùng Film Direction riêng)
 python doc.py intake "<kịch bản>" --save phieu.json   # phiếu phim: đọc kịch bản, gợi ý mọi câu cần hỏi (không tạo gì)
 python doc.py voices vi | en [từ khóa] | check <id>     # giọng AI33 (ElevenLabs + Vbee), giọng phim trước dùng lên đầu
 python doc.py new --intake phieu.json                   # tạo dự án từ phiếu đã trả lời (cách chuẩn)
-python doc.py new "12. Tên phim (20 Phút) - slug" "FILM TITLE" --script <file> --style <preset | style.json | brief>
-python doc.py <prj> style [set <preset | file.json | brief>]   # xem / đổi phong cách của phim
+python doc.py new "12. Tên phim (20 Phút) - slug" "FILM TITLE" --script <file> [--style <preset | style.json | brief>]   # không --style: Film Direction trống, chặng 1 viết
+python doc.py <prj> style [set <preset | file.json | brief>]   # xem Film Direction / Art Direction / phong cách của phim; đổi phong cách
+python doc.py <prj> style lock [gfx] [--note "vì sao"]       # chốt Film Direction (style.json) hoặc Art Direction (gfx: gfx_skills.json)
 python doc.py <prj> voice | timeline | script
 python doc.py <prj> search <set> | pick px:ID="mô tả" ... | fetch | commons | freesound ...
 python doc.py <prj> overlays | gfx stills | gfx
@@ -82,11 +83,13 @@ python doc.py <prj> xmlcheck      # kiểm XML Premiere sau premiere (không s�
   - phần nối lấy từ kho 244 bài (`music lib`);
   - **không dùng vidIQ để tạo nhạc**;
   - chi tiết: `QUY_TRINH.md` mục 7.
-- **Style:** mỗi phim chọn một (`film.json` `"style"`). Thứ tự đè: DEFAULTS ← style ← `film.json`.
-  - **Ở mỗi chặng chạy `doc.py <prj> style` và làm theo `rules` + `notes` của style đó.** Không áp con số của `netflix-cold` cho phim style khác.
-  - Mặc định `netflix-cold`: đồ họa khoảng 2,5–3 mỗi phút (định hướng mềm theo nội dung, không phải quota: không thêm graphic chỉ để đủ số), nhạc phủ ≥ 85% thời lượng lời dẫn, nhạc thấp hơn giọng khoảng 15 dB.
-  - Chỉnh riêng một phim thì ghi đè trong `film.json`. Style mới thì `"extends"` từ style gần nhất và render still cho người dùng duyệt (`STYLES.md`).
-  - Font theo 4 vai trò display / body / editorial / data (art direction chọn, `gfx_skills.json`); không sửa hằng số màu/font trong JSX.
+- **Film Direction (phim mới, người dùng chốt 09/12/2026):** Claude làm đạo diễn, tự thiết kế phong cách phim từ kịch bản; không bắt buộc chọn 1 trong 4 preset, không mặc định kế thừa `netflix-cold`.
+  - Nằm ở `04_Scripts_Code/style.json` của phim (`film.json` `"style": "style.json"`), `"status": "proposal"` → `"locked"`. Thứ tự đè: DEFAULTS ← style ← `film.json`.
+  - **Ở mỗi chặng chạy `doc.py <prj> style` và làm theo thông số + `notes` (concept, màu, nhịp, shot, nhạc, âm thanh, chuyển cảnh, cảm xúc, cao trào/khoảng lặng, `notes.chapters`).** Không đổi phong cách tổng thể giữa chừng; đổi thì `style lock --note`.
+  - `notes.chapters` là định hướng từng chương (chọn footage, nhịp cắt trong giới hạn, nhạc, xử lý). Engine **chưa** áp màu / độ dài cắt / mức nhạc riêng từng chương: không nói là engine đã làm.
+  - 4 preset giữ để tham khảo, khi người dùng yêu cầu, và cho phim cũ. Phim preset thì làm theo `rules` + `notes` của preset đó.
+  - Đồ họa khoảng 2,5–3 mỗi phút chỉ là con số của `netflix-cold`; phim khác theo `rules.gfx_per_min` của mình (định hướng mềm, không phải quota).
+  - Đồ họa do **Art Direction** quyết định (`gfx_skills.json`: palette, `design` token, font 4 vai trò); Film Direction không ghi đè. Thiếu token thì `DESIGN_REQUEST`, không có phong cách cũ dự phòng. Sau `style lock gfx`, đổi palette/token/font phải `--note`, nếu không `doc.py <prj> gfx` dừng. Không sửa hằng số màu/font trong JSX.
   - **Người dùng nêu tên font thì tự tải, không hỏi lại** (`doc.py <prj> fonts get`). Font thương mại thì dùng bản miễn phí gần giống mà lệnh gợi ý; phim tiếng Việt phải dùng font có chữ Việt. Chi tiết: skill `doc-gfx-styles`.
 - **Key API** đọc lúc chạy (biến môi trường, rồi `%USERPROFILE%\.docpipe\keys.env`).
   - Thiếu key: ghi vào `## Chờ người dùng`. Key người dùng đưa chỉ thêm vào `keys.env`.
@@ -108,20 +111,20 @@ python doc.py <prj> xmlcheck      # kiểm XML Premiere sau premiere (không s�
 
 Nhận kịch bản (kể cả khi người dùng chỉ gửi mỗi file) thì **chưa tạo dự án**. Làm đúng `docs/NHAN_KICH_BAN.md`:
 1. Chạy `doc.py intake --save phieu.json`. Từ khoá chỉ cho **ứng viên**, không quyết định.
-2. **Làm Art Director:** đọc kịch bản (dàn ý, khối `[…]`, lời dẫn), rồi viết `art_direction` vào phiếu:
-   - phân tích 7 mục;
-   - style phim;
+2. **Làm Film Director và Art Director:** đọc kịch bản (dàn ý, khối `[…]`, lời dẫn), rồi viết vào phiếu:
+   - `film_direction`: concept, visual identity, màu (contrast, saturation), nhịp và độ dài shot, chọn shot, nhạc, âm thanh, chuyển cảnh, cảm xúc, cao trào và khoảng lặng, từng chương, cộng các thông số engine (`engine`); không bắt buộc preset;
+   - `art_direction`: phân tích 7 mục;
    - Graphics Skill chính + ≤2 phụ, kèm trạng thái; skill chưa READY phải có `plan`;
    - 0–3 tham khảo (chỉ mẫu thật sự hợp), palette;
    - font 4 vai trò chọn theo chủ đề, giấy phép dùng thương mại đã xác minh;
    - title, lower third, chapter, motion.
 
    Chạy `doc.py intake --check phieu.json` tới 0 lỗi.
-3. Cho người dùng xem phiếu, bản xem trước `phieu_art_direction.md` và ảnh mẫu.
+3. Cho người dùng xem phiếu, bản xem trước `phieu_art_direction.md` (Film Direction Preview + Art Direction) và ảnh mẫu.
 4. Hỏi **2 lượt AskUserQuestion**:
-   - lượt 1: ngôn ngữ, **style phim**, **Art Direction** (duyệt toàn bộ / để chặng 3 chọn; chỉnh từng phần qua Other), cách chạy now/chain/overnight;
+   - lượt 1: ngôn ngữ, **Film Direction** (duyệt / chỉnh / dùng preset nếu người dùng muốn), **Art Direction** (duyệt toàn bộ / để chặng 3 chọn; chỉnh từng phần qua Other), cách chạy now/chain/overnight;
    - lượt 2: giọng (id AI33), tựa và thư mục, lời dẫn keep/light, chi phí (stock trả phí + ngân sách nhạc).
-5. Ghi câu trả lời vào `phieu.json`, chạy `doc.py new --intake` (Art Direction vào `gfx_skills.json`, `"status": "proposal"`), rồi làm theo "Cách chạy".
+5. Ghi câu trả lời vào `phieu.json`, chạy `doc.py new --intake` (Film Direction vào `style.json`, Art Direction vào `gfx_skills.json`, cả hai `"status": "proposal"`), `doc.py <prj> style lock`, rồi làm theo "Cách chạy".
 
 Đây là lần hỏi duy nhất của cả phim.
 
@@ -131,7 +134,7 @@ Phim 13 làm trọn trong một session tốn ~70–110% hạn mức 5 giờ c�
 
 | Chặng | Model | Đọc | Lệnh | Xong khi có |
 |---|---|---|---|---|
-| **1. Kịch bản + giọng** | Opus | `PHIEU_PHIM.md`, kịch bản và file style của người dùng, `QUY_TRINH.md` mục 0–2, `film.json` của phim mẫu | (brief → `style.json`), viết `Narration.md`, `film.json` (sections, `hold_after`), `FACT_CHECK.md`, `voice`, `timeline` | `01_Voice/narration.json`, `05_Renders/timeline.json` |
+| **1. Kịch bản + giọng** | Opus | `PHIEU_PHIM.md`, kịch bản và file style của người dùng, `QUY_TRINH.md` mục 0–2, `film.json` của phim mẫu | Film Direction còn trống hoặc có brief → viết `style.json` (`NHAN_KICH_BAN.md`) + `style lock`, viết `Narration.md`, `film.json` (sections, `hold_after`), `FACT_CHECK.md`, `voice`, `timeline` | `01_Voice/narration.json`, `05_Renders/timeline.json` |
 | **2. Hình** | Sonnet | `media_spec.py`, `01_Voice/narration.json` (chỉ id + câu), `PICKER_SONNET.md` | `search` từng bộ, `mini_sheets.py`, `commons`, giao agent Sonnet chọn, `fetch`; sau `edit`, `muse gaps` liệt kê khối thiếu hình; tìm lại nguồn thật, vẫn không đủ tốt thì clip Muse qua `muse add/keep` (dự phòng, chỉ trong app) | `02_B-Roll/candidates/picks.json` đủ hình; `03_Images/commons/sheets/usable.md`; tóm tắt của agent ghi vào bàn giao |
 | **3. Dựng** | Sonnet | bàn giao chặng 2, `narration.json`, `picks.json`, `KE_HOACH_HINH.md`, style đồ họa trong `PHIEU_PHIM.md` (skill `doc-gfx-styles`, `lemo_styles.py show <slug>`), `overlay_spec.py`/`audio_spec.py` của phim mẫu | `visuals.py` + `gen_template.py`, `lint` → `build`, `overlays`, `gfx stills` → `gfx`, `music make`/`music lib`, `audio_spec.py`, `audio final`, `premiere` (phim cũ: `review`) | `05_Renders/premiere/timeline*.xml` mới nhất đã parse bằng minidom, không thiếu file |
 | **4. Góp ý** (mỗi vòng một session) | Sonnet | `TIMELINE_VA_BAI_HOC.md`, file `.edl` hoặc lời góp ý, `REVIEW_NOTES.md` | `notes`, sửa spec, `build`, `review` | `timeline_vN` mới (bản cũ giữ nguyên) |

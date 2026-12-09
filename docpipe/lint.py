@@ -94,6 +94,9 @@ def style_rules(P, tmp):
         summary, warn = style.check(P, ovs, music)
     finally:
         P.renders = real
+    warn = list(warn) + [f"warning: {w}: {m}" for w, m in style.lock_state(P)]       # Film / Art Direction changed after the lock
+    if style.is_direction(P):
+        warn += [f"warning: FILM_DIRECTION_INCOMPLETE {x}" for x in style.direction_problems(style.load(P.cfg["style"], P.code))]
     for w in warn:
         print(f"  {w}")
     print(f"style     {'ok' if not warn else 'warn'}  {summary}")

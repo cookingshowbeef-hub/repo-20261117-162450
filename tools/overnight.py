@@ -37,11 +37,11 @@ MAX_WAIT_H = 12                     # give a stage up after this much waiting fo
 TEMPLATE = {
     "_help": "Mỗi phim một mục trong films, chạy lần lượt từ trên xuống. Cách tốt nhất: intake = phiếu phim đã trả lời "
              "(doc.py intake <kịch bản> --save ..., Claude hỏi bạn rồi ghi vào). Không có phiếu: script (+ title, voice, speed, "
-             "language, style... tùy chọn; bỏ trống thì engine đoán như phiếu phim: giọng = giọng phim gần nhất cùng ngôn ngữ). "
+             "language, style (chỉ khi muốn một preset; bỏ trống = Claude tự thiết kế Film Direction)... tùy chọn; bỏ trống thì engine đoán như phiếu phim: giọng = giọng phim gần nhất cùng ngôn ngữ). "
              "Phim đã có: project (số hoặc tên thư mục) + stages (ví dụ [2, 3]). note: lời dặn thêm cho Claude. "
              "model: một tên cho mọi chặng (claude-opus-5-5 / claude-sonnet-5-5 / claude-haiku-5-5) hoặc theo chặng {\"1\": ..., \"2\": ..., \"3\": ...}. "
              "Chạy: python tools/overnight.py --dry-run, rồi python tools/overnight.py",
-    "defaults": {"style": "netflix-cold", "paid_stock": False, "stages": [1, 2, 3],
+    "defaults": {"style": None, "paid_stock": False, "stages": [1, 2, 3],
                  "model": {"1": "claude-opus-5-5", "2": "claude-sonnet-5-5", "3": "claude-sonnet-5-5"}, "stage_timeout_h": 4, "use_mcp": False},
     "films": [
         {"intake": os.path.join(QUEUE_DIR, "phieu", "ten_phim.json")},
@@ -179,9 +179,9 @@ def films(queue):
              **{k: v for k, v in f.items() if v not in (None, "")}}
         g = lambda k, dflt=None: f.get(k) if f.get(k) not in (None, "") else d.get(k, dflt)
         film = dict(n=i, script=f.get("script") or "", title=f.get("title") or "", folder=f.get("folder") or "",
-                    project=str(f.get("project") or ""), style=g("style", "netflix-cold"), language=g("language"),
+                    project=str(f.get("project") or ""), style=g("style"), language=g("language"),
                     voice=g("voice"), speed=g("speed"), music_budget=g("music_budget"), narration=g("narration", "keep"),
-                    visual_notes=g("visual_notes"), gfx_styles=g("gfx_styles"), art_direction=f.get("art_direction"), paid_stock=bool(g("paid_stock", False)),
+                    visual_notes=g("visual_notes"), gfx_styles=g("gfx_styles"), art_direction=f.get("art_direction"), film_direction=f.get("film_direction"), paid_stock=bool(g("paid_stock", False)),
                     stages=[int(s) for s in g("stages", [1, 2, 3])], model=g("model"),
                     timeout=float(g("stage_timeout_h", 4)) * 3600, use_mcp=bool(g("use_mcp", False)),
                     note=f.get("note") or "", intake=f.get("intake") or "", error=err)
@@ -231,8 +231,13 @@ def brief(film, project, stage):
     ]
     if stage == 1 and not film["project"]:
         lines += [f"Dự án vừa được tạo bằng `doc.py new --intake` từ kịch bản: {film['script']}",
-                  "Quyết định của người dùng (ngôn ngữ, giọng, style, lời dẫn giữ nguyên hay sửa nhẹ, chỉ dẫn hình, stock, ngân sách nhạc) "
-                  "đã ghi trong 04_Scripts_Code/PHIEU_PHIM.md và 05_Renders/HANDOVER.md; làm đúng theo đó, không đổi."]
+                  "Quyết định của người dùng (ngôn ngữ, giọng, Film Direction, lời dẫn giữ nguyên hay sửa nhẹ, chỉ dẫn hình, stock, ngân sách nhạc) "
+                  "đã ghi trong 04_Scripts_Code/PHIEU_PHIM.md và 05_Renders/HANDOVER.md; làm đúng theo đó, không đổi.",
+                  "Film Direction: nếu 04_Scripts_Code/style.json còn trống (doc.py <prj> style báo FILM_DIRECTION_INCOMPLETE), viết nó từ kịch bản "
+                  "trước voice/timeline (docs/NHAN_KICH_BAN.md), rồi doc.py <prj> style lock --note \"overnight: Claude tự chốt, người dùng xem lại\"; "
+                  "ghi vào mục Chờ người dùng để người dùng duyệt."]
+    elif film["project"] or stage > 1:
+        lines.append("Phong cách phim (Film Direction hoặc preset) và Art Direction: đọc bằng doc.py <prj> style; giữ phong cách tổng thể, chỉ thích nghi theo từng chương trong notes.chapters (nếu có).")
     if film["note"]:
         lines.append(f"Lời dặn của người dùng: {film['note']}")
     lines += ["",
@@ -377,9 +382,13 @@ def film_card(film):
     voice.setdefault("speed", 0.9 if lang == "vi" else 0.95)
     voice["speed"] = voice["speed"] or (0.9 if lang == "vi" else 0.95)
     title = film["title"] or c["title"]
-    c.update(language=lang, voice=voice or None, title=title, style=film["style"] or c["style"], paid_stock=film["paid_stock"],
+    c.update(language=lang, voice=voice or None, title=title, paid_stock=film["paid_stock"],
              note=film["note"], narration=film["narration"], run="overnight", confirmed=True,
              folder=film["folder"] or (I.folder_name(title, a.get("minutes")) if film["title"] else c["folder"]))
+    if film["style"]:                                  # the user asked for a preset (queue entry or card "style")
+        c["film_direction"] = film["style"]
+    elif isinstance(film.get("film_direction"), (dict, str)) and film.get("film_direction"):
+        c["film_direction"] = film["film_direction"]     # the Film Direction Claude wrote in the queued card
     if film["music_budget"]:
         c["music_budget"] = film["music_budget"]
     if film["gfx_styles"]:
@@ -450,7 +459,7 @@ def main():
                     f"{(c.get('voice') or {}).get('id') or 'CHƯA CÓ'} ({(c.get('voice') or {}).get('speed')})")
         else:
             what = f"mới: {f['title'] or '?'} ← {os.path.basename(f['script'])}"
-        log(f"  {f['n']}. {what} | style {f['style']}, {f['language'] or '?'}, stock trả phí {'có' if f['paid_stock'] else 'không'}"
+        log(f"  {f['n']}. {what} | {('preset ' + f['style']) if f['style'] else 'Film Direction'}, {f['language'] or '?'}, stock trả phí {'có' if f['paid_stock'] else 'không'}"
             f" | chặng cần chạy {todo or 'không (đã xong)'}"
             + (f" ({', '.join(f'{s}: {model_for(f, s)}' for s in todo)})" if todo else "") + ("".join(f"\n       ! {p}" for p in probs)))
     signed_in = logged_in()

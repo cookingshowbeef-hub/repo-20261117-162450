@@ -3,10 +3,12 @@
   doc.py intake <script> [--save phieu.json]      read the script (nothing is written unless --save), print the card, the
                                                    options for each question, the outline and the ART DIRECTION CANDIDATES
                                                    (keywords: a shortlist only); --save writes the card as JSON
-  doc.py intake --check phieu.json                after Claude wrote "art_direction" (its own reading of the script): check
-                                                   skills (status, plan for a skill not READY), references, palette, fonts
-                                                   (glyphs, weights, licence) and the identity directions; writes the preview
-                                                   <phieu>_art_direction.md next to the card for the user to approve
+  doc.py intake --check phieu.json                after Claude wrote "film_direction" and "art_direction" (its own reading of
+                                                   the script): checks the Film Direction (engine look keys, creative notes,
+                                                   chapter treatment), then skills (status, plan for a skill not READY),
+                                                   references, palette, fonts (glyphs, weights, licence) and the identity
+                                                   directions; writes the preview <phieu>_art_direction.md (Film Direction
+                                                   Preview + Art Direction) next to the card for the user to approve
   doc.py voices [vi|en] [words...] [--refresh]    AI33 voices (ElevenLabs + Vbee): id, name, gender, accent, preview;
                                                    voices earlier films used come first
   doc.py voices check <voice_id>                  is it a real AI33 voice id?
@@ -15,11 +17,16 @@
                                                    and its decisions open 05_Renders/HANDOVER.md
 
 The card's keys (all of them are what Claude asks about; see docs/NHAN_KICH_BAN.md):
-  language, voice {id, speed, name}, style (the FILM style: grade, pacing, sound, colour), art_direction (the GRAPHICS
-  direction, separate from the film style; Claude writes it from its reading of the script, see AD_KEYS: analysis, summary,
+  language, voice {id, speed, name}, film_direction (ADAPTIVE FILM DIRECTION: the film's own look, pacing, music, sound,
+  transitions, emotional arc and chapter treatment, written by Claude from the script, see empty_fd; no preset needed. A
+  preset name instead only when the user asks for one; "auto" = stage 1 writes it), art_direction (the GRAPHICS
+  direction, separate from the film direction; Claude writes it from its reading of the script, see AD_KEYS: analysis, summary,
   primary/secondary Graphics Skills with status and plan, palette, fonts by role, title / lower_third / chapter / motion),
   gfx_styles (0-3 graphics references, only those that fit; skill doc-gfx-styles), title, folder, narration (keep | light), visual_notes (true: [HÌNH]
-  notes guide the b-roll), paid_stock, music_budget (AI33 credits, null = the style's default), run (now | chain | overnight), note.
+  notes guide the b-roll), paid_stock, music_budget (AI33 credits, null = the direction's rules.suno_cues), run (now | chain | overnight), note.
+new --intake writes the film direction into 04_Scripts_Code/style.json ("status": "proposal"; film.json "style": "style.json"),
+the one config every session, worker and the overnight runner read (doc.py <prj> style); it is locked with doc.py <prj> style lock.
+Old cards with "style" (a preset) still work.
 new --intake writes the art direction into 04_Scripts_Code/gfx_skills.json with "status": "proposal" (the one config the
 graphics stages read); stage 3 (documentary-graphics) may change it for a reason it records, then sets "status": "locked".
 Old cards with art_direction "auto" (or the user's own words) still work: the router decides at stage 3.
@@ -242,6 +249,92 @@ def empty_ad():
                 **{k: "" for k in IDENTITY}, images=[])
 
 
+FD_NOTES = ("concept", "visual_identity", "color", "pacing", "broll", "music", "sound", "transition", "emotional_arc", "climax_silence")
+
+
+def empty_fd():
+    """the Film Direction Claude writes after reading the script (docs/NHAN_KICH_BAN.md); the engine never guesses it.
+    engine = the look numbers the engine applies to the whole film (same keys as a style file); the text fields and
+    chapters are the creative direction (chapters: {chapter: mood, pacing, footage, music, treatment} - written guidance:
+    the engine does not apply per-chapter grades, cut lengths or music levels). reference_presets: presets it borrows from (optional)."""
+    return dict(summary="", **{k: "" for k in FD_NOTES}, chapters={}, reference_presets=[],
+                engine=dict(render=dict(grade=dict(contrast=None, lift=None, cool=None, warm=None, saturation=None, vignette=None, letterbox=0)),
+                            edit=dict(target=None, min=None, max=None, fade=None, plate=""),
+                            timing=dict(gap_line=None, gap_block=None, act_card=None),
+                            audio=dict(duck_db=None),
+                            rules=dict(gfx_per_min=None, music_coverage=None, music_under_voice_db=None, suno_cues=None)))
+
+
+def _clean(x):
+    """drop empty values (None, "", {}, []) so an unfilled skeleton key reads as missing, not as a value."""
+    if isinstance(x, dict):
+        x = {k: _clean(v) for k, v in x.items()}
+        return {k: v for k, v in x.items() if v not in (None, "", {}, [])}
+    return x
+
+
+def fd_style(c):
+    """the card's film_direction -> the film's style.json (a Film Direction, "status": "proposal")."""
+    fd = c["film_direction"]
+    eng = _clean(fd.get("engine") or {})
+    if (fd.get("engine") or {}).get("render", {}).get("grade", {}).get("letterbox") == 0:      # 0 = off is a choice, keep it
+        eng.setdefault("render", {}).setdefault("grade", {})["letterbox"] = 0
+    notes = {k: fd.get(k) for k in FD_NOTES if fd.get(k)}
+    notes["chapters"] = {k: v for k, v in (fd.get("chapters") or {}).items() if v}
+    s = dict(status="proposal", label=c.get("title", ""), description=fd.get("summary", ""),
+             _doc="Film Direction (Adaptive Film Direction): Claude designed it from the script at intake; the user approved the card. "
+                  "Every stage reads it with doc.py <prj> style. Keep the overall look; adapt per chapter only within notes.chapters "
+                  "(written guidance: the engine applies one grade, one cut length and one music level to the whole film). "
+                  "Lock: doc.py <prj> style lock; a later change needs --note. Graphics palette, tokens and fonts belong to "
+                  "the Art Direction (gfx_skills.json), not here.",
+             **eng, notes=notes, history=[{"when": time.strftime("%Y-%m-%d %H:%M"), "what": "proposal from the film card", "why": ""}])
+    if fd.get("reference_presets"):
+        s["notes"]["reference_presets"] = ", ".join(fd["reference_presets"])
+    return s
+
+
+def fd_check(c):
+    """(errors, warnings, preview markdown lines) for the card's film direction."""
+    from .style import direction_problems, problems, load, available
+    fd = c.get("film_direction", c.get("style"))
+    names = [n for n, *_ in available()]
+    if isinstance(fd, str):
+        if fd == "auto":
+            return [], ["film_direction auto: chặng 1 viết Film Direction từ kịch bản trước khi làm voice/timeline"], [
+                "## 0. Film Direction", "", "- **auto:** chặng 1 viết `04_Scripts_Code/style.json` từ kịch bản, rồi `doc.py <prj> style lock`.", ""]
+        if fd not in names:
+            return [f"film_direction {fd!r}: không phải preset ({', '.join(names)}) và cũng không phải Film Direction"], [], []
+        return [], [], ["## 0. Film Direction", "", f"- **Preset `{fd}`** (người dùng chỉ định): {load(fd).get('description', '')}", ""]
+    if not isinstance(fd, dict):
+        return ["thiếu film_direction (Claude viết sau khi đọc kịch bản; xem docs/NHAN_KICH_BAN.md)"], [], []
+    s = fd_style(c)
+    ext = [p for p in fd.get("reference_presets") or [] if p not in names]
+    err = [f"Film Direction: {x}" for x in problems(s) + direction_problems(s)] + [f"reference_presets: {p!r} không phải preset" for p in ext]
+    if not str(fd.get("summary") or "").strip():
+        err.append("Film Direction: thiếu summary (một đoạn)")
+    cell = lambda x: str(x).replace("|", "/").replace("\n", " ")
+    g = (s.get("render") or {}).get("grade") or {}
+    e, tm, au, ru = s.get("edit") or {}, s.get("timing") or {}, s.get("audio") or {}, s.get("rules") or {}
+    rows = [["Creative concept", fd.get("concept")], ["Visual identity", fd.get("visual_identity")], ["Color, contrast, saturation", fd.get("color")],
+            ["Editing pacing, shot duration", fd.get("pacing")], ["Shot selection", fd.get("broll")], ["Music", fd.get("music")],
+            ["Sound design", fd.get("sound")], ["Transition", fd.get("transition")], ["Emotional arc", fd.get("emotional_arc")],
+            ["Cao trào và khoảng lặng", fd.get("climax_silence")]]
+    md = ["## 0. Film Direction Preview", "",
+          "Claude thiết kế từ kịch bản; không bắt buộc preset" + (f" (mượn ý từ: {', '.join(fd['reference_presets'])})" if fd.get("reference_presets") else "")
+          + ". Duyệt cả mục này cùng Art Direction, hoặc ghi chỉnh sửa / tên preset muốn dùng.", "",
+          f"**{fd.get('summary', '')}**", "",
+          "| Mục | Hướng |", "|---|---|"] + [f"| {a} | {cell(b or '')} |" for a, b in rows] + ["",
+          "### Thông số engine áp cho cả phim", "",
+          f"- Grade: contrast {g.get('contrast')}, lift {g.get('lift')}, cool {g.get('cool', 0)}, warm {g.get('warm', 0)}, saturation {g.get('saturation')}, "
+          f"vignette {g.get('vignette')}, letterbox {g.get('letterbox') or 'tắt'}",
+          f"- Cắt cảnh: trung bình {e.get('target')} s ({e.get('min')}–{e.get('max')} s), fade {e.get('fade')} s; nền plate {e.get('plate')}",
+          f"- Nhịp lời: nghỉ giữa câu {tm.get('gap_line')} s, giữa đoạn {tm.get('gap_block')} s, thẻ chương {tm.get('act_card')} s",
+          f"- Nhạc: phủ {ru.get('music_coverage')}, dưới giọng {ru.get('music_under_voice_db')} dB, duck {au.get('duck_db')} dB, Suno {ru.get('suno_cues')} cue; đồ họa {ru.get('gfx_per_min')}/phút", "",
+          "### Theo chương (định hướng; engine chưa áp riêng màu, nhịp cắt, mức nhạc cho từng chương)", "",
+          "| Chương | Cảm xúc, nhịp, footage, nhạc, xử lý |", "|---|---|"] + [f"| {cell(k)} | {cell(v)} |" for k, v in (fd.get("chapters") or {}).items()] + [""]
+    return err, [], md
+
+
 def ad_filled(ad):
     """False for the empty skeleton (nothing written yet), True once Claude wrote anything."""
     def any_text(x):
@@ -261,10 +354,10 @@ def card(path):
     a = analyse(path)
     lang = a.get("language", "en")
     sug = suggestions(lang) if a.get("readable") else []
-    films, gfx = a.get("looks") or ([("netflix-cold", "")], [])
+    films, gfx = a.get("looks") or ([], [])
     c = dict(script=a["script"], language=lang, title=a.get("title", ""), folder=folder_name(a.get("title", "Film"), a.get("minutes")),
              voice=dict(id=sug[0]["id"], speed=sug[0]["speed"], name=sug[0]["name"]) if sug else None,
-             style=films[0][0], art_direction=empty_ad(), gfx_styles=[], narration="keep", visual_notes=bool(a.get("visual_notes")),
+             film_direction=empty_fd(), art_direction=empty_ad(), gfx_styles=[], narration="keep", visual_notes=bool(a.get("visual_notes")),
              paid_stock=False, music_budget=None, run="now", note="", confirmed=False)
     return c, a, sug
 
@@ -280,12 +373,12 @@ def show(c, a, sug):
             ("Độ dài", f"{a.get('words', '?')} chữ lời dẫn, {a.get('sections', '?')} phần → khoảng {a['minutes'][0]}–{a['minutes'][1]} phút" if a.get("minutes") else "?"),
             ("Tựa phim", c["title"]), ("Thư mục", c["folder"]),
             ("Giọng (id AI33)", f"{c['voice']['id']} ({c['voice']['name']}), tốc độ {c['voice']['speed']}" if c["voice"] else "chưa có gợi ý"),
-            ("Style phim", c["style"] + "  (ứng viên từ khoá; Claude chốt sau khi đọc kịch bản)"),
+            ("Film Direction", "Claude thiết kế sau khi đọc kịch bản (màu, nhịp, nhạc, âm thanh, chuyển cảnh, cảm xúc, từng chương); không bắt buộc preset"),
             ("Art direction", (ad.get("summary") or "Claude viết sau khi đọc kịch bản") if isinstance(ad, dict) else ad),
             ("Tham khảo đồ họa", ", ".join(c.get("gfx_styles") or []) or "Claude chọn 0–3, chỉ mẫu thật sự hợp (ứng viên bên dưới)"),
             ("Lời dẫn", "giữ nguyên chữ, chỉ tách câu (keep)"),
             ("Chỉ dẫn hình", f"{a.get('visual_notes', 0)} khối [..] → gợi ý chọn b-roll, không đọc thành lời" if a.get("visual_notes") else "không có"),
-            ("Stock trả phí", "không"), ("Ngân sách nhạc AI33", "mặc định của style"), ("Cách chạy", "ngay, từng chặng")]
+            ("Stock trả phí", "không"), ("Ngân sách nhạc AI33", "theo Film Direction (rules.suno_cues)"), ("Cách chạy", "ngay, từng chặng")]
     for k, v in rows:
         print(f"  {k:20} {v}")
     print("\nLỰA CHỌN CHO CÂU HỎI")
@@ -295,7 +388,7 @@ def show(c, a, sug):
     print("    (khác: dán id AI33; danh sách: doc.py voices " + c["language"] + ")")
     films, gfx = a.get("looks") or ([], [])
     why = dict(films)
-    print("  Style phim (màu, nhịp, âm thanh; không quyết định kiểu đồ họa):")
+    print("  Film Direction: Claude viết film_direction (không phải chọn preset). Preset chỉ để tham khảo, hoặc dùng khi người dùng yêu cầu:")
     for n, label, desc, ext in sorted(available(), key=lambda x: [f[0] for f in films].index(x[0]) if x[0] in why else 99):
         print(f"    {n:16} {desc[:80]}" + (f"  <- {why[n]}" if n in why else ""))
     print("  Lời dẫn: keep = giữ nguyên chữ | light = sửa nhẹ cho dễ đọc (số thành chữ, câu quá dài)")
@@ -358,9 +451,10 @@ def font_check(role, name, vi):
     return [role, name, src, "có" if has_vi else "KHÔNG", wtxt, lic], err, warn
 
 
-def ad_check(c):
-    """(errors, warnings, preview markdown) for the card's art direction."""
-    ad, err, warn = c.get("art_direction"), [], []
+def ad_check(c, pre=((), ())):
+    """(errors, warnings, preview markdown) for the card's art direction; pre = (errors, warnings) found before (the film
+    direction's), listed first in the check section."""
+    ad, err, warn = c.get("art_direction"), list(pre[0]), list(pre[1])
     if not isinstance(ad, dict):
         return [f"art_direction là {ad!r}: phiếu V3 cần art direction Claude viết (xem docs/NHAN_KICH_BAN.md)"], [], ""
     reg = registry()
@@ -424,11 +518,11 @@ def ad_check(c):
             warn.append(f"ảnh tham khảo không có: {p}")
     cell = lambda x: str(x).replace("|", "/").replace("\n", " ")
     table = lambda head, rows: "\n".join(["| " + " | ".join(head) + " |", "|" + "---|" * len(head)] + ["| " + " | ".join(map(cell, r)) + " |" for r in rows])
-    md = [f"# Art Direction dự kiến — {c.get('title', '')}", "",
+    md = [f"# Film Direction + Art Direction dự kiến — {c.get('title', '')}", "",
           "Phương án chặng 0, **dự kiến**. Đến chặng 3, Claude được điều chỉnh theo footage, asset và nội dung thực tế nếu có lý do "
           "(ghi vào `changes`), kiểm font thật (`doc.py <prj> fonts check`), rồi chốt trong `04_Scripts_Code/gfx_skills.json`. "
           "Khoá là khoá **nhận diện** (palette, font, tinh thần title / lower third / chapter, motion), không khoá bố cục từng graphic.", "",
-          f"- **Style phim:** `{c.get('style')}` (màu, nhịp, âm thanh; không quyết định kiểu đồ họa)",
+          f"- **Film Direction:** {_fd_line(c)} (màu, nhịp, âm thanh; không quyết định đồ họa)",
           f"- **Hướng đồ họa:** {ad.get('summary', '')}", "",
           "## 1. Phân tích kịch bản", table(["Mục", "Claude đọc được"], [[l, (ad.get('analysis') or {}).get(k, '')] for k, l in ANALYSIS.items()]), "",
           "## 2. Graphics Skill",
@@ -444,18 +538,29 @@ def ad_check(c):
     return err, warn, "\n".join(md)
 
 
+def _fd_line(c):
+    fd = c.get("film_direction", c.get("style"))
+    return (fd.get("summary") or "(chưa viết)") if isinstance(fd, dict) else f"`{fd}`"
+
+
 def run(args):
     sys.stdout.reconfigure(encoding="utf-8")
     if args[:1] == ["--check"]:
         p = args[1] if len(args) > 1 and os.path.isfile(args[1]) else sys.exit("doc.py intake --check phieu.json")
         c = json.load(open(p, encoding="utf-8"))
-        err, warn, md = ad_check(c)
+        fe, fw, fmd = fd_check(c)
+        err, warn, md = ad_check(c, (fe, fw))
+        if not md and fe:
+            print("\n".join(f"- LỖI: {e}" for e in fe))
+        if md and fmd:                                   # Film Direction Preview first, then the Art Direction (one file to approve)
+            head, rest = md.split("## 1. ", 1)
+            md = head + "\n".join(fmd) + "\n## 1. " + rest
         out = os.path.splitext(p)[0] + "_art_direction.md"
         if md:
             open(out, "w", encoding="utf-8").write(md)
             print(md)
             print(f"preview: {out}")
-        print(f"{len(err)} lỗi, {len(warn)} cảnh báo" + (": sửa art_direction trong phiếu rồi chạy lại" if err else ""))
+        print(f"{len(err)} lỗi, {len(warn)} cảnh báo" + (": sửa film_direction / art_direction trong phiếu rồi chạy lại" if err else ""))
         sys.exit(1 if err else 0)
     if not args or not os.path.isfile(args[0]):
         sys.exit(__doc__)
@@ -464,7 +569,7 @@ def run(args):
     if "--save" in args:
         out = args[args.index("--save") + 1]
         json.dump(c, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-        print(f"\nphiếu: {out} (Claude đọc kịch bản, viết art_direction + gfx_skills, chạy doc.py intake --check {os.path.basename(out)}; "
+        print(f"\nphiếu: {out} (Claude đọc kịch bản, viết film_direction + art_direction, chạy doc.py intake --check {os.path.basename(out)}; "
               f"sau khi người dùng duyệt: \"confirmed\": true, rồi doc.py new --intake {os.path.basename(out)})")
 
 
@@ -472,7 +577,9 @@ def run(args):
 
 def load_card(path):
     c = json.load(open(path, encoding="utf-8"))
-    miss = [k for k in ("script", "title", "folder", "language", "voice", "style") if not c.get(k)]
+    miss = [k for k in ("script", "title", "folder", "language", "voice") if not c.get(k)]
+    if not c.get("film_direction") and not c.get("style"):
+        miss.append("film_direction")
     if miss:
         sys.exit(f"{path}: thiếu {', '.join(miss)}")
     if not (c["voice"] or {}).get("id"):
@@ -482,6 +589,16 @@ def load_card(path):
         sys.exit(f"{path}: voice.id {vid!r} không giống id AI33 (dạng elevenlabs_xxx, vbee_xxx)")
     if cat and not any(v["voice_id"] == vid for v in cat) and vid not in used_voices():
         print(f"  ! giọng {vid}: không có trong danh sách AI33 công khai, chưa phim nào dùng; nếu sai id thì bước voice sẽ báo lỗi")
+    if not c.get("film_direction"):                      # an old card: its "style" preset is the film direction
+        c["film_direction"] = c["style"]
+    elif isinstance(c["film_direction"], dict) and not ad_filled(c["film_direction"]):
+        print("  ! phiếu chưa có Film Direction: chặng 1 viết 04_Scripts_Code/style.json từ kịch bản")
+        c["film_direction"] = "auto"
+    fe, fw, _ = fd_check(c)
+    for w in fw:
+        print("  ! " + w)
+    if fe:
+        sys.exit(f"{path}: Film Direction chưa đạt ({len(fe)} lỗi):\n  " + "\n  ".join(fe) + f"\n(doc.py intake --check {path})")
     ad = c.get("art_direction")
     if isinstance(ad, dict) and not ad_filled(ad):        # a card nobody wrote an art direction for (e.g. a script-only night queue)
         print("  ! phiếu chưa có art direction: chặng 3 (router documentary-graphics) tự chọn từ kịch bản")
@@ -541,11 +658,11 @@ def apply(root, c):
         art = f"- Art direction đồ họa: {'tự động theo nội dung (router documentary-graphics ở chặng 3, gfx_skills.json)' if ad == 'auto' else ad}"
     run_txt = {"now": "từng chặng trong app", "chain": "session điều phối tự chuyển chặng", "overnight": "hàng đợi chạy đêm"}
     dec = [f"- Ngôn ngữ: {c['language']}; giọng {c['voice']['id']} ({c['voice'].get('name') or ''}), tốc độ {v['speed']}",
-           f"- Style phim: {c['style']} (màu, nhịp, âm thanh); lời dẫn: {'giữ nguyên chữ, chỉ tách câu' if c.get('narration', 'keep') == 'keep' else 'được sửa nhẹ cho dễ đọc'}",
-           art + "\n  - Tách khỏi style phim: style phim không có nghĩa là đồ họa tối, nét mảnh, tối giản. Phim mới chỉ dùng V3, không legacy.",
+           f"- Film Direction: {_fd_line(c)} (`04_Scripts_Code/style.json`, doc.py <prj> style; màu, nhịp, âm thanh, từng chương); lời dẫn: {'giữ nguyên chữ, chỉ tách câu' if c.get('narration', 'keep') == 'keep' else 'được sửa nhẹ cho dễ đọc'}",
+           art + "\n  - Tách khỏi Film Direction: palette, design token, font của đồ họa do Art Direction quyết định. Phim mới chỉ dùng V3, không legacy.",
            f"- Tham khảo đồ họa: {', '.join(c.get('gfx_styles') or []) or 'router tự chọn'} (skill doc-gfx-styles)",
            f"- Chỉ dẫn hình trong kịch bản: {'dùng làm gợi ý b-roll' if c.get('visual_notes') else 'không dùng'}",
-           f"- Stock trả phí: {'có' if c.get('paid_stock') else 'không'}; ngân sách nhạc AI33: {c.get('music_budget') or 'mặc định của style'}",
+           f"- Stock trả phí: {'có' if c.get('paid_stock') else 'không'}; ngân sách nhạc AI33: {c.get('music_budget') or 'theo Film Direction (rules.suno_cues)'}",
            f"- Cách chạy: {run_txt.get(c.get('run'), c.get('run'))}"] + ([f"- Lời dặn: {c['note']}"] if c.get("note") else [])
     open(os.path.join(code, "PHIEU_PHIM.md"), "w", encoding="utf-8").write(
         f"# Phiếu phim — {c['title']}\n\nKịch bản gốc: `{c['script']}`\n\n" + "\n".join(dec) + "\n")

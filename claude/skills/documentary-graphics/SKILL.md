@@ -18,7 +18,9 @@ Không đọc cả 8 skill. Không đọc source của kit đã kiểm chứng: 
 - Đối chiếu với footage đã chọn, asset có thật và lời dẫn đã chốt.
 - Chỉ đổi phần nào có lý do (ví dụ: không có ảnh tư liệu cho skill archival, palette chìm trên footage thật). Mỗi thay đổi ghi vào `changes`: `{"what", "why"}`.
 - Thêm `per_graphic` khi cần.
-- **Trước khi khoá:** tải font từng vai trò (`doc.py <prj> fonts get "<Family>" --slot <vai trò>`), rồi `doc.py <prj> fonts check` phải 0 lỗi. Lệnh đọc file font thật: có file, có chữ Việt, đủ weight thiết kế cần, giấy phép dùng thương mại. Sau đó đặt `"status": "locked"`.
+- **Design token** (`gfx_skills.json` → `"design"`, cùng khoá với `templates/remotion/src/lib/resolve.js` DEFAULT: type slot/weight, `background`, `depth`, `motion.style`, `variants`...): Art Direction quyết định, không lấy từ style phim. Phim có `gfx_skills.json` dạng này thì palette, token và font của Art Direction đè lên `gfx` của style; thiếu bg/ink/accent, `design` hay font thì `DESIGN_REQUEST` (`doc.py <prj> gfx` dừng), không có netflix-cold dự phòng.
+- **Trước khi khoá:** tải font từng vai trò (`doc.py <prj> fonts get "<Family>" --slot <vai trò>`), rồi `doc.py <prj> fonts check` phải 0 lỗi. Lệnh đọc file font thật: có file, có chữ Việt, đủ weight thiết kế cần, giấy phép dùng thương mại. Sau đó khoá: `doc.py <prj> style lock gfx` (ghi `"status": "locked"` + dấu vân tay). Đổi palette / token / font sau đó (kể cả `film.json` `gfx`) phải `style lock gfx --note "..."`, nếu không render đồ họa dừng.
+- Hài hoà với Film Direction (`doc.py <prj> style`: concept, màu, nhịp, chương), nhưng Film Direction không giới hạn hay ghi đè lựa chọn đồ họa.
 - Skill chưa READY làm theo `plans`.
 - Khoá là khoá **nhận diện** (palette, font, tinh thần title / lower third / chapter, motion), không khoá bố cục từng graphic.
 
@@ -43,7 +45,7 @@ Không đọc cả 8 skill. Không đọc source của kit đã kiểm chứng: 
  "per_graphic": {"G04": {"skill": "gfx-rich-editorial", "techniques": ["layer-reveal"], "why": "..."}}}
 ```
 
-**Art direction tách khỏi style phim (rc2).** Style phim (`netflix-cold`…) chỉ quyết định màu, nhịp, âm thanh. Nó không có nghĩa là đồ họa tối, nét mảnh hay tối giản. Font đồ họa do art direction chọn theo nội dung: `gfx_skills.json` → `"fonts": {"display", "body", "editorial", "data"}` (tên family trong thư viện font, OFL, có glyph tiếng Việt nếu phim tiếng Việt). Engine (`style.py font_roles`) ghi 4 vai trò vào `src/style.json`; các slot cũ `sans`/`text`/`serif`/`mono` chỉ là alias của vai trò. Thứ tự: style < art direction < `film.json gfx.fonts`. Không sửa font trong code graphic: dùng `ROLE`/`DISPLAY` của `style.js` hoặc resolver.
+**Art direction tách khỏi style phim (rc2; Film Direction 09/12/2026).** Style phim (Film Direction riêng hoặc preset `netflix-cold`…) chỉ quyết định màu footage, nhịp, âm thanh. Nó không có nghĩa là đồ họa tối, nét mảnh hay tối giản. Font đồ họa do art direction chọn theo nội dung: `gfx_skills.json` → `"fonts": {"display", "body", "editorial", "data"}` (tên family trong thư viện font, OFL, có glyph tiếng Việt nếu phim tiếng Việt). Engine (`style.py font_roles`) ghi 4 vai trò vào `src/style.json`; các slot cũ `sans`/`text`/`serif`/`mono` chỉ là alias của vai trò. Thứ tự: style < art direction < `film.json gfx.fonts`. Không sửa font trong code graphic: dùng `ROLE`/`DISPLAY` của `style.js` hoặc resolver.
 
 Không mặc định chọn Minimalist, `netflix-cold` hay phong cách Jakarta. `gkit` tự lấy font theo vai trò của phim; `configure({...})` chỉ dùng cho màu hoặc ngoại lệ có chủ đích.
 
