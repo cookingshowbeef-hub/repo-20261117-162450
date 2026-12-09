@@ -4,6 +4,7 @@
                                                        new project (from templates/); no --style = netflix-cold
   python doc.py new --intake phieu.json                new project from an answered film card (folder, title, script, style, voice)
   python doc.py intake <script> [--save phieu.json]    the film card for a script: what Claude asks before a new film (read-only)
+  python doc.py intake --check phieu.json             check the art direction Claude wrote in the card; writes the preview to approve
   python doc.py voices [vi|en] [words] | check <id>    AI33 voices (ElevenLabs + Vbee), voices used before first
   python doc.py [<prj>] fonts find <name> | get "<Family>" [--slot sans|serif|mono]   free fonts by name (Google Fonts)
   python doc.py styles                                 the edit styles in styles/ (docs/STYLES.md)

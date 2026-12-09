@@ -19,7 +19,7 @@ flowchart LR
 | Mục đích | tạo thư mục phim từ template với style, giọng, ngôn ngữ đã chốt |
 | Vào | file kịch bản (thường ở ROOT), file style tùy chọn |
 | Ra | thư mục `04...\NN. <Tên>/`, `film.json`, `style.json`, `PHIEU_PHIM.md`, `phieu_phim.json`, `06_Graphics/remotion` (junction node_modules) |
-| Script | `doc.py intake <script> --save phieu.json` (chỉ đọc) → `doc.py new --intake phieu.json` (`docpipe/intake.py`, `newproject.py`) |
+| Script | `doc.py intake <script> --save phieu.json` (chỉ đọc) → Claude viết Art Direction → `doc.py intake --check phieu.json` → `doc.py new --intake phieu.json` (`docpipe/intake.py`, `newproject.py`; Art Direction vào `gfx_skills.json` status proposal) |
 | AI | session người dùng; 2 vòng AskUserQuestion (memory `film-intake-card`) — chặng duy nhất được hỏi |
 | Xong khi | thư mục phim có đủ file template, style đặt |
 | Lỗi | thiếu font → `doc.py fonts get`; giọng → `doc.py voices check <id>` |

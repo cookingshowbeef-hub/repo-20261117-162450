@@ -14,7 +14,7 @@
 - [Muse b-roll fallback](muse-broll-fallback.md) — stage 2 last resort: generic AI clips, 16:9→1080p, max 6/film, app sessions only
 - [Muse MCP setup](muse-mcp-setup.md) — patched Muse-Chat-MCP in ~/.docpipe; 10s ~704x1248 clips, shim must stay off
 - [Voice "mr cu"](voice-mr-cu.md) — "giọng mr cu" = Vbee Sizo Nguyễn (vbee_n_hanoi_male_sizonguyen_education_vc)
-- [Film intake card](film-intake-card.md) — new script → doc.py intake + 2 AskUserQuestion rounds (language, voice id, style...) before new --intake
+- [Film intake card](film-intake-card.md) — new script → doc.py intake, Claude writes the Art Direction (semantic), --check, 2 AskUserQuestion rounds, then new --intake
 - [Usage-saving models](usage-saving-models.md) — stage 1 Opus 5.5, stages 2-4 + subagents Sonnet 5.5 (full ids: CLI aliases = 5.0); SKILL.md kept short
 - [New timeline, no direct edit](new-timeline-not-direct-edit.md) — never edit inside Premiere/Resolve; rebuild writes timeline_vN, old ones kept
 - [Fonts and gfx styles](fonts-and-gfx-styles.md) — named fonts auto-downloaded (doc.py fonts get, free only, VI glyphs); gfx looks from skill doc-gfx-styles (Lemo, not in repo)

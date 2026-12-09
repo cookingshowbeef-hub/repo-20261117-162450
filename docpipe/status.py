@@ -20,6 +20,14 @@ NEXT = {"script": "write/check 04_Scripts_Code/Narration.md and FACT_CHECK.md (s
         "visual": "the user looks at the timeline/graphics and records the verdict in 05_Renders/approvals.json"}
 
 
+
+def _json_status(path):
+    """the "status" of a JSON file (gfx_skills.json: proposal | locked), None when unreadable."""
+    try:
+        return json.load(open(path, encoding="utf-8")).get("status")
+    except (OSError, ValueError, AttributeError):
+        return None
+
 def mt(p):
     return os.path.getmtime(p) if p and os.path.exists(p) else None
 
@@ -89,8 +97,11 @@ def collect(P):
         S["gfx_plan"] = part("BLOCKED", "no timeline")
     else:
         S["gfx_plan"] = made(ov, [spec, tl], "overlays.json")
-        if v3 and S["gfx_plan"]["state"] == "DONE" and not mt(os.path.join(code, "gfx_skills.json")):
+        gsk = os.path.join(code, "gfx_skills.json")
+        if v3 and S["gfx_plan"]["state"] == "DONE" and not mt(gsk):
             S["gfx_plan"] = part("PENDING", "V3 film without gfx_skills.json (documentary-graphics router)")
+        elif v3 and S["gfx_plan"]["state"] == "DONE" and _json_status(gsk) == "proposal":
+            S["gfx_plan"] = part("PENDING", "gfx_skills.json is still the stage-0 proposal: the router checks it against the footage and sets status locked")
     S["style"] = style_state(P)
     # graphics render (newest .vN per overlay; job runner state when there is one)
     rows = json.load(open(ov, encoding="utf-8")) if mt(ov) else []

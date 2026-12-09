@@ -1,22 +1,75 @@
-# Nhận kịch bản: quy trình chuẩn (bắt buộc, người dùng chốt 03/12/2026)
+# Nhận kịch bản: quy trình chuẩn (bắt buộc; người dùng chốt 03/12/2026, Art Direction V3 Native 09/12/2026)
 
-Đọc file này khi người dùng gửi kịch bản mới (skill doc-pipeline trỏ tới đây). Nhận kịch bản, kể cả khi người dùng chỉ gửi mỗi file, thì **chưa tạo dự án**. Làm đúng 5 bước sau.
+Đọc file này khi người dùng gửi kịch bản mới (skill doc-pipeline trỏ tới đây). Nhận kịch bản, kể cả khi người dùng chỉ gửi mỗi file, thì **chưa tạo dự án**. Làm đúng 7 bước sau.
+
+Ở chặng 0, Claude làm việc của một **Art Director**: đọc kịch bản rồi đề xuất cả hướng phim lẫn hướng đồ họa. Không chọn preset theo từ khoá.
 
 1. **Đọc phiếu phim:** `python doc.py intake "<kịch bản>" --save "<scratchpad>/phieu.json"`.
-   - Lệnh chỉ đọc, không tạo gì. Nó in phiếu và các lựa chọn cho từng câu hỏi:
-     - ngôn ngữ (đoán từ chữ), tựa (dòng đầu), số chữ lời dẫn, số phần, độ dài ước tính, tên thư mục;
-     - các khối chỉ dẫn hình `[…]`;
-     - giọng gợi ý: giọng các phim trước cùng ngôn ngữ đã dùng, cộng 1–2 giọng mới hợp thuyết minh;
-     - **style phim gợi ý** (preset xếp theo nội dung kịch bản, kèm lý do: "khớp: di sản ×20, thế kỷ ×10…");
-     - **style đồ họa gợi ý** (2–3 trong bộ 15 style tham khảo của skill `doc-gfx-styles`, kèm lý do).
-   - File `.pdf` engine không đọc được. Claude tự đọc rồi điền phiếu tay theo đúng các mục trên.
-2. **Cho người dùng xem phiếu:** một bảng ngắn, đúng các dòng engine in. Không dán lại kịch bản.
-   - Gửi kèm ảnh mẫu của các style đồ họa được gợi ý (`~/.docpipe/lemo-styles/<slug>/poster.jpg`, bằng SendUserFile nếu đang trong app), để người dùng nhìn trước khi chọn. Thiếu ảnh thì `python ENGINE/tools/lemo_styles.py add <slug>`.
-3. **Hỏi bằng AskUserQuestion, đúng 2 lượt.** Mỗi lượt tối đa 4 câu. Lựa chọn đầu tiên là gợi ý của engine, ghi "(Recommended)".
+   - Lệnh chỉ đọc, không tạo gì. Nó in:
+     - phiếu: ngôn ngữ, tựa, số chữ lời dẫn, số phần, độ dài, thư mục, các khối chỉ dẫn hình `[…]`;
+     - giọng gợi ý: giọng phim trước cùng ngôn ngữ, cộng 1–2 giọng mới hợp thuyết minh;
+     - các style phim;
+     - **ứng viên Art Direction**: Graphics Skill (kèm trạng thái READY / EXPERIMENTAL / NOT_IMPLEMENTED) và style đồ họa tham khảo;
+     - **dàn ý** của kịch bản.
+   - Ứng viên chỉ đến từ việc **đếm từ khoá**: dùng để khoanh vùng, **không bao giờ** dùng để quyết định.
+   - File `.pdf` engine không đọc được. Claude tự đọc rồi điền phiếu tay theo đúng các mục.
+2. **Phân tích kịch bản và viết Art Direction** vào `phieu.json` → `art_direction` (khung trống đã có sẵn).
+   - **Đọc:** dàn ý, các khối `[…]` và lời dẫn. Kịch bản dài (trên khoảng 8.000 chữ) thì đọc đoạn mở và đoạn kết của mỗi phần, cộng những chỗ nói về cơ chế hay số liệu.
+   - **`analysis`** (bắt buộc đủ 7 mục, mỗi mục 1–3 câu cụ thể của phim này):
+     - `subject`: chủ đề trung tâm;
+     - `angle`: góc nhìn khai thác;
+     - `mechanisms`: cơ chế hoặc hiện tượng cần giải thích;
+     - `history_culture`: yếu tố lịch sử và văn hóa;
+     - `assets`: tài nguyên hình ảnh có thể dùng (footage, ảnh tư liệu, bản đồ, dữ liệu mở);
+     - `graphic_types`: các loại graphic có khả năng xuất hiện;
+     - `emotion_pacing`: cảm xúc và nhịp kể.
+   - **`summary`:** một đoạn mô tả hướng đồ họa của phim.
+   - **Style phim** (`style`): chọn theo phân tích. Có thể khác ứng viên đứng đầu, nhưng phải nói lý do khi hỏi.
+   - **Graphics Skill:** `primary` = `{"id", "why", "plan"}`, và `secondary` tối đa 2 skill cùng dạng.
+     - Đây là **định hướng nhận diện** của cả phim, không phải giới hạn năng lực. Ở chặng 3, graphic nào thật sự cần thì được nạp thêm skill khác (progressive disclosure: chỉ đọc `SKILL.md` của skill đó, ghi vào `per_graphic`).
+     - Skill chưa READY phải có `plan`: làm bằng custom composition (`src/custom/`) hay bằng skill READY nào.
+     - Không âm thầm chọn skill NOT_IMPLEMENTED như năng lực đã hoàn thiện.
+     - Nếu skill hợp nhất chưa sẵn sàng, ghi rõ phương án thay.
+   - **Tham khảo đồ họa** (`gfx_styles`): tối đa 3 slug trong bộ 15 style của `doc-gfx-styles`, chọn vì hợp chủ đề. Không có mẫu hợp thì để trống, không chọn cho đủ số.
+     - **Không** đề xuất LiDAR chỉ vì kịch bản có chữ "đền" hay "địa hình". LiDAR chỉ hợp khi phim thật sự nói về khảo sát hay phát hiện thứ bị che phủ.
+   - **Palette** (`palette`: `bg`, `ink`, `accent`, `second`, mã `#RRGGBB`), kèm `palette_why`.
+   - **Font** (`fonts`: `display`, `body`, `editorial`, `data`), kèm `fonts_why`.
+     - Chọn có chủ đích theo chủ đề phim; **không** chép bộ font của preset.
+     - Phim tiếng Việt cần font có chữ Việt.
+     - Chỉ dùng font đã xác minh quyền dùng thương mại (OFL / Apache / UFL). Font giấy phép không rõ (ví dụ bộ UVN trong thư viện máy) **không** dùng cho phim.
+     - Tra font bằng `doc.py fonts find <tên>`.
+   - **Nhận diện:** `title`, `lower_third`, `chapter`, `motion`.
+     - Ba phần title, lower third, chapter dùng chung nhận diện (palette, font, chất liệu, tinh thần chuyển động).
+     - Mỗi phần có composition và animation riêng, hợp vai trò của nó. Không lặp cùng một bố cục hay một kiểu hiện chữ máy móc.
+   - **Phim dài** (từ khoảng 20 phút): trong `graphic_types` và `summary`, lên kế hoạch cho sự đa dạng: số liệu, bản đồ, infographic, timeline, scientific visualization. Không để cả phim chỉ có một loại graphic.
+   - **`images`** (tùy chọn): đường dẫn ảnh tham khảo khác, ngoài ảnh mẫu của style tham khảo.
+   - **Không** viết thông số kỹ thuật thay cho người dùng chọn: cấp L1–L4, kỹ thuật, layout từng graphic là việc của chặng 3.
+3. **Kiểm tra:** `python doc.py intake --check "<scratchpad>/phieu.json"`.
+   - Lệnh kiểm:
+     - đủ 7 mục phân tích;
+     - skill có thật, trạng thái của skill, và skill chưa READY có `plan`;
+     - tối đa 3 tham khảo;
+     - mã màu;
+     - font có thật (thư viện máy hoặc Google Fonts), có chữ Việt, có đủ weight; giấy phép chưa xác minh dùng thương mại là **lỗi**;
+     - đủ 4 hướng nhận diện.
+   - Lệnh ghi bản xem trước `phieu_art_direction.md` cạnh phiếu.
+   - Sửa cho tới khi **0 lỗi**. Cảnh báo thì nói với người dùng.
+   - Đây là kiểm tra theo danh mục font. Kiểm tra trên file font thật chạy ở chặng 3, trước khi khoá (`doc.py <prj> fonts check`).
+4. **Cho người dùng xem:**
+   - phiếu: một bảng ngắn, không dán lại kịch bản;
+   - bản xem trước Art Direction (`phieu_art_direction.md`);
+   - ảnh mẫu của các style tham khảo (`~/.docpipe/lemo-styles/<slug>/poster.jpg`) và ảnh trong `images`.
+
+   Trong app thì gửi bằng SendUserFile. Thiếu ảnh mẫu thì chạy `python ENGINE/tools/lemo_styles.py add <slug>`.
+5. **Hỏi bằng AskUserQuestion, đúng 2 lượt.** Mỗi lượt tối đa 4 câu. Lựa chọn đầu tiên là đề xuất của Claude, ghi "(Recommended)".
    - **Lượt 1:**
      - **Ngôn ngữ phim** (vi / en).
-     - **Style phim:** các preset theo thứ tự engine gợi ý. Mô tả mỗi lựa chọn ghi chất hình (một dòng) và lý do engine gợi ý. Có file style hoặc brief thì người dùng gõ vào Other.
-     - **Style đồ họa** (`multiSelect`): 2–3 style engine gợi ý (nhãn: slug; mô tả: trông như thế nào, lấy từ bảng của `doc-gfx-styles`, kèm lý do), cộng lựa chọn "Không, đồ họa theo style phim". Người dùng gõ Other để nêu style khác trong bảng, hoặc nêu font muốn dùng.
+     - **Style phim:** preset Claude chọn đứng đầu, kèm lý do từ phân tích (một dòng). Các preset khác mô tả chất hình. Có file style hoặc brief thì người dùng gõ vào Other.
+     - **Art Direction:**
+       - "Duyệt toàn bộ phương án (Recommended)";
+       - "Để chặng 3 tự chọn theo footage" (`art_direction` = `"auto"`).
+
+       Mô tả câu hỏi ghi: muốn chỉnh riêng phần nào (skill, tham khảo, palette, font, title, lower third, chapter, motion) thì gõ vào Other. Không hỏi từng thông số.
      - **Cách chạy:** `now` = từng chặng trong app; `chain` = session điều phối tự chuyển chặng; `overnight` = vào hàng đợi chạy đêm.
    - **Lượt 2:**
      - **Giọng (id AI33):**
@@ -28,27 +81,49 @@
      - **Lời dẫn:** `keep` = giữ nguyên chữ, chỉ tách câu; `light` = sửa nhẹ cho dễ đọc (viết số thành chữ, tách câu quá dài).
      - **Chi phí** (gộp một câu): "Không stock trả phí, nhạc AI33 theo mặc định của style (Recommended)" / "Có stock trả phí, nhạc mặc định" / "Không stock, ngân sách nhạc khác" (người dùng gõ số credit vào Other).
    - Chỉ dẫn hình mặc định được dùng làm gợi ý b-roll, ghi sẵn trên phiếu. Người dùng muốn khác thì tự nói; không hỏi thêm câu riêng.
-   - Mỗi câu chỉ hỏi một lần. Người dùng bỏ qua hoặc nói "mặc định" thì dùng gợi ý của engine.
-4. **Ghi câu trả lời vào `phieu.json`** với `"confirmed": true`. Style đồ họa ghi vào `gfx_styles` (danh sách slug; `[]` nếu người dùng chọn "Không"). Font người dùng nêu ghi vào `note`, rồi chặng 3 tải bằng `doc.py <prj> fonts get`.
+   - Mỗi câu chỉ hỏi một lần. Người dùng bỏ qua hoặc nói "mặc định" thì dùng đề xuất của Claude.
+6. **Ghi câu trả lời vào `phieu.json`** với `"confirmed": true`.
+   - Người dùng chỉnh Art Direction (gõ ở Other) thì sửa đúng phần đó, chạy lại `--check` cho tới 0 lỗi.
+   - Font người dùng nêu ghi vào `art_direction.fonts.<vai trò>`.
    - Giọng lạ thì kiểm tra bằng `doc.py voices check <id>`. Một số giọng phim trước đã dùng không có trong danh sách công khai của AI33 nhưng vẫn chạy được.
    - Cho người dùng xem phiếu cuối một lần, dạng bảng. Không hỏi thêm.
-5. **Chạy theo "Cách chạy":**
+7. **Chạy theo "Cách chạy":**
    - `now`: `python doc.py new --intake "<phieu.json>"`, rồi làm chặng 1 ngay trong session này.
    - `chain`: `new --intake`, rồi làm session điều phối (`docs/CHAY_TU_DONG.md`).
    - `overnight`:
-     - chép phiếu vào `08. Chạy đêm - Overnight\phieu\`;
+     - chép phiếu (đã có Art Direction) vào `08. Chạy đêm - Overnight\phieu\`;
      - thêm `{"intake": "<đường dẫn phiếu>"}` vào `queue.json`;
      - nhắc người dùng chạy `tools/overnight.py` (chạy `--dry-run` trước).
-   - `new --intake` làm 3 việc:
-     - ghi giọng, tốc độ, ngôn ngữ và ngân sách vào `film.json`;
+   - `new --intake` làm 4 việc:
+     - ghi giọng, tốc độ, ngôn ngữ và ngân sách vào `film.json` (phim mới luôn có `"gfx_routing": "v3"`);
+     - ghi Art Direction vào `04_Scripts_Code/gfx_skills.json` với `"status": "proposal"`;
      - tạo `04_Scripts_Code/PHIEU_PHIM.md` và `phieu_phim.json`;
      - mở `05_Renders/HANDOVER.md` với mục "Quyết định của người dùng".
+   - Phiếu có Art Direction chưa đạt `--check` thì `new --intake` dừng và in lỗi. Phiếu không có Art Direction (khung trống, ví dụ hàng đợi đêm chỉ có kịch bản) thì chạy với `"auto"`: chặng 3 tự chọn.
 
 ## Sau phiếu phim
 
 - **Không hỏi thêm gì nữa** (xem "Không hỏi giữa chặng" trong skill). Mọi chặng đọc quyết định từ `PHIEU_PHIM.md` / `HANDOVER.md`.
 - Chặng 1 làm `Narration.md` theo lựa chọn "Lời dẫn". Với `keep`: không đổi chữ nào, chỉ tách câu và đặt `## `.
 - Các khối `[HÌNH…]` không được đọc thành lời. Nếu phiếu ghi dùng chỉ dẫn hình thì chép chúng vào `media_spec.py` làm gợi ý tìm b-roll.
+- **Chặng 3 chốt Art Direction** (skill `documentary-graphics`, mục 1):
+  - đọc `gfx_skills.json` (phương án dự kiến);
+  - đối chiếu với footage, asset và lời dẫn thực tế;
+  - đổi phần nào có lý do thì ghi vào `changes` (`what`, `why`);
+  - tải font (`doc.py <prj> fonts get "<Family>" --slot <vai trò>`), rồi `doc.py <prj> fonts check` phải 0 lỗi (file có thật, chữ Việt, weight, giấy phép đọc từ file);
+  - đặt `"status": "locked"`.
+- Khoá là khoá **nhận diện** (palette, font, tinh thần title / lower third / chapter, motion). Bố cục từng graphic vẫn thiết kế tự do theo lời dẫn.
+
+  Không tạo file cấu hình khác. `doc.py <prj> status` báo PENDING khi file vẫn là `proposal`.
+
+## Phương án mẫu
+
+- `docs/examples/ART_DIRECTION_SRI_LANKA.md`: Art Direction người dùng duyệt ngày 09/12/2026, để xem một phương án đạt chuẩn trông thế nào.
+- Đây **không** phải preset. Không chép palette, font hay skill của nó sang phim khác; mỗi phim tự phân tích kịch bản của mình.
+
+## Phim cũ
+
+- Phim cũ (không có `"gfx_routing": "v3"`) giữ nguyên chế độ `compat`. Phiếu cũ có `art_direction` là `"auto"` hoặc lời của người dùng vẫn chạy được: router chọn ở chặng 3.
 
 ## Kịch bản và file style
 
@@ -59,5 +134,6 @@
   - **File mô tả hoặc ảnh tham khảo:** engine giữ là `STYLE_BRIEF.<ext>`. Claude viết `style.json` dùng `"extends"`, render thử vài still cho người dùng duyệt, rồi chạy `style set`.
   - **Tên preset:** dùng luôn.
   Chi tiết từng dạng ở `docs/STYLES.md`, mục "Người dùng đưa kịch bản kèm file style".
-- Không có file style thì dùng `netflix-cold`. Không hỏi lại; chỉ nhắc một dòng rằng người dùng có thể gửi file style.
+- File style chỉ quyết định style phim (màu, nhịp, âm thanh). Art Direction đồ họa vẫn viết theo bước 2.
+- Không có file style thì dùng style phim đã chốt ở phiếu. Chỉ nhắc một dòng rằng người dùng có thể gửi file style.
 - Style dùng cho nhiều phim thì đề nghị người dùng chép vào `ENGINE/styles/<tên>.json` để thành preset. Chỉ commit khi người dùng đồng ý.

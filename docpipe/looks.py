@@ -1,7 +1,11 @@
-"""Suggest a film style (styles/*.json) and graphics style references (skill doc-gfx-styles) from what a script talks about.
+"""CANDIDATES for the film card's art direction: film styles (styles/*.json), graphics references (skill doc-gfx-styles)
+and Graphics Skills (skill documentary-graphics), from keyword counts over the whole script (Vietnamese and English).
 
-Keyword counts, Vietnamese and English, over the whole script; the engine's guess for the film card, which the user confirms.
-  suggest(text) -> (film styles [(name, why)], graphics styles [(slug, why)])  best first
+Keywords only shortlist candidates. They never decide: Claude reads the script (subject, angle, mechanisms, history and
+culture, available pictures, likely graphics, emotion and pacing) and writes the art direction in the card
+(docs/NHAN_KICH_BAN.md). A reference needs a strong, specific cue: "đền" or "địa hình" alone does not make a LiDAR film.
+  suggest(text)          -> (film styles [(name, why)], graphics references [(slug, why)])  best first
+  skill_candidates(text) -> [(gfx skill id, why)]  best first
 """
 import re
 
@@ -28,8 +32,8 @@ GFX = {    # the 15 references of tools/lemo_styles.py DOC_SET
                      "|tấn|thùng dầu|lớn nhất|nặng nhất|khổng lồ",
     "dark-documentary": "space star telescope galaxy ruins cave deep unknown signal radar "
                         "|vũ trụ|ngôi sao|kính thiên văn|thiên hà|hang động|tín hiệu|chưa ai biết|sâu thẳm",
-    "lidar-survey": "temple pyramid ruins jungle excavation archaeolog* terrain "
-                    "|đền|kim tự tháp|phế tích|rừng rậm|khai quật|khảo cổ|địa hình",
+    "lidar-survey": "lidar excavation archaeolog* overgrown buried "      # survey/discovery words, not "temple" or "terrain"
+                    "|lidar|quét laser|khai quật|khảo cổ|bị rừng nuốt|vùi lấp|thành phố mất tích|dưới tán rừng",
     "transit-map": "railway metro train network station highway trade route "
                    "|đường sắt|tàu điện|tàu hỏa|mạng lưới|nhà ga|cao tốc|con đường thương mại",
     "iso-infographic": "supply chain factory production assembly logistics "
@@ -46,6 +50,24 @@ GFX = {    # the 15 references of tools/lemo_styles.py DOC_SET
                  "|loài|nhà tự nhiên học|thám hiểm|thực vật học|giải phẫu|nhà thám hiểm",
     "briefing-board": "option plan proposal bridge dam engineers project "
                       "|phương án|kế hoạch|đề xuất|cây cầu|con đập|kỹ sư|dự án",
+}
+SKILLS = {  # Graphics Skills (claude/skills/documentary-graphics/SKILL_REGISTRY.json): what the graphics would have to explain
+    "gfx-geospatial": "map route border coast island strait region territory satellite "
+                      "|bản đồ|tuyến đường|biên giới|bờ biển|hòn đảo|eo biển|vùng|lãnh thổ|vệ tinh|phía bắc|phía nam|cao nguyên",
+    "gfx-cinematic-cutaway": "underground beneath inside layer tunnel section aquifer foundation "
+                             "|lòng đất|bên dưới|bên trong|tầng|đường hầm|mặt cắt|mạch nước ngầm|nền móng",
+    "gfx-scientific-mechanism": "mechanism process cycle flow erosion monsoon pressure heat reaction "
+                                "|cơ chế|quá trình|chu trình|dòng chảy|xói mòn|gió mùa|áp suất|nhiệt|phản ứng|hoạt động như thế nào",
+    "gfx-rich-editorial": "study researchers compare hypothesis evidence percent data "
+                          "|nghiên cứu|nhà khoa học|so sánh|giả thuyết|lập luận|phần trăm|số liệu|thống kê",
+    "gfx-projection-diorama": "model elevation terraces zones levels overview "
+                              "|mô hình|độ cao|ruộng bậc thang|bậc thang|khu vực|tầng bậc|toàn cảnh",
+    "gfx-macro-micro": "cell microscope molecule particle grain "
+                       "|tế bào|kính hiển vi|phân tử|hạt|vi khuẩn|thu nhỏ|phóng to",
+    "gfx-scientific-atlas": "species endemic anatomy botanical specimen "
+                            "|loài|đặc hữu|giải phẫu|thực vật|động vật|tên khoa học|mẫu vật",
+    "gfx-archival-investigation": "archive document chronicle manuscript inscription photograph witness "
+                                  "|tư liệu|tài liệu|biên niên|bản thảo|văn khắc|bia đá|bức ảnh|nhân chứng|ghi chép",
 }
 PAIRS = {  # graphics references that suit each film style (fills the list when the script gives few clues)
     "netflix-cold": ["satellite-briefing", "dark-documentary", "map-explainer", "visual-investigation"],
@@ -100,3 +122,8 @@ def suggest(text, n_gfx=3):
         if n not in [g[0] for g in gfx]:
             gfx.append((n, f"hợp style {best[1]}"))
     return film_list, gfx
+
+
+def skill_candidates(text, n=4):
+    """Graphics Skills whose content the script mentions most; a shortlist for Claude, not the choice."""
+    return [(n_, f"khớp: {w}") for s, n_, w in _rank((text or "").lower(), SKILLS, {}) if s >= 2][:n]

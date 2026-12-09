@@ -13,13 +13,31 @@ ENGINE = thư mục chứa `doc.py`. Skill này dùng **progressive disclosure**
 Không đọc cả 8 skill. Không đọc source của kit đã kiểm chứng: API của các kit liệt kê ở mục cuối.
 
 ## 1. Chọn skill (một lần cho mỗi phim, ở chặng 3, hoặc khi người dùng đổi hướng)
+**Phim có Art Direction từ phiếu** (`gfx_skills.json` có `"status": "proposal"`, người dùng đã duyệt ở chặng 0):
+- Bắt đầu từ phương án đó, **không chọn lại từ đầu**.
+- Đối chiếu với footage đã chọn, asset có thật và lời dẫn đã chốt.
+- Chỉ đổi phần nào có lý do (ví dụ: không có ảnh tư liệu cho skill archival, palette chìm trên footage thật). Mỗi thay đổi ghi vào `changes`: `{"what", "why"}`.
+- Thêm `per_graphic` khi cần.
+- **Trước khi khoá:** tải font từng vai trò (`doc.py <prj> fonts get "<Family>" --slot <vai trò>`), rồi `doc.py <prj> fonts check` phải 0 lỗi. Lệnh đọc file font thật: có file, có chữ Việt, đủ weight thiết kế cần, giấy phép dùng thương mại. Sau đó đặt `"status": "locked"`.
+- Skill chưa READY làm theo `plans`.
+- Khoá là khoá **nhận diện** (palette, font, tinh thần title / lower third / chapter, motion), không khoá bố cục từng graphic.
+
+**Skill chính và phụ là định hướng nhận diện, không phải giới hạn năng lực.** Graphic nào thật sự cần năng lực khác thì nạp thêm skill cho riêng graphic đó (progressive disclosure: chỉ đọc `skills/<id>/SKILL.md` của skill ấy khi làm graphic đó), và ghi `per_graphic.<G>.skill` kèm `why`.
+
+**Title, lower third, chapter:** cùng nhận diện, nhưng mỗi phần có composition và animation riêng. Không dùng chung một bố cục hay một kiểu hiện chữ máy móc.
+
+**Phim dài:** giữ sự đa dạng giữa số liệu, bản đồ, infographic, timeline và scientific visualization. Không để một loại graphic lặp suốt phim.
+
+**Phim không có phương án** (`"auto"` hoặc phim cũ) thì làm các bước dưới.
+
 1. Đọc lời dẫn và ghi các **nhịp đồ họa**: điều footage không cho thấy được, như ở đâu, bên dưới, cơ chế, thiết kế nghiên cứu, thay đổi tỉ lệ, bằng chứng.
 2. Gán mỗi nhịp vào một loại nội dung trong `SKILL_REGISTRY.json` (cột `use_for` và `content`).
 3. Chọn **1 skill chính** (loại nội dung chiếm nhiều nhịp nhất, hoặc nhịp quan trọng nhất) và **tối đa 2 skill phụ**. Một graphic đặc thù được gọi skill khác, nhưng phải ghi lý do.
 4. Ghi quyết định vào `04_Scripts_Code/gfx_skills.json`, rồi nhắc trong `HANDOVER.md`. Chặng sau và session sau đọc file này, không chọn lại:
 
 ```json
-{"primary": "gfx-scientific-mechanism", "secondary": ["gfx-geospatial", "gfx-rich-editorial"], "why": "...",
+{"status": "locked", "changes": [{"what": "...", "why": "..."}],
+ "primary": "gfx-scientific-mechanism", "secondary": ["gfx-geospatial", "gfx-rich-editorial"], "why": "...",
  "fonts": {"display": "...", "body": "...", "editorial": "...", "data": "..."}, "fonts_why": "...",
  "palette": {"bg": "#...", "ink": "#...", "accent": "#...", "second": "#..."},
  "per_graphic": {"G04": {"skill": "gfx-rich-editorial", "techniques": ["layer-reveal"], "why": "..."}}}
@@ -89,7 +107,7 @@ Skill chỉ cho năng lực, công cụ, chuẩn chất lượng và kỹ thuậ
 
 Công cụ và phiên bản: `TOOL_REGISTRY.json`. Font, glyph và hỗ trợ tiếng Việt: `templates/remotion/public/fonts/FONTS.json`.
 - Thư viện font riêng của máy (không có trong repo): `~/.docpipe/public/fonts/FONTS.json`. Hiện có 113 họ UVN, đều có chữ Việt, và đã cài vào Windows.
-  - Giấy phép không rõ. Chỉ dùng khi phim cần đúng chất Việt và người dùng đã chọn; ghi `NEEDS_REVIEW (font licence)`.
+  - Giấy phép không rõ, nên **không dùng cho phim** cho tới khi người dùng xác minh được quyền dùng thương mại (`doc.py <prj> fonts check` báo lỗi).
   - Khai báo giống font khác (`fonts/<file>`): engine tự chép từ thư viện này.
 - Font khai báo theo vai trò `display` / `body` / `editorial` / `data` (`gfx_skills.json "fonts"` hoặc `film.json` `gfx.fonts.<vai trò>`); không có font mặc định ngầm (Jost / Georgia / Courier New), chọn có chủ đích cho từng phim. Dạng khai báo: `{"family": "<tên trong FONTS.json families>", "fallback": "sans-serif", "files": <chép nguyên families.<tên>.files>}`. Sau đó đồng bộ sang `src/style.json` và `public/fonts`, chạy từ ENGINE: `python -c "from docpipe.ctx import Project; from docpipe.style import write_gfx; write_gfx(Project(r'<thư mục dự án>'))"` (`doc.py <prj> gfx` cũng tự chạy bước này). Không cần đọc `doc.py` hay `style.py`.
 - Phim tiếng Việt: Jost, Outfit, Cinzel, Bebas Neue, Archivo Black **không có** chữ Việt.

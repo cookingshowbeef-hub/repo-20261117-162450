@@ -107,13 +107,21 @@ python doc.py <prj> xmlcheck      # kiểm XML Premiere sau premiere (không s�
 ## Nhận kịch bản (bắt buộc, người dùng chốt 03/12/2026)
 
 Nhận kịch bản (kể cả khi người dùng chỉ gửi mỗi file) thì **chưa tạo dự án**. Làm đúng `docs/NHAN_KICH_BAN.md`:
-1. Chạy `doc.py intake`.
-2. Cho người dùng xem phiếu.
-3. Hỏi **2 lượt AskUserQuestion**:
-   - lượt 1: ngôn ngữ, **style phim** và **style đồ họa** (engine gợi ý theo nội dung kịch bản, kèm ảnh mẫu), cách chạy now/chain/overnight;
+1. Chạy `doc.py intake --save phieu.json`. Từ khoá chỉ cho **ứng viên**, không quyết định.
+2. **Làm Art Director:** đọc kịch bản (dàn ý, khối `[…]`, lời dẫn), rồi viết `art_direction` vào phiếu:
+   - phân tích 7 mục;
+   - style phim;
+   - Graphics Skill chính + ≤2 phụ, kèm trạng thái; skill chưa READY phải có `plan`;
+   - 0–3 tham khảo (chỉ mẫu thật sự hợp), palette;
+   - font 4 vai trò chọn theo chủ đề, giấy phép dùng thương mại đã xác minh;
+   - title, lower third, chapter, motion.
+
+   Chạy `doc.py intake --check phieu.json` tới 0 lỗi.
+3. Cho người dùng xem phiếu, bản xem trước `phieu_art_direction.md` và ảnh mẫu.
+4. Hỏi **2 lượt AskUserQuestion**:
+   - lượt 1: ngôn ngữ, **style phim**, **Art Direction** (duyệt toàn bộ / để chặng 3 chọn; chỉnh từng phần qua Other), cách chạy now/chain/overnight;
    - lượt 2: giọng (id AI33), tựa và thư mục, lời dẫn keep/light, chi phí (stock trả phí + ngân sách nhạc).
-4. Ghi câu trả lời vào `phieu.json`.
-5. Chạy `doc.py new --intake`, rồi làm theo "Cách chạy".
+5. Ghi câu trả lời vào `phieu.json`, chạy `doc.py new --intake` (Art Direction vào `gfx_skills.json`, `"status": "proposal"`), rồi làm theo "Cách chạy".
 
 Đây là lần hỏi duy nhất của cả phim.
 

@@ -1,7 +1,12 @@
 """Intake: the film card (phiếu phim) Claude fills from a script and asks the user to confirm before any project exists.
 
-  doc.py intake <script> [--save phieu.json]      read the script (nothing is written unless --save), print the card and the
-                                                   options for each question; --save writes the card as JSON to answer and pass on
+  doc.py intake <script> [--save phieu.json]      read the script (nothing is written unless --save), print the card, the
+                                                   options for each question, the outline and the ART DIRECTION CANDIDATES
+                                                   (keywords: a shortlist only); --save writes the card as JSON
+  doc.py intake --check phieu.json                after Claude wrote "art_direction" (its own reading of the script): check
+                                                   skills (status, plan for a skill not READY), references, palette, fonts
+                                                   (glyphs, weights, licence) and the identity directions; writes the preview
+                                                   <phieu>_art_direction.md next to the card for the user to approve
   doc.py voices [vi|en] [words...] [--refresh]    AI33 voices (ElevenLabs + Vbee): id, name, gender, accent, preview;
                                                    voices earlier films used come first
   doc.py voices check <voice_id>                  is it a real AI33 voice id?
@@ -10,11 +15,14 @@
                                                    and its decisions open 05_Renders/HANDOVER.md
 
 The card's keys (all of them are what Claude asks about; see docs/NHAN_KICH_BAN.md):
-  language, voice {id, speed, name}, style (the FILM style: grade, pacing, sound, colour; suggested from the script:
-  docpipe/looks.py), art_direction (the GRAPHICS direction, separate from the film style: "auto" = Claude reads the content and
-  the documentary-graphics router picks the Graphics Skills, fonts and levels -> gfx_skills.json; or the user's own words),
-  gfx_styles (graphics references, skill doc-gfx-styles), title, folder, narration (keep | light), visual_notes (true: [HÌNH] notes guide the
-  b-roll), paid_stock, music_budget (AI33 credits, null = the style's default), run (now | chain | overnight), note.
+  language, voice {id, speed, name}, style (the FILM style: grade, pacing, sound, colour), art_direction (the GRAPHICS
+  direction, separate from the film style; Claude writes it from its reading of the script, see AD_KEYS: analysis, summary,
+  primary/secondary Graphics Skills with status and plan, palette, fonts by role, title / lower_third / chapter / motion),
+  gfx_styles (0-3 graphics references, only those that fit; skill doc-gfx-styles), title, folder, narration (keep | light), visual_notes (true: [HÌNH]
+  notes guide the b-roll), paid_stock, music_budget (AI33 credits, null = the style's default), run (now | chain | overnight), note.
+new --intake writes the art direction into 04_Scripts_Code/gfx_skills.json with "status": "proposal" (the one config the
+graphics stages read); stage 3 (documentary-graphics) may change it for a reason it records, then sets "status": "locked".
+Old cards with art_direction "auto" (or the user's own words) still work: the router decides at stage 3.
 The AI33 voice list is cached in ~/.docpipe/ai33_voices.json for a week.
 """
 import glob, json, os, re, sys, time, unicodedata
@@ -192,8 +200,12 @@ def analyse(path):
     lo, hi = WPM.get(lang, (130, 170))
     a.update(language=lang, words=words, voice_lines=len(vo), sections=sections, visual_notes=len(notes), timestamps=len(stamps),
              format="engine" if engine else "raw", title=first[:120], minutes=[round(words / hi), round(words / lo)])
-    from .looks import suggest
-    a["looks"] = suggest(text)                      # (film styles, graphics references) from what the script talks about
+    heads = ([l[3:].strip() for l in lines if l.startswith("## ")] if engine else [TS.sub("", l).strip(" |—–-") for l in stamps]) \
+        or [l.strip() for l in lines if l.strip().isupper() and 1 < len(l.split()) < 12]
+    a["outline"] = heads[:40]                       # what Claude reads first (with the [..] notes) before the art direction
+    from .looks import suggest, skill_candidates
+    a["looks"] = suggest(text)                      # keyword CANDIDATES: film styles, graphics references
+    a["skills"] = skill_candidates(text)            # keyword CANDIDATES: Graphics Skills
     return a
 
 
@@ -208,16 +220,52 @@ def folder_name(title, minutes, number=None):
     return f"{number}. {nice}" + (f" ({mins} Phút)" if mins else "") + f" - {slug(parts[0])}"
 
 
+# ---------------------------------------------------------------- the card and its art direction
+
+ENGINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REGISTRY = os.path.join(ENGINE, "claude", "skills", "documentary-graphics", "SKILL_REGISTRY.json")
+LEMO = os.path.join(os.path.expanduser("~"), ".docpipe", "lemo-styles")
+ANALYSIS = {"subject": "Chủ đề trung tâm", "angle": "Góc nhìn khai thác", "mechanisms": "Cơ chế / hiện tượng cần giải thích",
+            "history_culture": "Yếu tố lịch sử và văn hóa", "assets": "Tài nguyên hình ảnh có thể dùng",
+            "graphic_types": "Các loại graphic có khả năng xuất hiện", "emotion_pacing": "Cảm xúc và nhịp kể"}
+IDENTITY = {"title": "Title", "lower_third": "Lower third", "chapter": "Chapter", "motion": "Motion direction"}
+ROLES = ("display", "body", "editorial", "data")
+OPEN_LICENCES = ("OFL", "APACHE", "UFL", "CC0")
+HEX = re.compile(r"#[0-9a-fA-F]{6}")
+
+
+def empty_ad():
+    """the art direction Claude writes after reading the script (docs/NHAN_KICH_BAN.md); the engine never guesses it.
+    primary / secondary: {"id": gfx skill, "why": ..., "plan": how it is made when the skill is not READY}."""
+    return dict(analysis={k: "" for k in ANALYSIS}, summary="", primary=dict(id="", why="", plan=""), secondary=[],
+                palette=dict(bg="", ink="", accent="", second=""), palette_why="", fonts={r: "" for r in ROLES}, fonts_why="",
+                **{k: "" for k in IDENTITY}, images=[])
+
+
+def ad_filled(ad):
+    """False for the empty skeleton (nothing written yet), True once Claude wrote anything."""
+    def any_text(x):
+        return any(any_text(v) for v in x.values()) if isinstance(x, dict) else any(map(any_text, x)) if isinstance(x, list) else bool(x)
+    return isinstance(ad, dict) and any_text(ad)
+
+
+def registry():
+    try:
+        return {s["id"]: s for s in json.load(open(REGISTRY, encoding="utf-8"))["skills"]}
+    except (OSError, ValueError, KeyError):
+        return {}
+
+
 def card(path):
-    """the film card with the engine's best guess for every key; Claude asks the user to confirm or change it."""
+    """the film card: the engine's guess for every key except the art direction, which Claude writes from the script."""
     a = analyse(path)
     lang = a.get("language", "en")
     sug = suggestions(lang) if a.get("readable") else []
     films, gfx = a.get("looks") or ([("netflix-cold", "")], [])
     c = dict(script=a["script"], language=lang, title=a.get("title", ""), folder=folder_name(a.get("title", "Film"), a.get("minutes")),
              voice=dict(id=sug[0]["id"], speed=sug[0]["speed"], name=sug[0]["name"]) if sug else None,
-             style=films[0][0], art_direction="auto", gfx_styles=[g[0] for g in gfx[:2]], narration="keep", visual_notes=bool(a.get("visual_notes")), paid_stock=False,
-             music_budget=None, run="now", note="", confirmed=False)
+             style=films[0][0], art_direction=empty_ad(), gfx_styles=[], narration="keep", visual_notes=bool(a.get("visual_notes")),
+             paid_stock=False, music_budget=None, run="now", note="", confirmed=False)
     return c, a, sug
 
 
@@ -226,15 +274,15 @@ def show(c, a, sug):
     print("PHIẾU PHIM (engine đoán; Claude hỏi người dùng xác nhận từng mục)\n")
     if not a.get("readable"):
         print(f"  ! {os.path.basename(a['script'])}: engine không đọc được loại file này; Claude đọc tay rồi điền phiếu\n")
+    ad = c.get("art_direction")
     rows = [("Kịch bản", f"{os.path.basename(c['script'])} — {a.get('format') == 'engine' and 'đúng định dạng engine' or 'kịch bản thô, Claude chuyển thành Narration.md'}"),
             ("Ngôn ngữ", c["language"]),
             ("Độ dài", f"{a.get('words', '?')} chữ lời dẫn, {a.get('sections', '?')} phần → khoảng {a['minutes'][0]}–{a['minutes'][1]} phút" if a.get("minutes") else "?"),
             ("Tựa phim", c["title"]), ("Thư mục", c["folder"]),
             ("Giọng (id AI33)", f"{c['voice']['id']} ({c['voice']['name']}), tốc độ {c['voice']['speed']}" if c["voice"] else "chưa có gợi ý"),
-            ("Style phim", c["style"] + (f"  ({(a.get('looks') or [[('', '')]])[0][0][1]})" if a.get("looks") else "")),
-            ("Art direction đồ họa", "tự động theo nội dung (router documentary-graphics chọn Graphics Skill, font, cấp L1–L4)"
-             if c.get("art_direction", "auto") == "auto" else c["art_direction"]),
-            ("Style đồ họa", ", ".join(c.get("gfx_styles") or []) + "  (tham khảo, skill doc-gfx-styles; style phim không quyết định kiểu đồ họa)"),
+            ("Style phim", c["style"] + "  (ứng viên từ khoá; Claude chốt sau khi đọc kịch bản)"),
+            ("Art direction", (ad.get("summary") or "Claude viết sau khi đọc kịch bản") if isinstance(ad, dict) else ad),
+            ("Tham khảo đồ họa", ", ".join(c.get("gfx_styles") or []) or "Claude chọn 0–3, chỉ mẫu thật sự hợp (ứng viên bên dưới)"),
             ("Lời dẫn", "giữ nguyên chữ, chỉ tách câu (keep)"),
             ("Chỉ dẫn hình", f"{a.get('visual_notes', 0)} khối [..] → gợi ý chọn b-roll, không đọc thành lời" if a.get("visual_notes") else "không có"),
             ("Stock trả phí", "không"), ("Ngân sách nhạc AI33", "mặc định của style"), ("Cách chạy", "ngay, từng chặng")]
@@ -247,20 +295,168 @@ def show(c, a, sug):
     print("    (khác: dán id AI33; danh sách: doc.py voices " + c["language"] + ")")
     films, gfx = a.get("looks") or ([], [])
     why = dict(films)
-    print("  Style phim (gợi ý trước, theo nội dung kịch bản):")
+    print("  Style phim (màu, nhịp, âm thanh; không quyết định kiểu đồ họa):")
     for n, label, desc, ext in sorted(available(), key=lambda x: [f[0] for f in films].index(x[0]) if x[0] in why else 99):
         print(f"    {n:16} {desc[:80]}" + (f"  <- {why[n]}" if n in why else ""))
-    print("  Style đồ họa (tham khảo, chọn 1–3; ảnh mẫu: ~/.docpipe/lemo-styles/<slug>/poster.jpg):")
-    lemo = os.path.join(os.path.expanduser("~"), ".docpipe", "lemo-styles")
-    for n, w in gfx:
-        print(f"    {n:22} {w}" + ("" if os.path.exists(os.path.join(lemo, n, "poster.jpg")) else "  (chưa tải: tools/lemo_styles.py)"))
-    print("    (khác: bảng 15 style trong skill doc-gfx-styles)")
     print("  Lời dẫn: keep = giữ nguyên chữ | light = sửa nhẹ cho dễ đọc (số thành chữ, câu quá dài)")
     print("  Cách chạy: now = từng chặng trong app | chain = session điều phối tự chuyển chặng | overnight = vào hàng đợi chạy đêm")
+    reg = registry()
+    print("\nỨNG VIÊN ART DIRECTION (đếm từ khoá: chỉ để khoanh vùng, không quyết định; Claude đọc kịch bản rồi viết art_direction)")
+    print("  Graphics Skill (1 chính + tối đa 2 phụ = định hướng nhận diện; graphic cần thì nạp skill khác; chưa READY phải ghi plan):")
+    for sid, w in a.get("skills") or []:
+        print(f"    {sid:28} {(reg.get(sid) or {}).get('status', '?'):16} {w}")
+    print(f"    (8 skill, use_for: claude/skills/documentary-graphics/SKILL_REGISTRY.json)")
+    print("  Tham khảo đồ họa (0–3 mẫu hợp chủ đề trong bộ 15 style doc-gfx-styles; ảnh mẫu ~/.docpipe/lemo-styles/<slug>/poster.jpg):")
+    for n, w in gfx:
+        print(f"    {n:22} {w}" + ("" if os.path.exists(os.path.join(LEMO, n, "poster.jpg")) else "  (chưa tải: tools/lemo_styles.py)"))
+    print("  Font: chọn theo chủ đề cho display / body / editorial / data; tra: doc.py fonts find <tên>; --check kiểm glyph, weight, giấy phép")
+    if a.get("outline"):
+        print("\nDÀN Ý (đọc trước, cùng các khối [..]):")
+        for i, h in enumerate(a["outline"], 1):
+            print(f"  {i:2}. {h[:110]}")
+
+
+def _weights(ws):
+    """'100–900 (variable)' or '400, 700' from FONTS.json weight strings / Fontsource weight numbers."""
+    ws = [str(w) for w in ws]
+    nums = sorted({int(x) for w in ws for x in w.split() if x.isdigit()})
+    if any(" " in w for w in ws):
+        return f"{nums[0]}–{nums[-1]} (variable)", nums
+    return ", ".join(map(str, nums)), nums
+
+
+def font_check(role, name, vi):
+    """(preview row, errors, warnings) for one font: the machine's library or Google Fonts; glyphs, weights, licence."""
+    from .style import font_index
+    err, warn = [], []
+    lib = font_index().get(name)
+    if lib:
+        src, has_vi, lic = "thư viện máy", bool(lib.get("vietnamese")), str(lib.get("license") or "unknown")
+        wtxt, nums = _weights([f.get("weight", "") for f in lib.get("files") or []])
+        variable = "variable" in wtxt
+    else:
+        try:
+            from .fonts import catalogue
+            f = next((x for x in catalogue() if x["family"].lower() == name.lower()), None)
+        except Exception as e:                       # offline and no cache
+            f, warn = None, warn + [f"{role} {name}: không tra được Fontsource ({type(e).__name__})"]
+        if not f:
+            return [role, name, "KHÔNG TÌM THẤY", "?", "?", "?"], [f"font {role} {name!r}: không có trong thư viện máy hay Fontsource (doc.py fonts find {name})"], warn
+        src = "Google Fonts (chặng 3: doc.py <prj> fonts get)" if f.get("type") == "google" else "Fontsource, ngoài Google Fonts"
+        if f.get("type") != "google":
+            warn.append(f"font {role} {name}: không có trong github.com/google/fonts, fonts get không tải được")
+        has_vi, lic = "vietnamese" in (f.get("subsets") or []), str(f.get("license") or "?")
+        nums = sorted(f.get("weights") or [])
+        variable = bool(f.get("variable"))
+        wtxt = (f"{nums[0]}–{nums[-1]}" + (" (variable)" if variable else "")) if nums else "?"
+    if vi and not has_vi:
+        err.append(f"font {role} {name}: không có chữ Việt (phim tiếng Việt)")
+    if not any(lic.upper().startswith(o) for o in OPEN_LICENCES):
+        err.append(f"font {role} {name}: giấy phép {lic} chưa xác minh dùng thương mại; chọn font OFL / Apache")
+    if role in ("body", "editorial") and len(nums) < 2 and not variable:
+        warn.append(f"font {role} {name}: chỉ có weight {wtxt}, không có đậm/nhạt để phân cấp chữ")
+    return [role, name, src, "có" if has_vi else "KHÔNG", wtxt, lic], err, warn
+
+
+def ad_check(c):
+    """(errors, warnings, preview markdown) for the card's art direction."""
+    ad, err, warn = c.get("art_direction"), [], []
+    if not isinstance(ad, dict):
+        return [f"art_direction là {ad!r}: phiếu V3 cần art direction Claude viết (xem docs/NHAN_KICH_BAN.md)"], [], ""
+    reg = registry()
+    for k, label in ANALYSIS.items():
+        if not str((ad.get("analysis") or {}).get(k) or "").strip():
+            err.append(f"phân tích thiếu: {label} (analysis.{k})")
+    if not str(ad.get("summary") or "").strip():
+        err.append("thiếu summary (hướng đồ họa, một đoạn)")
+    sk = [("chính", ad.get("primary") or {})] + [("phụ", s) for s in ad.get("secondary") or []]
+    if len(ad.get("secondary") or []) > 2:
+        err.append("tối đa 2 skill phụ")
+    srows = []
+    for kind, s in sk:
+        sid, st = s.get("id") or "", (reg.get(s.get("id")) or {}).get("status", "?")
+        if not sid:
+            err.append(f"thiếu skill {kind}")
+            continue
+        if sid not in reg:
+            err.append(f"skill {sid!r} không có trong SKILL_REGISTRY.json")
+        if not s.get("why"):
+            err.append(f"skill {sid}: thiếu lý do (why)")
+        if st != "READY" and not s.get("plan"):
+            err.append(f"skill {sid} đang {st}: ghi plan (làm bằng custom composition hay skill READY nào), không dùng như năng lực đã hoàn thiện")
+        if kind == "chính" and st == "NOT_IMPLEMENTED":
+            warn.append(f"skill chính {sid} chưa triển khai: phần việc của nó làm theo plan")
+        srows.append([kind, sid, st, s.get("why", ""), s.get("plan", "") or "—"])
+    refs = c.get("gfx_styles") or []
+    if len(refs) > 3:                                # 0-3: no reference is better than one that does not fit
+        err.append(f"tham khảo đồ họa (gfx_styles): tối đa 3, đang có {len(refs)}")
+    from .looks import GFX
+    for r in refs:
+        if r not in GFX and not os.path.isdir(os.path.join(LEMO, r)):
+            warn.append(f"tham khảo {r}: ngoài bộ 15 style và chưa tải (python tools/lemo_styles.py add {r})")
+    pal = ad.get("palette") or {}
+    for k in ("bg", "ink", "accent"):
+        if not HEX.fullmatch(str(pal.get(k) or "")):
+            err.append(f"palette.{k}: cần mã màu #RRGGBB")
+    for k, v in pal.items():
+        if v and k not in ("bg", "ink", "accent") and not HEX.fullmatch(str(v)):
+            err.append(f"palette.{k} {v!r}: cần mã màu #RRGGBB")
+    frows = []
+    vi = c.get("language") == "vi"
+    for r in ROLES:
+        name = str((ad.get("fonts") or {}).get(r) or "").strip()
+        if not name:
+            err.append(f"thiếu font {r}")
+            continue
+        row, e, w = font_check(r, name, vi)
+        frows.append(row)
+        err += e
+        warn += w
+    if not str(ad.get("fonts_why") or "").strip():
+        err.append("thiếu fonts_why (vì sao bộ font hợp chủ đề phim)")
+    for k, label in IDENTITY.items():
+        if not str(ad.get(k) or "").strip():
+            err.append(f"thiếu hướng thiết kế {label} ({k})")
+    imgs = [os.path.join(LEMO, r, "poster.jpg") for r in refs if os.path.exists(os.path.join(LEMO, r, "poster.jpg"))]
+    imgs += [p for p in ad.get("images") or [] if os.path.exists(p)]
+    for p in ad.get("images") or []:
+        if not os.path.exists(p):
+            warn.append(f"ảnh tham khảo không có: {p}")
+    cell = lambda x: str(x).replace("|", "/").replace("\n", " ")
+    table = lambda head, rows: "\n".join(["| " + " | ".join(head) + " |", "|" + "---|" * len(head)] + ["| " + " | ".join(map(cell, r)) + " |" for r in rows])
+    md = [f"# Art Direction dự kiến — {c.get('title', '')}", "",
+          "Phương án chặng 0, **dự kiến**. Đến chặng 3, Claude được điều chỉnh theo footage, asset và nội dung thực tế nếu có lý do "
+          "(ghi vào `changes`), kiểm font thật (`doc.py <prj> fonts check`), rồi chốt trong `04_Scripts_Code/gfx_skills.json`. "
+          "Khoá là khoá **nhận diện** (palette, font, tinh thần title / lower third / chapter, motion), không khoá bố cục từng graphic.", "",
+          f"- **Style phim:** `{c.get('style')}` (màu, nhịp, âm thanh; không quyết định kiểu đồ họa)",
+          f"- **Hướng đồ họa:** {ad.get('summary', '')}", "",
+          "## 1. Phân tích kịch bản", table(["Mục", "Claude đọc được"], [[l, (ad.get('analysis') or {}).get(k, '')] for k, l in ANALYSIS.items()]), "",
+          "## 2. Graphics Skill",
+          "Định hướng nhận diện của cả phim, không giới hạn năng lực: graphic nào thật sự cần thì nạp thêm skill khác (ghi trong `per_graphic`).", "",
+          table(["Vai trò", "Skill", "Trạng thái", "Vì sao", "Cách làm khi chưa READY"], srows), "",
+          "## 3. Tham khảo đồ họa", "\n".join(f"- `{r}`" + ("" if os.path.exists(os.path.join(LEMO, r, "poster.jpg")) else " (chưa có ảnh mẫu)") for r in refs)
+          or "- (không có mẫu phù hợp)", "",
+          "## 4. Palette dự kiến", table(["Vai trò", "Màu"], [[k, v] for k, v in pal.items() if v]), "", str(ad.get("palette_why") or ""), "",
+          "## 5. Typography", table(["Vai trò", "Font", "Nguồn", "Tiếng Việt", "Weight", "Giấy phép"], frows), "", str(ad.get("fonts_why") or ""), "",
+          "## 6. Nhận diện và chuyển động", table(["Phần", "Hướng thiết kế"], [[l, ad.get(k, "")] for k, l in IDENTITY.items()]), "",
+          "## 7. Ảnh tham khảo", "\n".join(f"- `{p}`" for p in imgs) or "- (không có)", "",
+          "## 8. Kiểm tra", "\n".join([f"- LỖI: {e}" for e in err] + [f"- Cảnh báo: {w}" for w in warn]) or "- Đạt: không có lỗi hay cảnh báo.", ""]
+    return err, warn, "\n".join(md)
 
 
 def run(args):
     sys.stdout.reconfigure(encoding="utf-8")
+    if args[:1] == ["--check"]:
+        p = args[1] if len(args) > 1 and os.path.isfile(args[1]) else sys.exit("doc.py intake --check phieu.json")
+        c = json.load(open(p, encoding="utf-8"))
+        err, warn, md = ad_check(c)
+        out = os.path.splitext(p)[0] + "_art_direction.md"
+        if md:
+            open(out, "w", encoding="utf-8").write(md)
+            print(md)
+            print(f"preview: {out}")
+        print(f"{len(err)} lỗi, {len(warn)} cảnh báo" + (": sửa art_direction trong phiếu rồi chạy lại" if err else ""))
+        sys.exit(1 if err else 0)
     if not args or not os.path.isfile(args[0]):
         sys.exit(__doc__)
     c, a, sug = card(args[0])
@@ -268,7 +464,8 @@ def run(args):
     if "--save" in args:
         out = args[args.index("--save") + 1]
         json.dump(c, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-        print(f"\nphiếu: {out} (sửa theo câu trả lời, đặt \"confirmed\": true, rồi doc.py new --intake {os.path.basename(out)})")
+        print(f"\nphiếu: {out} (Claude đọc kịch bản, viết art_direction + gfx_skills, chạy doc.py intake --check {os.path.basename(out)}; "
+              f"sau khi người dùng duyệt: \"confirmed\": true, rồi doc.py new --intake {os.path.basename(out)})")
 
 
 # ---------------------------------------------------------------- applying an answered card (doc.py new --intake)
@@ -285,11 +482,45 @@ def load_card(path):
         sys.exit(f"{path}: voice.id {vid!r} không giống id AI33 (dạng elevenlabs_xxx, vbee_xxx)")
     if cat and not any(v["voice_id"] == vid for v in cat) and vid not in used_voices():
         print(f"  ! giọng {vid}: không có trong danh sách AI33 công khai, chưa phim nào dùng; nếu sai id thì bước voice sẽ báo lỗi")
+    ad = c.get("art_direction")
+    if isinstance(ad, dict) and not ad_filled(ad):        # a card nobody wrote an art direction for (e.g. a script-only night queue)
+        print("  ! phiếu chưa có art direction: chặng 3 (router documentary-graphics) tự chọn từ kịch bản")
+        c["art_direction"] = "auto"
+    elif isinstance(ad, dict):
+        err, warn, _ = ad_check(c)
+        for w in warn:
+            print("  ! " + w)
+        if err:
+            sys.exit(f"{path}: art direction chưa đạt ({len(err)} lỗi):\n  " + "\n  ".join(err) + f"\n(doc.py intake --check {path})")
     return c
 
 
+def write_gfx_skills(code, c):
+    """the card's art direction -> 04_Scripts_Code/gfx_skills.json, "status": "proposal" (never over an existing file)."""
+    ad, gp = c["art_direction"], os.path.join(code, "gfx_skills.json")
+    if os.path.exists(gp):
+        return gp, False
+    reg = registry()
+    sk = [ad["primary"]] + list(ad.get("secondary") or [])
+    g = dict(status="proposal", source=f"phiếu phim chặng 0, {time.strftime('%Y-%m-%d')}",
+             _doc="Art direction dự kiến từ phiếu phim. Chặng 3 (skill documentary-graphics) đọc file này; footage, asset hay nội dung "
+                  "thực tế cho lý do thì được đổi (ghi vào changes: what, why); doc.py <prj> fonts check phải 0 lỗi; rồi đặt status locked. "
+                  "Khoá nhận diện, không khoá bố cục từng graphic. primary/secondary là định hướng: per_graphic được nạp skill khác khi "
+                  "graphic đó thật sự cần. Đây là nguồn cấu hình duy nhất của art direction: không tạo file khác.",
+             primary=ad["primary"]["id"], secondary=[s["id"] for s in ad.get("secondary") or []], why=ad["primary"].get("why", ""),
+             skill_status={s["id"]: (reg.get(s["id"]) or {}).get("status") for s in sk},
+             plans={s["id"]: s["plan"] for s in sk if s.get("plan")},
+             summary=ad.get("summary", ""), analysis=ad.get("analysis") or {},
+             fonts={r: ad["fonts"][r] for r in ROLES if (ad.get("fonts") or {}).get(r)}, fonts_why=ad.get("fonts_why", ""),
+             palette={k: v for k, v in (ad.get("palette") or {}).items() if v}, palette_why=ad.get("palette_why", ""),
+             references=c.get("gfx_styles") or [], identity={k: ad.get(k, "") for k in ("title", "lower_third", "chapter")},
+             motion=ad.get("motion", ""), images=ad.get("images") or [], changes=[], per_graphic={})
+    json.dump(g, open(gp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    return gp, True
+
+
 def apply(root, c):
-    """film.json voice/budget from the card; the card itself and the decisions it holds into the project."""
+    """film.json voice/budget from the card; the art direction into gfx_skills.json; the card and its decisions into the project."""
     code = os.path.join(root, "04_Scripts_Code")
     fp = os.path.join(code, "film.json")
     s = open(fp, encoding="utf-8").read()
@@ -299,12 +530,20 @@ def apply(root, c):
         s = s.replace('"voice": ', f'"budget": {{"ai33_credits": {int(c["music_budget"])}}},\n "voice": ', 1)
     open(fp, "w", encoding="utf-8").write(s)
     json.dump(dict(c, confirmed=True), open(os.path.join(code, "phieu_phim.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    ad = c.get("art_direction", "auto")
+    if isinstance(ad, dict):
+        write_gfx_skills(code, c)
+        sec = ", ".join(s["id"] for s in ad.get("secondary") or []) or "không"
+        art = (f"- Art direction đồ họa (dự kiến, chặng 3 chốt; `gfx_skills.json`): {ad.get('summary', '')}\n"
+               f"  - Skill chính {ad['primary']['id']}, phụ {sec}; font {' / '.join(ad['fonts'].get(r, '') for r in ROLES)} "
+               f"(display / body / editorial / data)")
+    else:
+        art = f"- Art direction đồ họa: {'tự động theo nội dung (router documentary-graphics ở chặng 3, gfx_skills.json)' if ad == 'auto' else ad}"
     run_txt = {"now": "từng chặng trong app", "chain": "session điều phối tự chuyển chặng", "overnight": "hàng đợi chạy đêm"}
     dec = [f"- Ngôn ngữ: {c['language']}; giọng {c['voice']['id']} ({c['voice'].get('name') or ''}), tốc độ {v['speed']}",
-           f"- Style: {c['style']}; lời dẫn: {'giữ nguyên chữ, chỉ tách câu' if c.get('narration', 'keep') == 'keep' else 'được sửa nhẹ cho dễ đọc'}",
-           f"- Art direction đồ họa: {'tự động theo nội dung (router documentary-graphics, gfx_skills.json)' if c.get('art_direction', 'auto') == 'auto' else c['art_direction']}"
-           " — tách khỏi style phim: style phim chỉ quyết định màu, nhịp, âm thanh; không có nghĩa là đồ họa tối, nét mảnh, tối giản",
-           f"- Style đồ họa tham khảo: {', '.join(c.get('gfx_styles') or []) or 'không, router tự chọn'} (skill doc-gfx-styles)",
+           f"- Style phim: {c['style']} (màu, nhịp, âm thanh); lời dẫn: {'giữ nguyên chữ, chỉ tách câu' if c.get('narration', 'keep') == 'keep' else 'được sửa nhẹ cho dễ đọc'}",
+           art + "\n  - Tách khỏi style phim: style phim không có nghĩa là đồ họa tối, nét mảnh, tối giản. Phim mới chỉ dùng V3, không legacy.",
+           f"- Tham khảo đồ họa: {', '.join(c.get('gfx_styles') or []) or 'router tự chọn'} (skill doc-gfx-styles)",
            f"- Chỉ dẫn hình trong kịch bản: {'dùng làm gợi ý b-roll' if c.get('visual_notes') else 'không dùng'}",
            f"- Stock trả phí: {'có' if c.get('paid_stock') else 'không'}; ngân sách nhạc AI33: {c.get('music_budget') or 'mặc định của style'}",
            f"- Cách chạy: {run_txt.get(c.get('run'), c.get('run'))}"] + ([f"- Lời dặn: {c['note']}"] if c.get("note") else [])

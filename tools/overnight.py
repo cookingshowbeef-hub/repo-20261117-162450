@@ -181,7 +181,7 @@ def films(queue):
         film = dict(n=i, script=f.get("script") or "", title=f.get("title") or "", folder=f.get("folder") or "",
                     project=str(f.get("project") or ""), style=g("style", "netflix-cold"), language=g("language"),
                     voice=g("voice"), speed=g("speed"), music_budget=g("music_budget"), narration=g("narration", "keep"),
-                    visual_notes=g("visual_notes"), gfx_styles=g("gfx_styles"), paid_stock=bool(g("paid_stock", False)),
+                    visual_notes=g("visual_notes"), gfx_styles=g("gfx_styles"), art_direction=f.get("art_direction"), paid_stock=bool(g("paid_stock", False)),
                     stages=[int(s) for s in g("stages", [1, 2, 3])], model=g("model"),
                     timeout=float(g("stage_timeout_h", 4)) * 3600, use_mcp=bool(g("use_mcp", False)),
                     note=f.get("note") or "", intake=f.get("intake") or "", error=err)
@@ -384,6 +384,8 @@ def film_card(film):
         c["music_budget"] = film["music_budget"]
     if film["gfx_styles"]:
         c["gfx_styles"] = film["gfx_styles"]
+    if film.get("art_direction"):                      # the art direction Claude wrote in the queued card (docs/NHAN_KICH_BAN.md)
+        c["art_direction"] = film["art_direction"]
     if film["visual_notes"] is not None:
         c["visual_notes"] = bool(film["visual_notes"])
     return c

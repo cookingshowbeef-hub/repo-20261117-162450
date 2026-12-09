@@ -4,20 +4,30 @@ Hướng dẫn ngắn để làm phim Discovery bằng engine `doc.py`. Chi ti�
 
 ## 1. Bắt đầu phim mới
 1. Mở một session Claude **mới** (Lean Director). Đưa kịch bản và, nếu có, file style.
-2. Director chạy `python doc.py intake <script>` và hỏi phiếu phim: ngôn ngữ, giọng, style… Sau đó chạy `python doc.py new --intake phieu.json`.
+2. Director làm phiếu phim theo `docs/NHAN_KICH_BAN.md`:
+   - `python doc.py intake <script> --save phieu.json`. Từ khoá chỉ cho ứng viên.
+   - Director đọc kịch bản và viết **Art Direction** vào phiếu:
+     - phân tích 7 mục;
+     - style phim;
+     - 1 Graphics Skill chính + tối đa 2 phụ, ghi trạng thái, và `plan` nếu skill chưa READY;
+     - 0–3 tham khảo (chỉ mẫu thật sự hợp), palette, font 4 vai trò (giấy phép dùng thương mại đã xác minh);
+     - title, lower third, chapter, motion.
+   - `python doc.py intake --check phieu.json` → bản xem trước cho người dùng duyệt (toàn bộ, hoặc chỉnh từng phần).
+   - Hỏi 2 lượt, rồi `python doc.py new --intake phieu.json`: Art Direction vào `gfx_skills.json` (`"status": "proposal"`).
 3. Đi theo từng chặng, mỗi chặng một session (xem HANDOVER.md):
    - `voice` → `timeline` → `script`;
    - b-roll: `search` / `pick` / `fetch`;
    - `overlays`;
    - graphics (mục 2);
    - `edit` → `music` / `audio` → `premiere` → `xmlcheck` → `qc`.
-4. Không cố định phong cách. Mỗi phim tự chọn style và Graphics Skill qua router `documentary-graphics`. Jakarta và Yellowstone chỉ là ví dụ, không phải template.
+4. Không cố định phong cách. Mỗi phim có Art Direction riêng: đề xuất ở phiếu, chặng 3 (router `documentary-graphics`) đối chiếu với footage, sửa nếu có lý do (`changes`) rồi chốt `"status": "locked"`. Jakarta và Yellowstone chỉ là ví dụ, không phải template.
 
 ## 2. Graphics
 - **Chỉ có V3** (phim mới có `film.json "gfx_routing": "v3"`). `doc.py <prj> overlays` tự gán cấp L1–L4 và cách vẽ cho mọi row, không cần meta tay; `overlays -v` liệt kê route. Mỗi row đi vào một family (title, end, chapter, lower, words, list, map) hoặc composition riêng (`src/custom/`). Kind cũ (stat, quote, bars, timeline...) tự vào family. Không khớp → NEEDS_DESIGN, một design task, không có legacy.
 - **Cấp chất lượng:** L1 (title, lower, end) được đơn giản; L2 bố cục theo nội dung; L3/L4 là composition có tỷ lệ, dữ liệu, chiều sâu, không wireframe tối giản mặc định. Không ép texture hay 3D; G06 Jakarta, Strokkur không phải template.
 - **Family dùng chung** được duyệt một lần khi vào registry; hero mới vẫn cần style frame + design QA.
-- **Font theo vai trò** display / body / editorial / data, do art direction chọn (`gfx_skills.json "fonts"`), ghi vào `src/style.json`; mọi component đọc cùng một nguồn.
+- **Art Direction khoá nhận diện, không khoá bố cục:** skill chính/phụ là định hướng; graphic nào cần thì nạp thêm skill (`per_graphic`). Trước khi khoá: `doc.py <prj> fonts check` 0 lỗi. Title / lower third / chapter cùng nhận diện nhưng khác composition và animation; phim dài giữ đa dạng số liệu, bản đồ, infographic, timeline, scientific visualization.
+- **Font theo vai trò** display / body / editorial / data, do art direction chọn theo chủ đề phim (`gfx_skills.json "fonts"`, không chép bộ font của preset), ghi vào `src/style.json`; mọi component đọc cùng một nguồn.
 - **L3/L4 trước animation:** style frame `06_Graphics/styleframes/<id>_*.png` → `doc.py <prj> job <id> --design-qa PASS|FAIL --checks ... [--kind <composition>]`. QA gắn với dấu vân tay (kind, component, props, style, font, asset, style frame): đổi thiết kế là `STALE_DESIGN_QA`, cần style frame + QA mới; chỉ thêm chuyển động thì `job <id> --animation-only "ghi chú"`. Chỉ MOV production bị chặn; job, task thiết kế và style frame vẫn làm được.
 - **Graphic đơn giản** (tiêu đề, lower third, thẻ số liệu dùng kit có sẵn): khai báo trong `overlay_spec.py`, rồi chạy `doc.py <prj> overlays` và `doc.py <prj> gfx`. Gom chung, không cần worker.
 - **Hero / graphic phức tạp:**

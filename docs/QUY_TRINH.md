@@ -21,11 +21,27 @@ python doc.py <dự án> <bước> [tham số]
 
 ## 0. Tạo dự án
 
-**Cách chuẩn: phiếu phim.** Nhận kịch bản thì Claude chưa tạo dự án. Claude chạy `python doc.py intake "<kịch bản>" --save phieu.json` (chỉ đọc), cho bạn xem phiếu, rồi hỏi 2 lượt:
-- **Lượt 1:** ngôn ngữ, style, lời dẫn giữ nguyên hay sửa nhẹ, cách chạy (ngay / tự chuyển chặng / qua đêm).
-- **Lượt 2:** giọng (id AI33), tựa và thư mục, stock trả phí, ngân sách nhạc.
+**Cách chuẩn: phiếu phim** (chi tiết: `docs/NHAN_KICH_BAN.md`). Nhận kịch bản thì Claude chưa tạo dự án.
+1. Claude chạy `python doc.py intake "<kịch bản>" --save phieu.json` (chỉ đọc; từ khoá chỉ cho ứng viên).
+2. Claude đọc kịch bản và viết **Art Direction** vào phiếu:
+   - phân tích nội dung;
+   - style phim;
+   - Graphics Skill chính và phụ, kèm trạng thái;
+   - tham khảo, palette, font 4 vai trò;
+   - title, lower third, chapter, motion.
 
-Sau đó Claude chạy `python doc.py new --intake phieu.json`. Lệnh này ghi giọng, tốc độ, ngôn ngữ và ngân sách vào `film.json`, tạo `04_Scripts_Code/PHIEU_PHIM.md`, và mở `05_Renders/HANDOVER.md` với các quyết định. Sau phiếu phim, không chặng nào hỏi lại.
+   Sau đó chạy `python doc.py intake --check phieu.json`.
+3. Claude cho bạn xem phiếu, bản xem trước Art Direction và ảnh mẫu, rồi hỏi 2 lượt:
+   - **Lượt 1:** ngôn ngữ, style phim, Art Direction (duyệt toàn bộ hoặc chỉnh từng phần), cách chạy (ngay / tự chuyển chặng / qua đêm).
+   - **Lượt 2:** giọng (id AI33), tựa và thư mục, lời dẫn giữ nguyên hay sửa nhẹ, chi phí (stock trả phí, ngân sách nhạc).
+
+Sau đó Claude chạy `python doc.py new --intake phieu.json`. Lệnh này:
+- ghi giọng, tốc độ, ngôn ngữ và ngân sách vào `film.json`;
+- ghi Art Direction vào `04_Scripts_Code/gfx_skills.json` (`"status": "proposal"`; chặng 3 đối chiếu với footage rồi chốt);
+- tạo `04_Scripts_Code/PHIEU_PHIM.md`;
+- mở `05_Renders/HANDOVER.md` với các quyết định.
+
+Sau phiếu phim, không chặng nào hỏi lại.
 - Xem giọng: `python doc.py voices vi` (hoặc `en`, thêm từ khóa). Giọng phim trước đã dùng có dấu `*`.
 - Nghe thử một giọng: `python doc.py voices check <id>`.
 

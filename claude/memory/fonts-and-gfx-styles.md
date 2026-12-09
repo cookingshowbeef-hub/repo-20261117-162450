@@ -18,6 +18,6 @@ On 04/12/2026 the user asked that whenever they name a font, Claude finds and do
 - For graphics looks, use the skill `doc-gfx-styles`: 15 documentary-fit styles from github.com/lemomo-ai/lemo-opuscar, fetched into ~/.docpipe/lemo-styles by tools/lemo_styles.py.
 - Their STYLE.md files are CC BY-NC. Never copy them into the public engine repo; only adapt them into our own Remotion and style.json work.
 - The user did not ask to install the full Lemo plugin.
-- 07/12/2026: the user had the UVN pack (113 Vietnamese families, from Y:\Data Creator\Data_Binh\Fonts+Free Preset/font-uvn) installed in Windows (per-user) and in the private library ~/.docpipe/public/fonts (+FONTS.json; docpipe/style.py PUBLIC_DIRS reads it). Licence unknown: never put them in the public repo; flag NEEDS_REVIEW (font licence) when a film uses one.
+- 07/12/2026: the user had the UVN pack (113 Vietnamese families, from Y:\Data Creator\Data_Binh\Fonts+Free Preset/font-uvn) installed in Windows (per-user) and in the private library ~/.docpipe/public/fonts (+FONTS.json; docpipe/style.py PUBLIC_DIRS reads it). Licence unknown: never put them in the public repo. Since 09/12/2026 the user's rule is to use no font whose commercial licence is unverified, so UVN fonts stay out of films until the user verifies them (`doc.py <prj> fonts check` fails them).
 
 Related: [[edit-style-presets]], [[music-and-motion-tool-choices]].

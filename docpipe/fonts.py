@@ -6,6 +6,9 @@
   doc.py <prj> fonts get "<Family>" [--slot display|body|editorial|data (V3) | sans|serif|mono (old films)] [--weights ...] [--italic] [--force]
         -> 04_Scripts_Code/fonts/ + film.json gfx.fonts.<slot> (and gfx.fonts_vi.<slot> for a Vietnamese film);
            then  doc.py <prj> gfx stills  shows it. Default: V3 film editorial (serif) / data (mono) / display; old film serif / mono / sans.
+  doc.py <prj> fonts check                                  the film's four font roles, read from the font FILES: file present,
+        Vietnamese letters (Vietnamese film), the weights the design asks for, licence (name table). Exit 1 on a problem.
+        Stage 3 runs it before gfx_skills.json gets "status": "locked" (docs/NHAN_KICH_BAN.md).
 
 Only open-licence fonts: the catalogue is Fontsource's (Google Fonts and other OFL fonts, cached for 7 days in
 ~/.docpipe/fontsource.json); the files are the full TTFs of github.com/google/fonts (every glyph in one file, as Remotion
@@ -147,8 +150,48 @@ def _opts(args):
     return o
 
 
+OPEN_LICENCE = re.compile(r"open font license|ofl|apache|ubuntu font licen|ufl|cc0|public domain", re.I)
+
+
+def check(P):
+    """the film's font roles checked on the files: present, Vietnamese letters, weights the design asks for, licence."""
+    from .style import gfx, _font_path
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
+    from font_index import info
+    g = gfx(P, roles=True)
+    vi = str(P.cfg.get("voice", {}).get("language", "")).lower().startswith("vi")
+    errs = [w for w in g.get("font_warnings") or [] if w.startswith(("FONT_NO_VI", "FONT_WEIGHT_MISSING", "FONT_ROLE_MISSING"))]
+    for role, r in (g.get("font_roles") or {}).items():
+        f = g["fonts"][role]
+        files = [x for x in f.get("files") or []]
+        if not files:
+            errs.append(f"{role} {f['family']}: không có file font trong dự án hay thư viện (doc.py <prj> fonts get \"{f['family']}\" --slot {role})")
+            continue
+        for x in files:
+            p = _font_path(P, x["file"])
+            if not p:
+                errs.append(f"{role} {f['family']}: thiếu file {x['file']} (doc.py <prj> fonts get)")
+                continue
+            i = info(p)
+            lic = i["license"] if i["license"] != "unknown" else ""
+            ok_lic = bool(OPEN_LICENCE.search(lic or "")) or lic.startswith("OFL")
+            print(f"  {role:9} {f['family']:22} {os.path.basename(p):34} weight {i['weight']:8} "
+                  f"VI {'có' if i['vietnamese'] else 'KHÔNG'}  {lic or 'không ghi giấy phép'}")
+            if vi and not i["vietnamese"] and not x.get("style") == "italic":
+                errs.append(f"{role} {f['family']}: file {os.path.basename(p)} thiếu chữ Việt {i['vi_missing']}")
+            if not ok_lic:
+                errs.append(f"{role} {f['family']}: giấy phép chưa xác minh dùng thương mại ({lic or 'file không ghi'}); "
+                            f"không dùng cho phim, chọn font OFL / Apache")
+    for e in errs:
+        print("  LỖI " + e)
+    print(f"{len(errs)} lỗi" + ("" if errs else ": font đạt, khoá được art direction"))
+    sys.exit(1 if errs else 0)
+
+
 def run(P, args):
     sys.stdout.reconfigure(encoding="utf-8")
+    if args[:1] == ["check"] and P is not None:
+        return check(P)
     if not args or args[0] not in ("find", "get"):
         sys.exit(__doc__)
     o = _opts(args[1:])
