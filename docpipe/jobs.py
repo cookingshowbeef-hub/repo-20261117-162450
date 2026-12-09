@@ -266,8 +266,10 @@ def build(P, gid):
     per = (skills.get("per_graphic") or {}).get(gid, {})
     new_film = is_direction(P) or art_direction(P) is not None          # V3 Native: fonts by role from the Art Direction
     g, design_req = style_gfx(P, roles=new_film, report=True)
-    probs += [f"DESIGN_REQUEST {r} (the Art Direction decides it: no old style is used in its place)" for r in design_req]
-    probs += [f"{w}: {m}" for w, m in lock_state(P) if w == "GFX_CHANGED_AFTER_LOCK"]
+    # missing Art Direction tokens / an unrecorded change: a DESIGN task (the manifest and the worker brief are still made,
+    # the style frame may be designed), never missing data; only the production render waits (design_gate below)
+    style_gate = [f"DESIGN_REQUEST: {r} (the Art Direction decides it, in gfx_skills.json: no old style is used in its place)" for r in design_req]
+    style_gate += [f"{w}: {m}" for w, m in lock_state(P) if w == "GFX_CHANGED_AFTER_LOCK"]
     film_dir = None                                  # only what a graphics worker needs of the Film Direction: the look + this chapter
     if is_direction(P):
         fd_notes = P.cfg.get("notes") or {}
@@ -291,14 +293,17 @@ def build(P, gid):
         if det.get("locked") and det.get("drift_s") not in (None, 0, 0.0) and abs(det["drift_s"]) > 0.05:
             det["warning"] = f"locked at {t} s, the words now put it at {round(t - det['drift_s'], 2)} s (kept; change it in the creative file if meant)"
         cues[label], cue_detail[label] = t, det
-    design_gate = []                                 # blocks the production render only, never the manifest or the style frame
+    design_gate = list(style_gate)                   # blocks the production render only, never the manifest or the style frame
     if level == 3 and not cre.get("animation"):
         design_gate.append(f"custom hero (level 3) without creative.animation: Claude writes {os.path.relpath(cre_p, P.root)} (animation, cues, fixes); the engine does not invent it")
     q, qblock, qwarn = quality(P, gid, row, cre)
     design_gate += qblock
     if design_gate:                                  # NEEDS_DESIGN / no style frame / no design QA -> a design task, not a dead end
         q["blocking"] = design_gate
-        q["design_task"] = (f"design {gid} (L{q['level']}): write/fix the composition ({os.path.relpath(entry, P.root) if entry else 'src/custom/<Film>.jsx'}),"
+        q["design_task"] = (("first complete the Art Direction in 04_Scripts_Code/gfx_skills.json (palette, \"design\" tokens, fonts; a change after"
+                             " its lock: doc.py <prj> style lock gfx --note ...), then write src/style.json (doc.py <prj> style shows what is missing); "
+                             if style_gate else "") +
+                            f"design {gid} (L{q['level']}): write/fix the composition ({os.path.relpath(entry, P.root) if entry else 'src/custom/<Film>.jsx'}),"
                             f" render ONE still as the style frame -> 06_Graphics/styleframes/{gid}_<name>.png"
                             f" (OV_OUT=<dir> node render_ov.mjs stills {gid}, or qa_frames.mjs), look at it, then"
                             f" doc.py <prj> job {gid} --design-qa PASS|FAIL --checks ...; no MOV until the design QA passes")
