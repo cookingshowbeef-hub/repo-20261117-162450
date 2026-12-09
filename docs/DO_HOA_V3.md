@@ -92,6 +92,7 @@ Remotion là chính. HyperFrames chỉ là thử nghiệm (`docs/archive/GFX_V3_
 - Adapter: `python -m docpipe.gfx_engines render <job.json>` (một GraphicsJob cho cả hai engine, không ghi đè file, tự verify codec/alpha/số khung).
 - HyperFrames không có probe chữ: lấy khung QA từ MOV bằng `gfx_engines frames <mov> <dir> <id> <kind> --like <frames.json của bản Remotion>`, rồi xem bằng mắt.
 - Pilot Jakarta: Remotion nhanh hơn 1,5–1,9 lần; HyperFrames ít RAM hơn ~20% với hero SVG. Import Premiere cho MOV HyperFrames chưa kiểm.
+- Ảnh trong SVG `<image>`/`<pattern>` phải qua `useImagesReady` (hoặc `<Img>` của Remotion khi ở ngoài SVG). Bằng chứng: T002, 513/528 khung khác, khung 3 mất nền.
 
 ## 10. Định hướng thiết kế (gộp từ GFX_DIRECTIONS.md, 08/12/2026)
 

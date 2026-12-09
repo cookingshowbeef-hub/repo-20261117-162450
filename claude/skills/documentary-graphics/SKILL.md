@@ -72,6 +72,7 @@ Skill chỉ cho năng lực, công cụ, chuẩn chất lượng và kỹ thuậ
   - không có con số hay cơ chế nào ngoài kịch bản và FACT_CHECK.
 - Chỉ đổi màu, font hay gradient thì **không** tính là style mới.
 - Không đạt thì ghi `NEEDS_REVIEW` cùng lý do.
+- Ảnh trong SVG `<image>`/`<pattern>` hoặc `<img>` thường phải qua `useImagesReady` (`lib/imgready.js`); ngoài SVG thì dùng `<Img>` của Remotion. Không có thì 6 tab render chụp khung trước khi ảnh tải xong (T002: B01 mất nền ở khung 2–5).
 
 ## 4. Token
 - **Thứ tự đọc:**
