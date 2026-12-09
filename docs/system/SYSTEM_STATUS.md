@@ -1,5 +1,7 @@
 # Trạng thái hệ thống (07/12/2026)
 
+> Cập nhật 08/12/2026 (T001 bridge): đánh dấu các lỗi cấu hình đã sửa.
+
 Chỉ ghi nhận, không sửa. Số token lấy từ `side-session-notes/.../gfx_v3_implementation.md`, `b01_quality_pass.md` và `_tests/01. Yellowstone.../TEST_REPORT.md`. Quy đổi input-eq = cache write ×1,25 + cache read ×0,1 + output ×5.
 
 ## 1. Token và hiệu năng (chỉ số đã đo)
@@ -49,10 +51,10 @@ Chỉ ghi nhận, không sửa. Số token lấy từ `side-session-notes/.../gf
 - Hai đường NLE (premiere.py 380 dòng, resolve.py 894 dòng) cùng dựng một cut.
 
 **Cấu hình xung đột / sai**
-- `DOCPIPE_LIBRARY` mặc định trong `ctx.py` trỏ `Y:\Data...` sai thư mục (HANDOVER Jakarta); `templates/code/audio_spec.py` cũng ghi cứng `Y:\Data`.
-- `resolve.js` nhắc `docpipe/gfxreport.py` và `06_Graphics/render/gfx_report.json` — file `gfxreport.py` **không tồn tại** (thành phần chết/chưa làm).
+- `DOCPIPE_LIBRARY` mặc định trong `ctx.py` trỏ `Y:\Data...` sai thư mục (HANDOVER Jakarta); `templates/code/audio_spec.py` cũng ghi cứng `Y:\Data`. — **ĐÃ SỬA 08/12** (`docpipe/ctx.py:50` trỏ `Y:\Data Footage\Discovery\nguồn`; `templates/code/audio_spec.py:3` dùng `DOCPIPE_LIBRARY`)
+- `resolve.js` nhắc `docpipe/gfxreport.py` và `06_Graphics/render/gfx_report.json` — file `gfxreport.py` **không tồn tại** (thành phần chết/chưa làm). — **ĐÃ SỬA 08/12** (`templates/remotion/src/lib/resolve.js:4-5`; grep `templates/remotion/src`, `docpipe`, `tools`: 0 khớp)
 - Luật mật độ: memory `graphics-density` ghi 2,5–3/phút; `netflix-cold.json` đã thêm [1,8; 3,0] (V3, chưa commit).
-- `requirements.txt` thiếu rasterio (geo_assets cần).
+- `requirements.txt` thiếu rasterio (geo_assets cần). — **ĐÃ SỬA 08/12** (`requirements.txt:12-13` đã thêm `rasterio==1.4.3` và `fonttools==4.55.3`)
 
 **Đường dẫn cứng**
 - `tools/overnight.py` dòng 47, 48, 431: `D:\4. bot...`.
@@ -60,7 +62,7 @@ Chỉ ghi nhận, không sửa. Số token lấy từ `side-session-notes/.../gf
 - `docpipe/resolve.py`: `C:\ProgramData\Blackmagic`.
 
 **Phụ thuộc mong manh / không dùng**
-- node_modules Remotion của **mọi** phim + Yellowstone là junction/symlink tới `01. Bí mật Rừng Amazon/motion_v/remotion/node_modules`: xóa/di chuyển phim 01 làm hỏng render toàn hệ thống. `templates/remotion/node_modules` chưa được cài.
+- node_modules Remotion của **mọi** phim + Yellowstone là junction/symlink tới `01. Bí mật Rừng Amazon/motion_v/remotion/node_modules`: xóa/di chuyển phim 01 làm hỏng render toàn hệ thống. `templates/remotion/node_modules` chưa được cài. — **ĐÃ SỬA 08/12** (`templates/remotion/node_modules` đã cài thật với 149 mục; `docpipe/newproject.py:17-20` ưu tiên `$DOC_NODE_MODULES` → `templates/remotion/node_modules` trước fallback phim 01; junction các phim cũ giữ nguyên)
 - gsap INSTALLED_NOT_USED; openai cài nhưng cấm cho ảnh; vox-director không liên quan.
 
 **Context thừa**

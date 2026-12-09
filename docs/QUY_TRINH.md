@@ -254,7 +254,7 @@ python doc.py 12 audio final      # final_mix.wav ở −14 LUFS
 - **Độ phủ và mức nhạc theo `rules.music_coverage` / `music_under_voice_db` của style**; `audio` và `lint` in độ phủ so với mục tiêu. Tính chất nhạc (nhạc cụ, bpm) cho prompt Suno lấy từ `notes.music` của style. Với `netflix-cold`: **nhạc gần như liên tục, khoảng 15 dB dưới giọng**, ≥ 85% thời lượng lời dẫn có nhạc. Bản Oymyakon đầu chỉ có 65% ở −21 dB và bị chê là "thiếu".
 - Nhạc đổi theo bước ngoặt của câu chuyện. Im lặng chỉ dùng như một nhịp có chủ ý.
 - Tiếng nền (động cơ, gió) phải nhỏ: động cơ diesel đặt khoảng −42 dB. Bản đầu của Oymyakon bị chê "động cơ quá to".
-- Kho nhạc: `02. Giọng đọc & Âm thanh - Voice & Audio\03. Nhạc nền Phim tài liệu - BGM Tracks` (danh mục `DANH_MUC_KHO_NHAC_BGM.md`, bản sao trên `Y:\Data Footage\Discovery\Kien\BGM_NoCopyright` là nơi `audio` chép file). Tiếng động: 1001 Sound Effects trên `Y:` và Freesound CC0.
+- Kho nhạc: `02. Giọng đọc & Âm thanh - Voice & Audio\03. Nhạc nền Phim tài liệu - BGM Tracks` (danh mục `DANH_MUC_KHO_NHAC_BGM.md`, bản sao trên `Y:\Data Footage\Discovery\nguồn\BGM_NoCopyright` là nơi `audio` chép file). Tiếng động: 1001 Sound Effects trên `Y:` và Freesound CC0.
 
 ## 8. Dựng lên Adobe Premiere Pro (phim mới, mặc định từ 11/2026)
 

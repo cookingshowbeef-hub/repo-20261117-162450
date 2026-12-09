@@ -81,7 +81,7 @@ Tạo `%USERPROFILE%\.docpipe\settings.env`. Hỏi người dùng từng đườ
 # Paths for the documentary pipeline on this machine. One NAME=value per line.
 DOCPIPE_PROJECTS=D:\4. bot\documentary\04. Dự án đang Edit - Active Projects     # nơi để các phim (doc.py new tạo phim ở đây)
 DOCPIPE_BGM=D:\4. bot\documentary\02. Giọng đọc & Âm thanh - Voice & Audio\03. Nhạc nền Phim tài liệu - BGM Tracks   # có bgm_vault_catalog.json (music lib)
-DOCPIPE_LIBRARY=Y:\Data Footage\Discovery\Kien                                   # có BGM_NoCopyright và SFX_Vault (audio chép nhạc/tiếng động từ đây)
+DOCPIPE_LIBRARY=Y:\Data Footage\Discovery\nguồn                                   # có BGM_NoCopyright và SFX_Vault (audio chép nhạc/tiếng động từ đây)
 RESOLVE_MCP_DIR=C:\Users\<tên>\davinci-resolve-mcp                               # tùy chọn (bước 7)
 ```
 
