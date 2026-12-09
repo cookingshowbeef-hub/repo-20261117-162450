@@ -50,7 +50,11 @@ from docpipe.ctx import PROJECTS as ACTIVE, setting  # noqa: E402  (DOCPIPE_PROJ
 def find(name):
     if os.path.isdir(name):
         return name
-    hits = [d for d in os.listdir(ACTIVE) if d == name or d.startswith(name + ".") or d.startswith(name + " ") or name.lower() in d.lower()]
+    dirs = os.listdir(ACTIVE)
+    # exact name or number prefix ("21" -> "21. ...") wins over a substring ("21" in "(21 Phút)")
+    hits = [d for d in dirs if d == name or d.startswith(name + ".") or d.startswith(name + " ")]
+    if not hits:
+        hits = [d for d in dirs if name.lower() in d.lower()]
     if len(hits) != 1:
         sys.exit(f"project {name!r}: {'not found' if not hits else 'ambiguous: ' + ', '.join(hits)}")
     return os.path.join(ACTIVE, hits[0])
