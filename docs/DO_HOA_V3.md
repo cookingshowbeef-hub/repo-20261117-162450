@@ -1,6 +1,36 @@
-# Đồ họa V3: thiết kế trước, code sau (chặng 3)
+# Đồ họa V3: thiết kế trước, code sau (chặng 3a)
 
 Áp dụng cho phim mới có `06_Graphics/remotion/src/lib/resolve.js` (template V3). Phim cũ giữ nguyên cách cũ.
+
+## 0. Ai làm gì (người dùng chốt 09/12/2026)
+
+**Antigravity làm đồ họa, Claude (Opus) duyệt.** Người vẽ không tự duyệt. Lý do: ở phim 22 Panama, session Sonnet tự vẽ và tự chấm design QA PASS, kết quả là 34 cảnh explainer phẳng phủ kín khung. Mẫu T010 do Antigravity code theo brief của Claude, qua 3 vòng duyệt, thì đạt.
+
+| Ai | Làm |
+|---|---|
+| Claude (Opus, chặng 3a) | Chốt Art Direction theo footage (`style lock gfx`); lập kế hoạch đồ họa (`overlay_spec.py`, hero spec mục 2 và 4); viết [LỆNH] bridge; tự kiểm file, khung hình và ảnh ghép trên máy; viết [REVIEW]; ghi `job <id> --design-qa` với tư cách người duyệt |
+| Antigravity | Code (`src/custom/`, biến thể trong family có sẵn), render, `qa_frames`, ảnh ghép trên footage thật, báo cáo kèm bằng chứng |
+| Người dùng | Duyệt bằng mắt vòng 1 (mẫu chính). Đây là điểm dừng duy nhất của chặng 3a trong chuỗi tự động |
+
+**Hai vòng:**
+1. **Vòng 1:** 5–8 mẫu đại diện cho các loại đồ họa dùng nhiều nhất, cộng title, chapter và lower third. Mỗi mẫu có style frame, ảnh ghép trên footage thật và sheet 6 khung. Claude duyệt trước, rồi người dùng duyệt.
+2. **Vòng 2:** phần còn lại theo cùng chuẩn, rồi `doc.py <prj> gfx` render MOV production. Claude kiểm theo mẫu (mỗi loại một graphic và mọi graphic có số liệu hoặc địa danh), rồi ghi design QA.
+
+**Mỗi [LỆNH] đồ họa phải có** (mẫu: `_bridge/entries/T010_lenh.md`, `T013_lenh.md`):
+- Bối cảnh phim, Art Direction đã khoá (palette, font theo vai trò). Token cản thiết kế thì Antigravity đề xuất, Claude khoá lại bằng `--note`.
+- Chuẩn tham chiếu bằng hình (mẫu đã duyệt như `_bridge/tests/T010/out/`), kèm lỗi cần tránh nếu có.
+- Từng graphic: id và thời gian trong overlays.json, câu lời dẫn theo id, điều người xem cần *thấy*, plate footage **Location Verified** đã được Claude xem khung, dữ liệu thật dùng được (DEM/OSM/S2 qua `tools/geo_assets.py`, ảnh Commons [LV]).
+- Số liệu chỉ lấy từ lời dẫn và `FACT_CHECK.md`. Ghi rõ những gì không được hàm ý.
+- Nơi được ghi: kind mới (`<phim>2_*`) khi làm lại, không sửa kind mà timeline cũ đang dùng. Render thử vào `_bridge/tests/T0nn/out/` qua `DOC_OUT` / `OV_OUT`.
+- Đầu ra và 5 câu tự đánh giá như T008. Danh sách không được làm.
+
+**Claude duyệt thật, không duyệt hình thức:**
+- mở khung hình và ảnh ghép;
+- so với mẫu chuẩn;
+- kiểm chữ có chép lại lời dẫn không, có che chủ thể không, có hòa với footage không, có chiều sâu và chất liệu không;
+- kiểm số liệu và địa danh.
+
+FAIL thì [REVIEW] ghi rõ việc cần sửa cho từng graphic. Tối giản chỉ được ở L1 (title, lower, chapter, end) khi có chủ đích.
 
 ## 1. Ba nhóm, ba mức sản xuất
 

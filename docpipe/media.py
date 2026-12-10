@@ -9,7 +9,9 @@
   doc.py <prj> sheets                           rebuild the photo contact sheets (topic#n codes) -> 03_Images/commons/sheets/
   doc.py <prj> freesound list "query" [min_s max_s] | get <name> <id>    CC0 sounds -> 07_Audio/freesound/
 Keys come from the environment or the engine tools and are never printed. Location rule: a clip's "where" is what it may honestly
-stand for; "generic" clips are never captioned as a named place.
+stand for. Verified (file name / source metadata names the place AND the frame fits) -> --where "<Place>"; representative
+or unverified -> "generic" (unverified also " ~ (unverified: why)"); a folder name is never evidence; footage from another
+country never stands for a named place. "generic" clips are never captioned as a named place (docs/PICKER_SONNET.md).
 """
 import json, os, re, sys, time
 import numpy as np, cv2, requests

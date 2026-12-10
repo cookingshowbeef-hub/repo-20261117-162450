@@ -30,7 +30,8 @@ Hướng dẫn ngắn để làm phim Discovery bằng engine `doc.py`. Chi ti�
 - **Font theo vai trò** display / body / editorial / data, do art direction chọn theo chủ đề phim (`gfx_skills.json "fonts"`, không chép bộ font của preset), ghi vào `src/style.json`; mọi component đọc cùng một nguồn.
 - **L3/L4 trước animation:** style frame `06_Graphics/styleframes/<id>_*.png` → `doc.py <prj> job <id> --design-qa PASS|FAIL --checks ... [--kind <composition>]`. QA gắn với dấu vân tay (kind, component, props, style, font, asset, style frame): đổi thiết kế là `STALE_DESIGN_QA`, cần style frame + QA mới; chỉ thêm chuyển động thì `job <id> --animation-only "ghi chú"`. Chỉ MOV production bị chặn; job, task thiết kế và style frame vẫn làm được.
 - **Graphic đơn giản** (tiêu đề, lower third, thẻ số liệu dùng kit có sẵn): khai báo trong `overlay_spec.py`, rồi chạy `doc.py <prj> overlays` và `doc.py <prj> gfx`. Gom chung, không cần worker.
-- **Hero / graphic phức tạp:**
+- **Ai làm (từ 09/12/2026):** Antigravity code và render qua bridge, Claude (Opus) viết [LỆNH] và duyệt, người dùng duyệt vòng mẫu. Xem `docs/DO_HOA_V3.md` mục 0. Design QA do Claude ghi với tư cách người duyệt, không do người vẽ tự chấm.
+- **Hero / graphic phức tạp** (cách cũ bằng Lean Worker, chỉ dùng khi Antigravity không chạy được và người dùng đồng ý):
   1. Director viết `06_Graphics/jobs/<id>.creative.json` (animation, cues theo cụm chữ của lời dẫn, fixes, style_frame, limits).
   2. Viết yêu cầu vào một file `task.md`.
   3. Chạy:

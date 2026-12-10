@@ -17,10 +17,10 @@ Engine nằm ở `D:\4. bot\documentary\06. Kịch bản & Công cụ Code - Scr
 | Film Direction, preset, chỉnh style | `docs/STYLES.md` (cách viết Film Direction: `docs/NHAN_KICH_BAN.md`) |
 | Thiết kế đồ họa theo phong cách tham khảo, tải font theo tên | skill `doc-gfx-styles` |
 | Chọn skill đồ họa (cutaway, bản đồ, cơ chế khoa học...), kit kỹ thuật chuyển động, cấp L1–L4, font theo vai trò | skill `documentary-graphics` (đọc `SKILL_REGISTRY.json` trước; phim mới chỉ đi V3: family hoặc composition riêng) |
-| Chọn b-roll bằng agent | `docs/PICKER_SONNET.md` |
+| Chọn b-roll bằng agent; xác minh địa danh (Verified / Representative / Unverified, tên thư mục không phải căn cứ) | `docs/PICKER_SONNET.md` |
 | Vẫn thiếu b-roll: clip AI Muse (dự phòng) | `docs/QUY_TRINH.md` mục 3, "Thiếu b-roll" |
-| Chặng 3: kế hoạch hình | `docs/KE_HOACH_HINH.md` |
-| Chặng 3: đồ họa V3 (family, thiết kế trước, hero spec, định hướng, QA nhiều khung) | `docs/PRODUCTION_QUICKSTART.md` mục 2, rồi `docs/DO_HOA_V3.md` |
+| Chặng 3a/3b: kế hoạch hình | `docs/KE_HOACH_HINH.md` |
+| Chặng 3a: đồ họa V3 (Antigravity làm qua bridge, Claude viết lệnh và duyệt; family, hero spec, QA nhiều khung) | `docs/DO_HOA_V3.md` mục 0, rồi `docs/PRODUCTION_QUICKSTART.md` mục 2; bridge: `AGENT_BRIDGE.md` mục 2 |
 | Bảo trì phim cũ (01–20, component legacy) | `docs/QUY_TRINH.md` mục "Phim cũ" |
 | Mở timeline, góp ý, lỗi Premiere/Resolve/engine | `docs/TIMELINE_VA_BAI_HOC.md` |
 | Duyệt phim | `docs/QC_CHECKLIST.md` |
@@ -122,7 +122,7 @@ Nhận kịch bản (kể cả khi người dùng chỉ gửi mỗi file) thì *
    Chạy `doc.py intake --check phieu.json` tới 0 lỗi.
 3. Cho người dùng xem phiếu, bản xem trước `phieu_art_direction.md` (Film Direction Preview + Art Direction) và ảnh mẫu.
 4. Hỏi **2 lượt AskUserQuestion**:
-   - lượt 1: ngôn ngữ, **Film Direction** (duyệt / chỉnh / dùng preset nếu người dùng muốn), **Art Direction** (duyệt toàn bộ / để chặng 3 chọn; chỉnh từng phần qua Other), cách chạy now/chain/overnight;
+   - lượt 1: ngôn ngữ, **Film Direction** (duyệt / chỉnh / dùng preset nếu người dùng muốn), **Art Direction** (duyệt toàn bộ / để chặng 3a chọn; chỉnh từng phần qua Other), cách chạy now/chain/overnight;
    - lượt 2: giọng (id AI33), tựa và thư mục, lời dẫn keep/light, chi phí (stock trả phí + ngân sách nhạc).
 5. Ghi câu trả lời vào `phieu.json`, chạy `doc.py new --intake` (Film Direction vào `style.json`, Art Direction vào `gfx_skills.json`, cả hai `"status": "proposal"`), `doc.py <prj> style lock`, rồi làm theo "Cách chạy".
 
@@ -136,13 +136,15 @@ Phim 13 làm trọn trong một session tốn ~70–110% hạn mức 5 giờ c�
 |---|---|---|---|---|
 | **1. Kịch bản + giọng** | Opus | `PHIEU_PHIM.md`, kịch bản và file style của người dùng, `QUY_TRINH.md` mục 0–2, `film.json` của phim mẫu | Film Direction còn trống hoặc có brief → viết `style.json` (`NHAN_KICH_BAN.md`) + `style lock`, viết `Narration.md`, `film.json` (sections, `hold_after`), `FACT_CHECK.md`, `voice`, `timeline` | `01_Voice/narration.json`, `05_Renders/timeline.json` |
 | **2. Hình** | Sonnet | `media_spec.py`, `01_Voice/narration.json` (chỉ id + câu), `PICKER_SONNET.md` | `search` từng bộ, `mini_sheets.py`, `commons`, giao agent Sonnet chọn, `fetch`; sau `edit`, `muse gaps` liệt kê khối thiếu hình; tìm lại nguồn thật, vẫn không đủ tốt thì clip Muse qua `muse add/keep` (dự phòng, chỉ trong app) | `02_B-Roll/candidates/picks.json` đủ hình; `03_Images/commons/sheets/usable.md`; tóm tắt của agent ghi vào bàn giao |
-| **3. Dựng** | Sonnet | bàn giao chặng 2, `narration.json`, `picks.json`, `KE_HOACH_HINH.md`, style đồ họa trong `PHIEU_PHIM.md` (skill `doc-gfx-styles`, `lemo_styles.py show <slug>`), `overlay_spec.py`/`audio_spec.py` của phim mẫu | `visuals.py` + `gen_template.py`, `lint` → `build`, `overlays`, `gfx stills` → `gfx`, `music make`/`music lib`, `audio_spec.py`, `audio final`, `premiere` (phim cũ: `review`) | `05_Renders/premiere/timeline*.xml` mới nhất đã parse bằng minidom, không thiếu file |
+| **3a. Đồ họa** (Antigravity làm, Claude duyệt) | Opus (duyệt) | bàn giao chặng 2, `narration.json`, `picks.json` + `picker_notes.md` (clip Location Verified), `usable.md`, `FACT_CHECK.md`, `KE_HOACH_HINH.md`, `DO_HOA_V3.md` mục 0 | Claude: chốt Art Direction theo footage (`style lock gfx`), kế hoạch đồ họa trong `overlay_spec.py`, viết [LỆNH] bridge (vòng 1: mẫu chính trên footage thật → người dùng duyệt; vòng 2: phần còn lại + `doc.py <prj> gfx`), tự kiểm khung hình rồi [REVIEW] và ghi design QA. Antigravity: code, render, QA | mọi MOV đồ họa đã render, design QA PASS do Claude ghi, người dùng đã duyệt vòng 1 |
+| **3b. Dựng** | Sonnet | bàn giao chặng 3a, `narration.json`, `picks.json`, `KE_HOACH_HINH.md`, `audio_spec.py` của phim mẫu | `visuals.py` + `gen_template.py`, `lint` → `build`, `music make`/`music lib`, `audio_spec.py`, `audio final`, `premiere` (phim cũ: `review`). Không vẽ hay sửa đồ họa | `05_Renders/premiere/timeline*.xml` mới nhất đã parse bằng minidom, không thiếu file |
 | **4. Góp ý** (mỗi vòng một session) | Sonnet | `TIMELINE_VA_BAI_HOC.md`, file `.edl` hoặc lời góp ý, `REVIEW_NOTES.md` | `notes`, sửa spec, `build`, `review` | `timeline_vN` mới (bản cũ giữ nguyên) |
 
 - Cột Model là gợi ý khi mở session chặng: chạy đêm và session điều phối tự đặt model; session người dùng tự mở thì nhắc một dòng.
-- Chặng 3 nặng nhất. Nếu cần, tách tiếp:
-  - **3a** (đồ họa + nhạc): chạy song song được với chặng 2, vì chỉ cần `timeline.json`;
-  - **3b** (kế hoạch hình, build, review).
+- **Đồ họa: Antigravity làm, Claude duyệt bằng model cao hơn (người dùng chốt 09/12/2026).** Lý do: phim 22 Panama, session Sonnet tự vẽ và tự chấm design QA, ra 34 cảnh explainer phẳng; mẫu T010 do Antigravity code theo brief của Claude thì đạt.
+  - Claude ở chặng 3a không viết code đồ họa và không chấm thiết kế do chính mình vẽ. Người vẽ không tự duyệt.
+  - Antigravity không chạy hoặc cửa sổ không mở được: ghi `## Chờ người dùng` rồi dừng 3a. Không tự vẽ thay; `tools/lean_worker.py` chỉ dùng khi người dùng đồng ý.
+  - Nhạc (`music make` / `music lib`) không cần đồ họa: chặng 3b làm được trong lúc chờ Antigravity.
 
 **Bàn giao**
 - Cuối mỗi chặng, ghi `05_Renders/HANDOVER.md` trong dự án, tối đa ~20 dòng. Nội dung:
@@ -173,7 +175,7 @@ Phim 13 làm trọn trong một session tốn ~70–110% hạn mức 5 giờ c�
 
 ## Tiết kiệm token
 
-- Opus chỉ cho chặng 1 và sửa engine; chặng 2–4 và subagent dùng Sonnet 5.5 (`CLAUDE_CODE_SUBAGENT_MODEL`), chọn model khi mở session, không đổi giữa chừng.
+- Opus cho chặng 1, chặng 3a (viết lệnh và duyệt đồ họa) và sửa engine; chặng 2, 3b, 4 và subagent dùng Sonnet 5.5 (`CLAUDE_CODE_SUBAGENT_MODEL`), chọn model khi mở session, không đổi giữa chừng.
 - Subagent mỗi con một việc, trả ≤ 10 dòng. Trả lời ngắn, không dán lại file, output hay lời dẫn.
 - Đọc ít: `tail` / `grep` / `wc -l`, không `ls` thư mục ứng viên, không tự mở bảng ảnh lớn (agent Sonnet theo `docs/PICKER_SONNET.md`, `tools/mini_sheets.py`).
 - Lệnh lâu (`commons`, `search`, `fetch`, `gfx`, `review`) chạy nền, không poll. `lint` gom mọi lỗi trước `build`.

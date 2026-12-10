@@ -7,6 +7,20 @@ Chuẩn bị trước khi giao:
 - `python doc.py <prj> commons` để có `03_Images/commons/sheets/<topic>.jpg`.
 - Có thể giao nhiều agent cùng lúc, mỗi agent một bộ; chúng chỉ ghi vào `picks.json` qua lệnh `pick`, mỗi lệnh ghi thêm, không xóa.
 
+## Xác minh địa danh (mọi nguồn: Pexels, Pixabay, thư viện footage riêng)
+
+Mỗi clip được chọn thuộc đúng một trong ba mức. Các mức ghi bằng chính `pick` và trường `where` sẵn có:
+
+| Mức | Khi nào | Ghi thế nào | Được dùng |
+|---|---|---|---|
+| **Location Verified** | Tên file hoặc slug/metadata nguồn ghi đúng địa danh **và** hình khớp: thấy được công trình, địa hình hay chi tiết nhận ra được | `--where "<Địa danh>"` | Cho câu, lower third hay bản đồ nói đúng địa danh đó |
+| **Representative B-roll** | Chỉ minh họa ý chung (rừng mưa, đồi chè, bãi biển, mưa) | `generic` | Cho câu nói ý chung. Không bao giờ đặt dưới tên một địa danh |
+| **Location Unverified** | Chưa có căn cứ: chỉ có tên thư mục, tên file mơ hồ, hoặc hình không đủ để nhận ra | `generic`, mô tả kết thúc bằng ` ~`, ghi chú `(unverified: <lý do>)` | Như Representative, và chỉ khi trong hình không có gì mâu thuẫn |
+
+- **Tên thư mục không phải căn cứ.** Thư viện riêng thường xếp clip theo thư mục địa danh, và cột `where` trong `clips.tsv` / `index.json` lấy từ tên thư mục. Coi cột đó là Unverified cho đến khi tên file hoặc hình xác nhận.
+- **Clip quay ở nước khác** (tên file ghi nơi khác, hoặc thấy chữ, biển báo, kiến trúc, loài vật của nước khác) không bao giờ minh họa một địa danh cụ thể. Nó chỉ được lấp câu thật sự chung, khi không có gì trong hình làm người xem hiểu sai. Ghi `(filmed in <nơi>)`.
+- Nghi ngờ thì hạ một mức. Thà để câu nói về địa danh dùng ít clip đúng hơn là dùng clip sai.
+
 Phiên chính đọc kết quả tóm tắt và ghi vào `HANDOVER.md`. Nếu nghi một lựa chọn, hỏi lại agent đó bằng SendMessage thay vì tự mở ảnh.
 
 ## Mẫu yêu cầu: b-roll
@@ -27,9 +41,12 @@ The film needs about one picture every 3.6 s, so most queries need 2-3 usable cl
    description and a note on why. Pick nothing for a query only when every tile breaks a rule in step 3 or is plainly off-topic.
 3. Reject outright: flags or signs of another country; visible text in the wrong language; logos or watermarks;
    blurred, low-detail or off-topic frames (e.g. a hotel room standing in for a classroom); close-up faces of children.
-4. Place rule: a clip is "generic" unless its slug in candidates.json names the place itself. Only then add --where "<Place>".
+4. Place rule (3 levels). VERIFIED: the slug in candidates.json names the place AND the frame fits it (a landmark, terrain or
+   detail you can recognise): add --where "<Place>". REPRESENTATIVE: the clip only shows the general idea: generic.
+   UNVERIFIED: no evidence (a look-alike, a vague slug): generic, " ~" and "(unverified: <why>)" in the note.
    A look-alike street is never captioned as the place. A clip whose slug names a place in another country (Istanbul, Lagos,
-   an Indian city) stays generic but gets " ~" and "(filmed in <place>)" in its note, so it is used only to fill.
+   an Indian city) is never used for a line naming a specific place: generic, " ~" and "(filmed in <place>)", only to fill
+   general lines where nothing on screen gives it away. In doubt, go one level down.
 5. Save the picks with the engine, one command per place (generic in one command):
    cd "<engine>" && python doc.py "<project>" pick px:123="short description" pb:45="short description"
    cd "<engine>" && python doc.py "<project>" pick px:678="Yakutsk street" --where "Yakutsk"

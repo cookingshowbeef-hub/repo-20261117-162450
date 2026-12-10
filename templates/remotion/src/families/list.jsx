@@ -10,7 +10,7 @@
 //   hierarchical  {title, root, children: [{text, children}]} a tree drawn from the root, branches growing on the beats
 import React from 'react';
 import {AbsoluteFill} from 'remotion';
-import {Env, Txt, Line, Backdrop, rgba, role, k, useT, W, H} from './kit';
+import {Env, Txt, Line, Backdrop, KickerRule, rgba, role, k, useT, W, H} from './kit';
 
 const beat = (at, i, a0, step = 0.7) => at[i] ?? a0 + i * step;
 const activeIdx = (t, at, n, a0) => { let j = -1; for (let i = 0; i < n; i++) if (t >= beat(at, i, a0)) j = i; return j; };
@@ -297,7 +297,7 @@ const DurationTicks = ({
       <div style={{position: 'absolute', left: 136, top: 68, width: 1180}}>
         {scope && (
           <div style={{display: 'flex', alignItems: 'center', gap: 12, marginBottom: 6}}>
-            <div style={{width: 4, height: 20, background: S.pal.accent, borderRadius: 2}} />
+            <KickerRule S={S} />
             <Txt S={S} r="label" at={a} color={accT} maxWidth={1120} maxLines={1} style={{textShadow: sh}}>{scope}</Txt>
           </div>
         )}

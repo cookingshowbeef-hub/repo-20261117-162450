@@ -105,4 +105,78 @@ const Stamp = ({S, dur, at, text = '', sub}) => {
   );
 };
 
-export const LOWER = {minimal: alias(Minimal), editorial: alias(Editorial), geographic: alias(Geographic), 'scientific-label': alias(ScientificLabel), stamp: Stamp};
+// C2 Lower Third (anchored-minimal): luxury minimalist world-label anchored to an OpenCV-tracked landmark point
+// via an igniting hairline, placing bare editorial typography in dark negative space with zero card/box clutter.
+const AnchoredMinimal = ({S, dur, at, name, role, kicker, track, anchor = [900, 540], side = 'left'}) => {
+  const t = useT(), a = at[0] ?? 0;
+  const cl = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
+  const accT = S.pal.accent_text || S.pal.accent;
+  const sh = `0 2px 16px ${rgba(S.pal.bg, 0.95)}, 0 1px 4px rgba(0,0,0,0.92), 0 0 28px ${rgba(S.pal.bg, 0.72)}`;
+
+  let ax = anchor[0], ay = anchor[1];
+  if (track && Array.isArray(track.pts) && track.pts.length) {
+    const fps = track.fps || 30;
+    const f = cl(t * fps, 0, track.pts.length - 1);
+    const i0 = Math.floor(f), i1 = Math.min(track.pts.length - 1, i0 + 1), fr = f - i0;
+    ax = track.pts[i0][0] + (track.pts[i1][0] - track.pts[i0][0]) * fr;
+    ay = track.pts[i0][1] + (track.pts[i1][1] - track.pts[i0][1]) * fr;
+  }
+
+  const pinU = k(t, a, a + 0.45, 0, 1, S.ease.out);
+  const lineU = k(t, a + 0.25, a + 1.05, 0, 1, S.ease.inout);
+  const txtU = k(t, a + 0.75, a + 1.45, 0, 1, S.ease.out);
+
+  // Place editorial text cleanly in left-lower negative space (clamped strictly inside 5% safe zone!)
+  const lx = side === 'left' ? 148 : 1340;
+  const ly = cl(ay + 156, 620, 790);
+  const kneeX = side === 'left' ? 548 : 1310;
+  const pulse = (t * 0.65) % 1;
+
+  return (
+    <Env S={S} dur={dur}>
+      {/* Localized soft shadow pool behind left-lower bare text only — rock stays 100% crisp */}
+      <div style={{
+        position: 'absolute', left: 0, top: ly - 120, width: 820, height: 360, opacity: txtU,
+        background: `radial-gradient(ellipse 74% 68% at 38% 54%, ${rgba(S.pal.bg, 0.66)} 0%, transparent 74%)`,
+      }} />
+
+      <svg width={W} height={H} style={{position: 'absolute', left: 0, top: 0}}>
+        {/* Tracked architectural beacon on landmark */}
+        <circle cx={ax} cy={ay} r={16 * pinU} fill={rgba(S.pal.accent, 0.16)} stroke={S.pal.accent} strokeWidth={2} opacity={pinU} />
+        <circle cx={ax} cy={ay} r={16 + 22 * pulse} fill="none" stroke={S.pal.accent} strokeWidth={1.2} opacity={pinU * (1 - pulse) * 0.7} />
+        <circle cx={ax} cy={ay} r={4.5} fill={S.pal.text} stroke={S.pal.bg} strokeWidth={1.6} opacity={pinU} />
+
+        {/* Igniting elbow hairline from tracked landmark to negative-space typography */}
+        <polyline
+          points={`${ax - 16},${ay} ${kneeX + 70},${ay} ${kneeX},${ly + 24} ${lx},${ly + 24}`}
+          fill="none" stroke={S.pal.text} strokeWidth={1.6} opacity={0.82}
+          pathLength={1} strokeDasharray={1} strokeDashoffset={1 - lineU}
+        />
+        {/* Crisp short accent vertical tick beside title */}
+        <line x1={lx} y1={ly + 24} x2={lx} y2={ly + 24 + 98 * txtU} stroke={S.pal.accent} strokeWidth={3} />
+      </svg>
+
+      {/* Bare purposeful editorial typography (no box/card!) */}
+      <div style={{
+        position: 'absolute', left: lx + 24, top: ly + 30, width: 560,
+        opacity: txtU, transform: `translateY(${(1 - txtU) * 10}px)`,
+      }}>
+        {kicker && (
+          <Txt S={S} r="label" at={a + 0.85} color={accT} maxWidth={540} maxLines={1} style={{fontSize: 20, textShadow: sh}}>{kicker}</Txt>
+        )}
+        <div style={{fontFamily: S.font.display, fontWeight: 700, fontSize: 64, color: S.pal.text, lineHeight: 1.06,
+          marginTop: 4, textShadow: sh, whiteSpace: 'nowrap'}}>
+          {name}
+        </div>
+        {role && (
+          <div style={{fontFamily: S.font.editorial, fontStyle: 'italic', fontSize: 28, color: rgba(S.pal.text, 0.88),
+            marginTop: 6, textShadow: sh, whiteSpace: 'nowrap'}}>
+            {role}
+          </div>
+        )}
+      </div>
+    </Env>
+  );
+};
+
+export const LOWER = {minimal: alias(Minimal), editorial: alias(Editorial), geographic: alias(Geographic), 'scientific-label': alias(ScientificLabel), stamp: Stamp, 'anchored-minimal': alias(AnchoredMinimal)};

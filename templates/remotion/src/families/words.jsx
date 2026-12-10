@@ -16,7 +16,7 @@
 //   definition             {term, pron, senses: [...], lang}  dictionary entry without a picture: term large, senses numbered
 import React from 'react';
 import {AbsoluteFill, Img} from 'remotion';
-import {Env, Txt, In, Line, Backdrop, Missing, assetUrl, rgba, role, k, useT, W, H} from './kit';
+import {Env, Txt, In, Line, Backdrop, Missing, KickerRule, assetUrl, rgba, role, k, useT, W, H} from './kit';
 import {PaperDefs, Grain} from '../lib/texkit';
 
 const pal2 = (S) => S.pal.second || S.pal.warm || S.pal.accent;
@@ -125,7 +125,7 @@ const DataReveal = ({S, dur, at, value, to, unit, from = 0, decimals = 0, of, co
         <div style={{position: 'absolute', left: 136, top: isotype.heroTop ?? 86, width: 1120}}>
           {scopeTxt && (
             <div style={{display: 'flex', alignItems: 'center', gap: 12, marginBottom: 10}}>
-              <div style={{width: 4, height: 22, background: S.pal.accent, borderRadius: 2, boxShadow: `0 0 12px ${rgba(S.pal.accent, 0.6)}`}} />
+              <KickerRule S={S} />
               <Txt S={S} r="label" at={a + 0.05} color={accT} maxWidth={1060} maxLines={1} style={{textShadow: sh}}>{scopeTxt}</Txt>
             </div>
           )}
@@ -396,7 +396,7 @@ const ElevationRuler = ({S, dur, at, title, scope, unit = 'm', max = 2500, step 
       <div style={{position: 'absolute', left: 120, top: 72, width: 920}}>
         {scope && (
           <div style={{display: 'flex', alignItems: 'center', gap: 12, marginBottom: 6}}>
-            <div style={{width: 4, height: 20, background: S.pal.accent, borderRadius: 2}} />
+            <KickerRule S={S} />
             <Txt S={S} r="label" at={a} color={accT} maxWidth={880} maxLines={1} style={{textShadow: sh}}>{scope}</Txt>
           </div>
         )}
@@ -640,7 +640,7 @@ const AreaCompare = ({S, dur, at, title, scope, unit = 'ha', items = [], note = 
       <div style={{position: 'absolute', left: 152, top: 72, width: 1400}}>
         {scope && (
           <div style={{display: 'flex', alignItems: 'center', gap: 12, marginBottom: 6}}>
-            <div style={{width: 4, height: 20, background: S.pal.accent, borderRadius: 2}} />
+            <KickerRule S={S} />
             <Txt S={S} r="label" at={a} color={accT} maxWidth={1360} maxLines={1} style={{textShadow: sh}}>{scope}</Txt>
           </div>
         )}
@@ -1195,7 +1195,7 @@ const EnvMeasure = ({S, dur, at, scope, title, splitAt, height, area, locale = '
       <div style={{position: 'absolute', left: 120, top: 64, width: 1020}}>
         {scope && (
           <div style={{display: 'flex', alignItems: 'center', gap: 12, marginBottom: 6}}>
-            <div style={{width: 4, height: 20, background: S.pal.accent, borderRadius: 2}} />
+            <KickerRule S={S} />
             <Txt S={S} r="label" at={a} color={accT} maxWidth={960} maxLines={1} style={{textShadow: sh}}>{scope}</Txt>
           </div>
         )}
@@ -1210,5 +1210,236 @@ const EnvMeasure = ({S, dur, at, scope, title, splitAt, height, area, locale = '
   );
 };
 
+// P2 Cinematic Cutaway: real rainforest canopy stays LIVE above the cut seam while multi-layered natural botanical
+// cross-section (built from real Sri Lanka foliage/bark/fern textures) opens vertically downward with 2.5D parallax,
+// animated volumetric dappled sunbeams attenuating with depth, and progressive layer illumination.
+const ForestCutaway = ({
+  S, dur, at, scope, title, cutY = 278, openAt = 1.4,
+  bgImage, midImage, fgImage, layers = [], note, lightLabel = 'Ánh sáng', track,
+}) => {
+  const t = useT(), a = at[0] ?? 0;
+  const sec = pal2(S), accT = accentTxt(S);
+  const sh = haloShadow(S);
+
+  if (!bgImage || !midImage) return <Env S={S} dur={dur}><Missing S={S} what="forest-cutaway natural texture plates (assets/t010)" /></Env>;
+
+  // Cutaway opens progressively downward from the tracked canopy line via ScanFront
+  const seamIn = k(t, a + 0.35, openAt, 0, 1, S.ease.out);
+  const openU = k(t, openAt, openAt + 1.45, 0, 1, S.ease.inout);
+  const scanY = cutY + (H - cutY) * openU;
+
+  // Subtle organic parallax synced gently to footage motion + slow 2.5D depth drift
+  const [tdx, tdy] = sampleTrackDelta(track, t);
+  const driftX = (t / Math.max(dur, 1)) * 28;
+  const pxBg = -driftX * 0.35 + tdx * 0.12;
+  const pxMid = -driftX * 0.85 + tdx * 0.25;
+  const pxFg = -driftX * 1.45 + tdx * 0.38;
+
+  // Determine which rainforest stratum is currently highlighted (0..3) for gentle light-led focus-context
+  const layerCues = layers.map((l, i) => at[i + 1] ?? (openAt + 1.4 + i * 1.35));
+  let actLayer = -1;
+  for (let i = 0; i < layers.length; i++) if (t >= layerCues[i]) actLayer = i;
+
+  // Slanted volumetric golden sunbeam shafts piercing directly through the canopy skylight gaps & visibly dying out with depth!
+  const sunShafts = [
+    {xTop: 430, wTop: 84, xBot: 635, wBot: 175, op: 0.56, reach: 0.84},
+    {xTop: 685, wTop: 64, xBot: 865, wBot: 138, op: 0.46, reach: 0.72},
+    {xTop: 775, wTop: 94, xBot: 1015, wBot: 205, op: 0.62, reach: 0.90},
+    {xTop: 1085, wTop: 74, xBot: 1285, wBot: 162, op: 0.50, reach: 0.78},
+  ];
+
+  return (
+    <Env S={S} dur={dur}>
+      {/* Live rainforest footage (aut_001) stays 100% VISIBLE above cutY! Soft dark gradient at very top for header legibility */}
+      <AbsoluteFill style={{background: `linear-gradient(180deg, ${rgba(S.pal.bg, 0.74)} 0%, ${rgba(S.pal.bg, 0.18)} 20%, transparent 34%)`}} />
+
+      {/* Multi-layered 2.5D natural botanical cutaway revealed progressively below scan front */}
+      {openU > 0.005 && (
+        <AbsoluteFill style={{
+          clipPath: `inset(0 0 ${(1 - openU) * ((H - cutY) / H) * 100}% 0)`,
+          opacity: cl(openU / 0.35, 0, 1),
+        }}>
+          {/* Depth Layer 1: Distant misty rainforest hinterland (0.35x parallax) */}
+          <div style={{position: 'absolute', inset: 0, transform: `translate3d(${pxBg.toFixed(1)}px, 0, 0) scale(1.04)`}}>
+            <Img src={assetUrl(bgImage)} style={{width: '100%', height: '100%'}} />
+          </div>
+
+          {/* Pass 1 (Behind hero canopy): Broad misty volumetric god-rays scattering down through canopy skylight gaps */}
+          <svg width={W} height={H} style={{position: 'absolute', left: 0, top: 0}}>
+            <defs>
+              <linearGradient id="p2SunRay" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={S.pal.text} stopOpacity="0.96" />
+                <stop offset="28%" stopColor={accT} stopOpacity="0.62" />
+                <stop offset="68%" stopColor={sec} stopOpacity="0.18" />
+                <stop offset="100%" stopColor={S.pal.bg} stopOpacity="0" />
+              </linearGradient>
+              <filter id="p2RayBlur" x="-25%" y="-25%" width="150%" height="150%">
+                <feGaussianBlur stdDeviation="16" />
+              </filter>
+            </defs>
+            <g opacity={openU} filter="url(#p2RayBlur)">
+              {sunShafts.map((shf, si) => {
+                const sway = Math.sin(t * 0.72 + si * 1.4) * 12;
+                const y0 = 150, y1 = 150 + (900 - 150) * shf.reach;
+                const d = `M${shf.xTop + sway},${y0} L${shf.xTop + shf.wTop + sway},${y0} L${shf.xBot + shf.wBot + sway * 1.3},${y1} L${shf.xBot + sway * 1.3},${y1} Z`;
+                return <path key={si} d={d} fill="url(#p2SunRay)" opacity={shf.op * (0.88 + 0.12 * Math.sin(t * 1.1 + si))} />;
+              })}
+            </g>
+          </svg>
+
+          {/* Depth Layer 2: Hero real-texture botanical emergent giants, continuous canopy, saplings, ferns & mossy boulders */}
+          <div style={{position: 'absolute', inset: 0, transform: `translate3d(${pxMid.toFixed(1)}px, 0, 0) scale(1.03)`}}>
+            <Img src={assetUrl(midImage)} style={{width: '100%', height: '100%'}} />
+          </div>
+
+          {/* Pass 2 (In front of hero canopy, pure alpha-safe warm sunlit shafts + floating mist motes — 100% ProRes 4444 safe!) */}
+          <svg width={W} height={H} style={{position: 'absolute', left: 0, top: 0}}>
+            <defs>
+              <linearGradient id="p2SunFront" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={S.pal.text} stopOpacity="0.44" />
+                <stop offset="36%" stopColor={accT} stopOpacity="0.26" />
+                <stop offset="76%" stopColor={accT} stopOpacity="0.06" />
+                <stop offset="100%" stopColor={accT} stopOpacity="0" />
+              </linearGradient>
+              <filter id="p2FrontBlur" x="-25%" y="-25%" width="150%" height="150%">
+                <feGaussianBlur stdDeviation="12" />
+              </filter>
+            </defs>
+            <g opacity={openU} filter="url(#p2FrontBlur)">
+              {sunShafts.map((shf, si) => {
+                const sway = Math.sin(t * 0.72 + si * 1.4) * 10;
+                const y0 = 335, y1 = 335 + (890 - 335) * shf.reach;
+                const xT = shf.xTop + (shf.xBot - shf.xTop) * 0.24 + sway;
+                const wT = shf.wTop * 0.72;
+                const d = `M${xT},${y0} L${xT + wT},${y0} L${shf.xBot + shf.wBot * 0.78 + sway * 1.2},${y1} L${shf.xBot + sway * 1.2},${y1} Z`;
+                return <path key={si} d={d} fill="url(#p2SunFront)" opacity={shf.op * 0.95} />;
+              })}
+            </g>
+            {/* Subtle illuminated humid mist motes drifting slowly inside the upper/mid sunbeams (fade out toward floor) */}
+            <g opacity={openU * 0.78}>
+              {Array.from({length: 36}).map((_, mi) => {
+                const sIdx = mi % sunShafts.length;
+                const shf = sunShafts[sIdx];
+                const u = ((t * 0.055 + (mi * 0.618034) % 1.0) % 1.0);
+                const y = 375 + u * 440;
+                const frac = (y - 150) / 750;
+                const x = shf.xTop + (shf.xBot - shf.xTop) * frac + ((mi * 29) % 100) / 100 * (shf.wTop + (shf.wBot - shf.wTop) * frac) + Math.sin(t * 0.9 + mi) * 14;
+                const depthFade = cl(1 - u, 0, 1) ** 1.4;
+                const r = 1.6 + (mi % 3) * 0.85;
+                return <circle key={mi} cx={x.toFixed(1)} cy={y.toFixed(1)} r={r} fill={S.pal.text} opacity={(0.55 * depthFade).toFixed(3)} />;
+              })}
+            </g>
+          </svg>
+
+          {/* Depth Layer 3: Foreground dark mossy framing trunk & hanging vines (1.45x parallax) */}
+          {fgImage && (
+            <div style={{position: 'absolute', inset: 0, transform: `translate3d(${pxFg.toFixed(1)}px, 0, 0) scale(1.06)`}}>
+              <Img src={assetUrl(fgImage)} style={{width: '100%', height: '100%'}} />
+            </div>
+          )}
+
+          {/* Soft atmospheric darkening along right editorial margin & bottom humus edge */}
+          <AbsoluteFill style={{background: `linear-gradient(90deg, transparent 62%, ${rgba(S.pal.bg, 0.74)} 80%, ${rgba(S.pal.bg, 0.92)} 100%)`}} />
+          <AbsoluteFill style={{background: `linear-gradient(180deg, transparent 84%, ${rgba(S.pal.bg, 0.88)} 100%)`}} />
+        </AbsoluteFill>
+      )}
+
+      {/* Glowing ScanFront opening seam & qualitative light-attenuation guide + layer anchor lines */}
+      <svg width={W} height={H} style={{position: 'absolute', left: 0, top: 0}}>
+        <defs>
+          <linearGradient id="p2LightBar" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={S.pal.text} stopOpacity="0.95" />
+            <stop offset="32%" stopColor={accT} stopOpacity="0.80" />
+            <stop offset="68%" stopColor={sec} stopOpacity="0.40" />
+            <stop offset="100%" stopColor={S.pal.bg} stopOpacity="0.12" />
+          </linearGradient>
+          <filter id="p2Glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5" /></filter>
+        </defs>
+
+        {/* Initial horizontal cut line tracing along live canopy horizon before opening downward */}
+        {openU < 0.96 && seamIn > 0.01 && (
+          <g opacity={seamIn * (1 - cl((openU - 0.85) / 0.11))}>
+            <line x1={120} y1={scanY} x2={120 + (W - 240) * seamIn} y2={scanY} stroke={accT} strokeWidth={8} opacity={0.35} filter="url(#p2Glow)" />
+            <line x1={120} y1={scanY} x2={120 + (W - 240) * seamIn} y2={scanY} stroke={S.pal.text} strokeWidth={2} />
+          </g>
+        )}
+
+        {/* Qualitative light attenuation vertical gradient bar (left margin — NO invented % numbers!) */}
+        {openU > 0.4 && (
+          <g opacity={cl((openU - 0.4) / 0.5)}>
+            <rect x={126} y={336} width={8} height={560} rx={4} fill="url(#p2LightBar)" stroke={rgba(S.pal.text, 0.3)} strokeWidth={1} />
+            <text x={144} y={354} fill={S.pal.text} fontFamily={S.font.body} fontWeight={600} fontSize={19}>{`${lightLabel}: mạnh`}</text>
+            <text x={144} y={892} fill={S.pal.dim} fontFamily={S.font.body} fontWeight={500} fontSize={19}>yếu dần</text>
+          </g>
+        )}
+
+        {/* Fine horizontal stratum pointers connecting each rainforest tier to its right-margin label */}
+        {layers.map((ly, i) => {
+          const cue = layerCues[i];
+          const u = k(t, cue, cue + 0.65, 0, 1, S.ease.out);
+          if (u <= 0.01) return null;
+          const isAct = i === actLayer;
+          const col = isAct ? S.pal.accent : rgba(S.pal.text, 0.62);
+          const ax = ly.anchorX ?? 1160, ay = ly.y;
+          return (
+            <g key={i} opacity={u}>
+              <line x1={ax} y1={ay} x2={1382} y2={ay} stroke={col} strokeWidth={isAct ? 2.2 : 1.3}
+                strokeDasharray={isAct ? undefined : '5 5'} pathLength={1} />
+              <circle cx={ax} cy={ay} r={isAct ? 6 : 4} fill={isAct ? S.pal.accent : S.pal.text} stroke={S.pal.bg} strokeWidth={1.8} />
+            </g>
+          );
+        })}
+      </svg>
+
+      {/* Header (top-left over live aut_039 canopy sky) */}
+      <div style={{position: 'absolute', left: 126, top: 58, width: 1460}}>
+        {scope && (
+          <div style={{display: 'flex', alignItems: 'center', gap: 12, marginBottom: 6}}>
+            <KickerRule S={S} />
+            <Txt S={S} r="label" at={a} color={accT} maxWidth={1400} maxLines={1} style={{textShadow: sh}}>{scope}</Txt>
+          </div>
+        )}
+        {title && (
+          <div style={{fontFamily: S.font.display, fontWeight: 700, fontSize: 42, color: S.pal.text, lineHeight: 1.14,
+            opacity: k(t, a + 0.1, a + 0.65), textShadow: sh, whiteSpace: 'nowrap'}}>
+            {title}
+          </div>
+        )}
+      </div>
+
+      {/* Right-column progressive stratum labels (4 natural tiers from top to floor) */}
+      {layers.map((ly, i) => {
+        const cue = layerCues[i];
+        const u = k(t, cue + 0.1, cue + 0.7, 0, 1, S.ease.out);
+        const isAct = i === actLayer;
+        return (
+          <div key={i} style={{
+            position: 'absolute', left: 1404, top: ly.y - 34, width: 410,
+            opacity: u * (isAct || actLayer < 0 ? 1 : 0.76),
+            transform: `translateX(${(1 - u) * 14}px)`,
+          }}>
+            <div style={{fontFamily: S.font.display, fontWeight: 700, fontSize: isAct ? 31 : 28,
+              color: isAct ? S.pal.accent : S.pal.text, lineHeight: 1.14, textShadow: sh, whiteSpace: 'nowrap'}}>
+              {ly.name}
+            </div>
+            <div style={{fontFamily: S.font.editorial, fontStyle: 'italic', fontSize: 21,
+              color: isAct ? S.pal.text : S.pal.dim, marginTop: 4, lineHeight: 1.28, textShadow: sh}}>
+              {ly.desc}
+            </div>
+          </div>
+        );
+      })}
+
+      {/* Honest general-structure + FACT_CHECK Sinharaja footer note */}
+      {note && (
+        <div style={{position: 'absolute', left: 126, bottom: 54, maxWidth: 1660, opacity: k(t, openAt + 0.8, openAt + 1.5),
+          fontFamily: S.font.body, fontSize: 19, color: rgba(S.pal.text, 0.78), textShadow: sh, whiteSpace: 'nowrap'}}>
+          {note}
+        </div>
+      )}
+    </Env>
+  );
+};
+
 export const WORDS = {quote: Quote, definition: Definition, 'keyword-reveal': KeywordReveal, 'data-reveal': DataReveal, 'elevation-ruler': ElevationRuler,
-  'area-compare': AreaCompare, 'env-measure': EnvMeasure, 'tracked-annotation': TrackedAnnotation, 'conceptual-comparison': ConceptualComparison, 'visual-definition': VisualDefinition};
+  'area-compare': AreaCompare, 'env-measure': EnvMeasure, 'forest-cutaway': ForestCutaway, 'tracked-annotation': TrackedAnnotation, 'conceptual-comparison': ConceptualComparison, 'visual-definition': VisualDefinition};

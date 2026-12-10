@@ -5,7 +5,8 @@
     "title": {"group": "A", "level": 1, "variants": {
       "cinematic": {"supports": [], "props": ["title", "subtitle", "kicker", "place"]},
       "geographic": {"supports": [], "props": ["title", "subtitle", "kicker", "place", "coords"], "needs": ["coords | place"]},
-      "editorial": {"supports": [], "props": ["title", "subtitle", "kicker"]}
+      "editorial": {"supports": [], "props": ["title", "subtitle", "kicker"]},
+      "depth-masked": {"supports": [], "props": ["title", "subtitle", "kicker", "maskImage", "titleY", "offsetX"]}
     }},
     "end": {"group": "A", "level": 1, "variants": {
       "epigraph": {"supports": [], "props": ["lines", "title", "subtitle"]},
@@ -16,14 +17,16 @@
       "cinematic-editorial": {"supports": ["background"], "props": ["part", "title", "sub"]},
       "geographic": {"supports": ["background"], "props": ["part", "title", "place", "coords", "target"]},
       "layered": {"supports": ["depth"], "props": ["part", "title", "sub", "index"]},
-      "scientific": {"supports": [], "props": ["part", "title", "sub", "code"]}
+      "scientific": {"supports": [], "props": ["part", "title", "sub", "code"]},
+      "tonal-veil": {"supports": ["background"], "props": ["part", "title", "sub", "index"]}
     }},
     "lower": {"group": "A", "level": 1, "variants": {
       "minimal": {"supports": ["background"], "props": ["name", "role", "side"]},
       "editorial": {"supports": [], "props": ["name", "role", "kicker"]},
       "geographic": {"supports": ["background"], "props": ["name", "place", "coords", "date", "side"]},
       "scientific-label": {"supports": ["background"], "props": ["name", "latin", "code", "scale", "side"]},
-      "stamp": {"supports": [], "props": ["text", "sub"]}
+      "stamp": {"supports": [], "props": ["text", "sub"]},
+      "anchored-minimal": {"supports": [], "props": ["name", "role", "kicker", "track", "anchor", "side"]}
     }},
     "words": {"group": "B", "level": 2, "variants": {
       "keyword-reveal": {"supports": ["background"], "props": ["lines", "keyword"]},
@@ -31,6 +34,7 @@
       "elevation-ruler": {"supports": ["background", "depth"], "props": ["title", "scope", "unit", "max", "step", "items", "note", "locale"]},
       "area-compare": {"supports": ["background", "depth"], "props": ["title", "scope", "unit", "items", "note", "locale", "track"]},
       "env-measure": {"supports": ["background", "depth"], "props": ["scope", "title", "splitAt", "height", "area", "locale"]},
+      "forest-cutaway": {"supports": ["background", "depth"], "props": ["scope", "title", "cutY", "openAt", "bgImage", "midImage", "fgImage", "layers", "note", "lightLabel", "track"], "needs": ["bgImage", "midImage"]},
       "tracked-annotation": {"supports": [], "props": ["text", "sub", "target", "side"]},
       "conceptual-comparison": {"supports": ["background", "depth"], "props": ["left", "right", "relation"]},
       "visual-definition": {"supports": ["background", "depth"], "props": ["term", "pron", "definition", "visual", "label"], "needs": ["visual.image | visual.path"]},
@@ -53,7 +57,8 @@
       "geographic-vector": {"supports": [], "props": ["geojson", "bbox", "highlight", "labels", "source", "name_key"], "needs": ["geojson"]},
       "scientific-data": {"supports": [], "props": ["image", "bbox", "legend", "data_kind", "source", "date", "title"], "needs": ["image", "bbox", "source (else shown as SCIENTIFIC ILLUSTRATION)"]},
       "footage-integrated": {"supports": ["depth"], "props": ["target", "label", "place", "coords", "inset"]},
-      "geographic-footprint": {"supports": ["background"], "props": ["image", "bbox", "coastGeojson", "adminGeojson", "name_key", "title", "scope", "unit", "note", "source", "locale", "items", "maxR", "introDur", "introLabel", "introCoords", "focusAt", "legendValues"], "needs": ["image", "bbox"]}
+      "geographic-footprint": {"supports": ["background"], "props": ["image", "bbox", "coastGeojson", "adminGeojson", "name_key", "title", "scope", "unit", "note", "source", "locale", "items", "maxR", "introDur", "introLabel", "introCoords", "focusAt", "legendValues"], "needs": ["image", "bbox"]},
+      "orographic-process": {"supports": ["background"], "props": ["scope", "title", "source", "introDur", "introLabel", "dem", "stages", "legend", "terrainImage", "skyImage", "spatialLabels", "particleField"]}
     }}
   }
 }

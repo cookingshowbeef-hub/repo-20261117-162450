@@ -103,6 +103,11 @@ export const Backdrop = ({S, side = 'left', box, kind}) => {
   return <AbsoluteFill style={{background: `linear-gradient(${dir}, rgba(0,0,0,${o}) 0%, rgba(0,0,0,${o * 0.6}) 34%, rgba(0,0,0,0) 64%)`}} />;
 };
 
+/** crisp horizontal editorial dash before kicker labels (never a vertical `|` bar that misreads as capital `I`) */
+export const KickerRule = ({S}) => (
+  <div style={{width: 24, height: 2.5, background: S.pal.accent, borderRadius: 1, flexShrink: 0}} />
+);
+
 /** an asset from public/ (staticFile) that must exist: otherwise a visible placeholder and MISSING_ASSET, never a silent fallback */
 export const assetUrl = (rel) => (rel ? (/^(https?:|data:)/.test(rel) ? rel : staticFile(rel)) : null);
 export const Missing = ({S, what, x = W / 2 - 300, y = H / 2 - 120, w = 600, h = 240}) => {

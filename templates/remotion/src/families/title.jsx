@@ -4,8 +4,8 @@
 //   geographic  left-weighted title over a coordinates readout, a graticule ring closing on the place at the right
 //   editorial   asymmetric: a vertical rule, a small display kicker, the title set large in the editorial role
 import React from 'react';
-import {AbsoluteFill} from 'remotion';
-import {Env, Txt, In, Line, rgba, k, useT, W, H} from './kit';
+import {AbsoluteFill, Img} from 'remotion';
+import {Env, Txt, In, Line, assetUrl, rgba, k, useT, W, H} from './kit';
 
 const deg = (v, p, n) => (v == null ? '' : `${Math.abs(v).toFixed(2).replace('.', ',')}° ${v >= 0 ? p : n}`);
 
@@ -80,4 +80,62 @@ const Editorial = ({S, dur, at, title, subtitle, kicker}) => {
   );
 };
 
-export const TITLE = {cinematic: Cinematic, geographic: Geographic, editorial: Editorial};
+// C1 Title (depth-masked): monumental serif title rises physically BEHIND a real OpenCV sky-keyed foreground
+// landmark cutout (maskImage), while editorial subtitle settles cleanly in lower landscape negative space.
+const DepthMasked = ({S, dur, at, title, subtitle, kicker, maskImage, titleY = 178, offsetX = 0}) => {
+  const t = useT(), a = at[0] ?? 0;
+  const rise = k(t, a + 0.15, a + 2.3, 0, 1, S.ease.out);
+  const trackEm = 0.04 + 0.07 * k(t, a + 0.2, dur - 0.6, 0, 1, S.ease.out);
+  const subIn = k(t, a + 1.5, a + 2.5, 0, 1, S.ease.out);
+  const sh = `0 6px 34px ${rgba(S.pal.bg, 0.72)}, 0 2px 10px rgba(0,0,0,0.55)`;
+  const size = Math.min(S.px('title') * 1.68, 186);
+
+  return (
+    <Env S={S} dur={dur}>
+      {/* Whisper-light sky & forest-floor cinematic framing (leaves rock & mist untouched) */}
+      <AbsoluteFill style={{background: `linear-gradient(180deg, ${rgba(S.pal.bg, 0.34)} 0%, transparent 32%, transparent 68%, ${rgba(S.pal.bg, 0.72)} 100%)`}} />
+
+      {/* Monumental title BEHIND the rock silhouette (offsetX tunes horizontal alignment so no key glyph is ambiguous) */}
+      <div style={{
+        position: 'absolute', left: offsetX, right: -offsetX, top: titleY + (1 - rise) * 115,
+        textAlign: 'center', opacity: k(t, a + 0.1, a + 1.2, 0, 1, S.ease.out),
+      }}>
+        {kicker && (
+          <div style={{marginBottom: 10}}>
+            <Txt S={S} r="label" at={a + 0.3} color={S.pal.accent_text} align="center" style={{textShadow: sh}}>{kicker}</Txt>
+          </div>
+        )}
+        <div style={{
+          fontFamily: S.font.display, fontWeight: 800, fontSize: size, lineHeight: 0.98,
+          color: S.pal.text, letterSpacing: `${trackEm.toFixed(3)}em`, paddingLeft: `${trackEm.toFixed(3)}em`,
+          textShadow: sh, whiteSpace: 'nowrap',
+        }}>
+          {title}
+        </div>
+      </div>
+
+      {/* Real OpenCV sky-keyed foreground rock silhouette composited IN FRONT of the title! */}
+      {maskImage && (
+        <AbsoluteFill style={{pointerEvents: 'none'}}>
+          <Img src={assetUrl(maskImage)} style={{width: '100%', height: '100%'}} />
+        </AbsoluteFill>
+      )}
+
+      {/* Quiet editorial subtitle in lower jungle negative space */}
+      {subtitle && (
+        <div style={{
+          position: 'absolute', left: 0, right: 0, bottom: 96, textAlign: 'center',
+          opacity: subIn, transform: `translateY(${(1 - subIn) * 14}px)`,
+        }}>
+          <div style={{width: 140 * subIn, height: 1.6, background: S.pal.accent, margin: '0 auto 18px'}} />
+          <div style={{fontFamily: S.font.editorial, fontStyle: 'italic', fontWeight: 400, fontSize: 44,
+            color: S.pal.text, letterSpacing: '0.02em', textShadow: sh}}>
+            {subtitle}
+          </div>
+        </div>
+      )}
+    </Env>
+  );
+};
+
+export const TITLE = {cinematic: Cinematic, geographic: Geographic, editorial: Editorial, 'depth-masked': DepthMasked};

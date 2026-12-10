@@ -121,4 +121,75 @@ const Scientific = ({S, dur, at, part, title, sub, code}) => {
   );
 };
 
-export const CHAPTER = {minimal: Minimal, 'cinematic-editorial': Cinematic, geographic: Geographic, layered: Layered, scientific: Scientific};
+// C3 Chapter (tonal-veil): live footage transitions smoothly into a warm translucent archival veil on the right
+// editorial column (never plain black!), keeping moving landscape geometry visible across the entire canvas.
+const TonalVeil = ({S, dur, at, part, title, sub, index}) => {
+  const t = useT(), a = at[0] ?? 0;
+  const n = idx({part, index});
+  const accT = S.pal.accent_text || S.pal.accent;
+  const sh = `0 4px 24px ${rgba(S.pal.bg, 0.92)}, 0 1px 6px rgba(0,0,0,0.85)`;
+
+  // Smooth veil washes in at a+0.6s and lifts cleanly before end -> live footage <-> chapter card!
+  const veilIn = k(t, a + 0.5, a + 1.55, 0, 1, S.ease.inout);
+  const veilOut = 1 - k(t, Math.max(a + 3.8, dur - 1.15), dur - 0.15, 0, 1, S.ease.inout);
+  const v = veilIn * veilOut;
+  const ruleU = k(t, a + 1.0, a + 1.9, 0, 1, S.ease.inout) * veilOut;
+  const numU = k(t, a + 0.95, a + 1.85, 0, 1, S.ease.out) * veilOut;
+  const titU = k(t, a + 1.35, a + 2.25, 0, 1, S.ease.out) * veilOut;
+  const subU = k(t, a + 1.85, a + 2.65, 0, 1, S.ease.out) * veilOut;
+  const drift = (t / Math.max(dur, 1)) * 26;
+
+  return (
+    <Env S={S} dur={dur}>
+      {/* Warm translucent editorial veil (stronger on right column, leaving live tea-terrace footage glowing through left & center!) */}
+      <AbsoluteFill style={{
+        opacity: v,
+        background: `linear-gradient(108deg, ${rgba(S.pal.bg, 0.18)} 0%, ${rgba(S.pal.bg, 0.42)} 42%, ${rgba(S.pal.bg, 0.80)} 62%, ${rgba(S.pal.bg, 0.88)} 100%)`,
+      }} />
+
+      {/* Delicate architectural vertical accent rule splitting living footage (left) from chapter typography (right) */}
+      <div style={{
+        position: 'absolute', left: 930, top: 245, width: 2.4, height: 590 * ruleU,
+        background: `linear-gradient(180deg, transparent 0%, ${S.pal.accent} 18%, ${S.pal.accent} 82%, transparent 100%)`,
+      }} />
+
+      {/* Tall outlined archival chapter numeral drifting gently beside the rule */}
+      <div data-bleed style={{
+        position: 'absolute', left: 610, top: 245 - drift, opacity: numU * 0.46,
+        fontFamily: S.font.data, fontWeight: 700, fontSize: 340, lineHeight: 0.9,
+        color: 'transparent', WebkitTextStroke: `2px ${rgba(S.pal.text, 0.72)}`,
+        transform: `translateY(${(1 - numU) * 32}px)`,
+      }}>
+        {n}
+      </div>
+
+      {/* Right-column asymmetric editorial chapter stack */}
+      <div style={{position: 'absolute', left: 980, top: 315, width: 800}}>
+        {part && (
+          <div style={{opacity: titU}}>
+            <Txt S={S} r="label" at={a + 1.15} color={accT} maxWidth={780} maxLines={1} style={{textShadow: sh}}>{part}</Txt>
+          </div>
+        )}
+        <div style={{
+          fontFamily: S.font.display, fontWeight: 800, fontSize: 102, lineHeight: 1.04,
+          color: S.pal.text, marginTop: 18, opacity: titU,
+          transform: `translateX(${(1 - titU) * 28}px)`, textShadow: sh,
+        }}>
+          {title}
+        </div>
+        <div style={{width: 160 * subU, height: 2, background: S.pal.accent, margin: '28px 0 24px'}} />
+        {sub && (
+          <div style={{
+            fontFamily: S.font.editorial, fontStyle: 'italic', fontWeight: 400, fontSize: 42,
+            color: rgba(S.pal.text, 0.90), lineHeight: 1.24, opacity: subU,
+            transform: `translateX(${(1 - subU) * 18}px)`, textShadow: sh,
+          }}>
+            {sub}
+          </div>
+        )}
+      </div>
+    </Env>
+  );
+};
+
+export const CHAPTER = {minimal: Minimal, 'cinematic-editorial': Cinematic, geographic: Geographic, layered: Layered, scientific: Scientific, 'tonal-veil': TonalVeil};
