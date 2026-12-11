@@ -231,10 +231,16 @@ class Edit:
         )
         self._cov_cache, self._cov_estimated = cov_cache, n_missing
         raw = []
+        self.OPAQUE = {}                                     # seconds each graphic hides the frame (gfxplan.film_review)
         for o in O:
-            if o["kind"] in E["full_kinds"]:
-                raw.append([o["start"], o["end"]])
             spans = by_id.get(o["id"])
+            meta = dict((o.get("p") or {}).get("v3") or {}, **(o.get("meta") or {}))
+            pm, baked = meta.get("presentation_mode"), meta.get("plate") == "baked"
+            # a full_kinds graphic (map...) declared as living in the shot keeps its footage: only its alpha decides
+            in_shot = pm in ("overlay", "footage-integrated", "partial", "hybrid") and not baked
+            if o["kind"] in E["full_kinds"] and not in_shot:
+                raw.append([o["start"], o["end"]])
+                self.OPAQUE[o["id"]] = o["end"] - o["start"]
             if spans is not None:
                 dur = max(0.0, o["end"] - o["start"])
                 for s0, s1 in spans:
@@ -242,10 +248,10 @@ class Edit:
                     b = round(o["start"] + min(s1, dur), 3)
                     if b - a >= 0.25:
                         raw.append([a, b])
-            else:
-                pm = (o.get("p") or {}).get("v3", {}).get("presentation_mode") or (o.get("meta") or {}).get("presentation_mode")
-                if pm == "fullscreen":
-                    raw.append([o["start"], o["end"]])
+                self.OPAQUE[o["id"]] = sum(max(0.0, min(s1, dur) - min(s0, dur)) for s0, s1 in spans)
+            elif pm == "fullscreen" or baked:
+                raw.append([o["start"], o["end"]])
+                self.OPAQUE[o["id"]] = o["end"] - o["start"]
         win = []
         for s, e in sorted(raw):
             if win and s - win[-1][1] < E["merge_gap"]:
@@ -515,6 +521,7 @@ def run(P, args):
         moved_cuts=ed.MOVED_CUTS,
         collisions=len(ed.COLLISIONS),
         estimated=ed._cov_estimated,
+        opaque_s={k: round(v, 2) for k, v in ed.OPAQUE.items() if v > 0},
     )
     P.save_out("coverage.json", {"files": ed._cov_cache.get("files", {}), "summary": summary})
     d = np.array([s["end"] - s["start"] for s in shots])

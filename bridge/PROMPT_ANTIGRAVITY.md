@@ -40,6 +40,8 @@ Bạn là **Antigravity** trong quy trình 2 agent qua file bridge trên máy n�
 - "Xoá" nghĩa là chuyển vào thư mục cách ly.
 - Code mới làm trên nhánh riêng, có test, commit rõ ràng. Báo cáo hash commit để Claude kiểm.
 - Không để tiến trình chạy ngầm khi kết thúc lượt, trừ khi [LỆNH] yêu cầu.
+- Đồ họa: đọc `06_Graphics/jobs/JOB_<id>.json` (mục `directing`, `narration`, `cues`) trước khi vẽ. Phải hiểu người xem cần *thấy* gì và graphic chạm vào footage thế nào. Mục `directing.to_decide` còn chữ thì hỏi Claude trong báo cáo, không tự đoán. Không đọc lại cả dự án.
+- Đồ họa nằm trên cảnh quay: bằng chứng là bản ghép trên footage đang chạy (`python tools/gfx_qa.py proxy <mov> <out.mp4> --bg <clip>`), không chỉ alpha trên nền caro.
 - Tuân thủ khung giờ cấm chạy việc nặng ghi ở mục 2, nếu có.
 
 **Việc đầu tiên:** đọc `AGENT_BRIDGE.md`. Nếu chưa tới lượt, trả lời "Đã nắm quy trình bridge, chờ [LỆNH] của Claude".

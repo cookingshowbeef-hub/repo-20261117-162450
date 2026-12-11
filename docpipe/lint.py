@@ -11,6 +11,7 @@ import glob, io, json, os, re, shutil, sys, tempfile
 from contextlib import redirect_stdout
 from . import timeline, overlays, edit
 from .ctx import BGM_VAULT, tc
+from .gfxplan import routing_mode
 
 KEEP = re.compile(r"ERROR|warning|^\s*!|unfilled|not in the transcript|missing|overlaps", re.I)
 VAULT = BGM_VAULT                                     # DOCPIPE_BGM in ~/.docpipe/settings.env
@@ -103,6 +104,20 @@ def style_rules(P, tmp):
     return len(warn)
 
 
+def directing_review(P, tmp):
+    """the film's graphics as a whole (gfxplan.film_review): points for Claude to look at, never errors, warnings or quotas."""
+    from .gfxplan import film_review
+    read = lambda n: json.load(open(os.path.join(tmp, n), encoding="utf-8")) if os.path.exists(os.path.join(tmp, n)) else None
+    ovs = read("overlays.json")
+    if ovs is None or not os.path.exists(os.path.join(tmp, "timeline.json")):
+        return 0
+    line, pts = film_review(P, ovs, (read("coverage.json") or {}).get("summary"))
+    print(f"directing {line}")
+    for x in pts:
+        print(f"  review: {x}")
+    return len(pts)
+
+
 def run(P, args):
     sys.stdout.reconfigure(encoding="utf-8")
     real, tmp = P.renders, tempfile.mkdtemp(prefix="doclint_")
@@ -110,7 +125,8 @@ def run(P, args):
     if os.path.exists(cov_src):
         shutil.copy2(cov_src, os.path.join(tmp, "coverage.json"))
     P.renders = tmp
-    n_err = n_warn = 0
+    n_err = n_warn = n_rev = 0
+    v3 = routing_mode(P) == "v3"
     try:
         for name, fn in (("timeline", timeline.run), ("overlays", overlays.run), ("edit", edit.run)):
             need = {"overlays": "timeline.json", "edit": "overlays.json"}.get(name)
@@ -125,6 +141,8 @@ def run(P, args):
             print(f"{name:9} {'FAIL: ' + err if err else 'ok'}  {summary[:190]}")
             if name == "edit" and not err and os.path.exists(os.path.join(tmp, "coverage.json")):
                 cs = (json.load(open(os.path.join(tmp, "coverage.json"), encoding="utf-8")).get("summary") or {})
+                if v3:
+                    continue                                    # film_review below reads the same numbers as a director would
                 for ws, we, dur in cs.get("long_windows", []):
                     print(f"  warning: review: opaque window {tc(ws)}-{tc(we)} lasts {dur:.1f}s (> 30s)")
                     n_warn += 1
@@ -137,9 +155,10 @@ def run(P, args):
         n_err += len(m)
         print(f"media     {'FAIL' if m else 'ok'}  {len(m)} missing file(s)")
         n_warn += style_rules(P, tmp)
+        n_rev = directing_review(P, tmp) if v3 else 0
     finally:
         P.renders = real
         shutil.rmtree(tmp, ignore_errors=True)
-    print(f"lint: {n_err} problem(s) to fix, {n_warn} warning(s)" + ("" if n_err else " - ready for build"))
+    print(f"lint: {n_err} problem(s) to fix, {n_warn} warning(s)" + (f", {n_rev} point(s) for the director to look at" if n_rev else "") + ("" if n_err else " - ready for build"))
     if n_err:
         sys.exit(1)

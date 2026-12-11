@@ -34,14 +34,15 @@ ASSET_REGISTRY = setting("DOCPIPE_GFX_ASSETS") or os.path.join(
 META = ("skill", "techniques", "style_family", "reference_id", "layout_variant", "presentation_mode", "engine", "level", "necessity")
 CREATIVE = ("animation", "cues", "fixes", "style_frame", "notes", "limits", "qa_times")
 STEPS = ("render", "verify", "qa", "sheet", "preview")
-DESIGN_CHECKS = ("layout", "typography", "depth", "detail", "explains", "cinematic", "narration_fit", "footage_integration", "science")
+DESIGN_CHECKS = ("layout", "typography", "depth", "detail", "explains", "cinematic", "narration_fit", "footage_integration", "rhythm", "science")
 MINIMUM = {
     1: "functional: clear, legible, on-style; a minimal layout is fine",
     2: "adaptive: a V3 family layout with the film's type roles and tokens; real data/structure, not a text echo of the narration",
     3: "scientific: a composition that explains (section, map, mechanism, data) with real data/assets, depth and motion where they"
-       " carry meaning; never minimal or wireframe, and recolouring/re-fonting an old component is not an upgrade",
+       " carry meaning; a schematic or minimal picture only where it is the clearest one (necessity says why), never as a fallback;"
+       " recolouring/re-fonting an old component is not an upgrade",
     4: "hero: a designed scene at the film's top level - assets, texture, light, depth and motion pinned to the words;"
-       " never minimal or wireframe; 3D or texture only where the content calls for it",
+       " restraint on purpose is fine, a wireframe fallback is not; 3D or texture only where the content calls for it",
 }
 EXT = (".png", ".jpg", ".jpeg", ".webp", ".svg", ".json", ".geojson", ".tif", ".tiff", ".mp4", ".mov", ".webm")
 
@@ -240,6 +241,7 @@ def engine_version(rem):
 def build(P, gid):
     """-> (job dict, [problems]). Problems = missing required data (the job cannot run)."""
     from .style import gfx as style_gfx, lock_state, is_direction, own_file, art_direction
+    from .gfxplan import directing
     row, ov_path = overlay_row(P, gid)
     probs = []
     kind, p = row["kind"], row.get("p", {})
@@ -259,7 +261,8 @@ def build(P, gid):
     found, missing = assets(rem, entry, gid) if entry else ([], [])
     if missing:
         probs.append("MISSING_ASSET " + ", ".join(missing))
-    meta = {k: row.get(k, p.get(k, (row.get("v3") or {}).get(k))) for k in META}
+    plan = dict(p.get("v3") or {}, **(row.get("meta") or {}))          # the overlay row's 6th element (overlays.py)
+    meta = {k: row.get(k, p.get(k, plan.get(k))) for k in META}
     meta = {k: v for k, v in meta.items() if v is not None}
     level = meta.get("level", level)
     skills = _read(os.path.join(P.code, "gfx_skills.json"), {}) or {}
@@ -323,6 +326,7 @@ def build(P, gid):
             "skill": {"primary": skills.get("primary"), "secondary": skills.get("secondary"), "this_graphic": per or None,
                       "film_fonts_note": skills.get("fonts"), "style_note": skills.get("style")},
             "meta": meta, "level": level,
+            "directing": directing(P, row) if "start" in row and "end" in row else None,
             "component": os.path.relpath(entry, P.root) if entry else None,
             "sources": [os.path.relpath(f, P.root) for f in deps],
             "assets": found, "assets_registry": registry_info(found),
@@ -460,7 +464,7 @@ def quality(P, gid, row, cre=None):
         "level": lvl, "level_name": r.get("level_name"), "why": r.get("why"),
         "route": {k: r.get(k) for k in ("engine", "family", "layout_variant", "state", "note")},
         "minimum": MINIMUM[lvl],
-        "forbidden": (["minimal / wireframe layout", "token-only upgrade (colour, font, design token) of an old component",
+        "forbidden": (["minimal / wireframe as a fallback (on purpose, with the reason in necessity, is allowed)", "token-only upgrade (colour, font, design token) of an old component",
                        "lowering the level to skip the design requirements"] if lvl >= 3 else []),
         "design_checks": list(DESIGN_CHECKS) if lvl >= 3 else [],
         "style_frame": {"required": lvl >= 3, "files": [os.path.relpath(f, P.root) for f in frames]},
@@ -493,6 +497,11 @@ def design_qa(P, gid, args):
     if not frames:
         sys.exit(f"{gid}: no style frame to check (06_Graphics/styleframes/{gid}_*.png or creative.style_frame)")
     row, _ = overlay_row(P, gid)
+    if st == "PASS":                                  # a picture cannot be judged against a purpose nobody wrote down
+        from .gfxplan import brief_gaps
+        gaps = brief_gaps(P, row)
+        if gaps:
+            sys.exit(f"{gid}: design QA PASS needs the director's brief first (overlay_spec row, 6th element): {', '.join(gaps)}")
     kind = args[args.index("--kind") + 1] if "--kind" in args else (row or {}).get("kind")
     fpr = design_fp(P, gid, row, kind) if row else {}
     rec = {"graphic_id": gid, "status": st, "checks": checks, "note": note, "frames": [os.path.relpath(f, P.root) for f in frames],
@@ -538,6 +547,8 @@ def make(P, args):
           f"{len(e['sources'])} source files, {len(e['assets'])} assets -> {os.path.relpath(dst, P.root)}")
     q = job.get("quality") or {}
     print(f"  quality: L{q.get('level')} {q.get('level_name')} ({q.get('why')}), route {q.get('route', {}).get('state')}, gate {q.get('gate')}")
+    for x in (e.get("directing") or {}).get("to_decide") or []:
+        print("  DIRECTOR TO DECIDE (design QA PASS waits for it):", x)
     for x in q.get("warnings") or []:
         print("  WARNING:", x)
     for x in q.get("blocking") or []:

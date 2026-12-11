@@ -2,7 +2,7 @@
 
 Beat syntax:  "a1_07:picks"  onset of that phrase in line a1_07 (or the next two lines)   "@a1_07+0.4" / "^a1_07-1"  start / end of a line
 End: a beat (the graphic ends just before it) or "+5" (seconds after the start).
-OV rows: (gfx number, kind, [beats], end, props[, meta]). Map cameras may name places from public/geo/<map>.json ("pts").
+OV rows: (gfx number, kind, [beats], end, props[, meta = the director's brief]). Map cameras may name places from public/geo/<map>.json ("pts").
 meta (V3, optional): design plan of the graphic - family, layout_variant, visual_purpose, design_level, engine, ... (see
 docpipe/gfxplan.py); validated here, written to overlays.json "meta" and to the props as p.v3.
 Routing (rc2): every row gets overlays.json "route" (level L1-L4, family/custom/legacy, state). In a "gfx_routing": "v3" film
@@ -64,7 +64,7 @@ def run(P, args):
     full, hold = P.cfg["edit"]["full_kinds"], P.cfg["overlay"]["full_hold"]
     geo = P.p("06_Graphics", "remotion", "public", "geo")
     out, bad = [], []
-    from .gfxplan import check_meta, route, routing_mode
+    from .gfxplan import check_meta, route, routing_mode, BRIEF_ONLY
     mode = routing_mode(P)
     sj = P.p("06_Graphics", "remotion", "src", "style.json")
     design = (json.load(open(sj, encoding="utf-8")).get("design") or {}) if os.path.exists(sj) else {}
@@ -83,7 +83,13 @@ def run(P, args):
             bad.append(f"GFX{gfx} {kind}: {e}"); continue
         p = dict(p)
         if kind in full and kind != "end_text":     # end_text keeps its own length (capping it hid the closing lines)
-            t1 = min(t1, ts[-1] + p.pop("full_hold", hold))   # a row may set its own full_hold (hold to the end of its line)
+            last = ts[-1]
+            for v in (meta or {}).get("animation_beats", {}).values():      # a planned visual beat is still to come: not a static hold
+                try:
+                    last = max(last, beat(v))
+                except (KeyError, AttributeError):
+                    pass                                                   # reported below
+            t1 = min(t1, last + p.pop("full_hold", hold))   # a row may set its own full_hold (hold to the end of its line)
         if kind == "map" and "cam" in p:
             g = json.load(open(os.path.join(geo, p["map"] + ".json")))
             p["cam"] = [[c[0], *(g["pts"][c[1]] if isinstance(c[1], str) else c[1:3]), *c[3:]] for c in p["cam"]]
@@ -100,7 +106,7 @@ def run(P, args):
                 except KeyError as e:
                     bad.append(f"GFX{gfx} {kind} animation_beats: {e}")
             o["meta"] = m
-            o["p"]["v3"] = dict(m, family=m.get("family", kind))
+            o["p"]["v3"] = dict({k: v for k, v in m.items() if k not in BRIEF_ONLY}, family=m.get("family", kind))   # rewording the brief is not a new render
         r = route(P, gfx, kind, meta, o["p"], design)          # V3.0-rc2: every row gets a level and a way to be drawn
         o["route"] = {k: v for k, v in r.items() if k != "props"}
         if mode == "v3":
@@ -123,9 +129,9 @@ def run(P, args):
         if o["p"]["dur"] < 1.5 or any(x > o["p"]["dur"] - 0.5 or x < -0.01 for x in o["p"]["at"]):
             bad.append(f"{o['id']} {o['kind']} dur {o['p']['dur']} beats {o['p']['at']}")
     cnt = []
-    for gfx, b, v, mode in getattr(spec, "COUNTER", []):
+    for gfx, b, v, cmode in getattr(spec, "COUNTER", []):
         try:
-            cnt.append(dict(gfx=gfx, t=round(beat(b), 3), value=v, mode=mode))
+            cnt.append(dict(gfx=gfx, t=round(beat(b), 3), value=v, mode=cmode))
         except KeyError as e:
             bad.append(f"counter GFX{gfx}: {e}")
     P.save_out("overlays.json", out)

@@ -60,6 +60,17 @@ def quality_lines(q):
     return "\n".join(out)
 
 
+def directing_lines(d):
+    """what the graphic is for and how it meets the footage (manifest engine.directing): the worker designs toward this."""
+    if not d:
+        return "- (none in the manifest)"
+    out = [f"- {k}: {v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)}" for k, v in d.items() if k != "to_decide"]
+    if d.get("to_decide"):
+        out.append("- NOT DECIDED by the director: " + ", ".join(d["to_decide"]) + " -> put it in needs_decision, do not guess")
+    out.append("- every beat shows something new; do not hold one composition and swap its text; do not cover the subject of the shot")
+    return "\n".join(out)
+
+
 def brief(P, gid, job, task, rounds):
     eng, cre = job["engine"], job.get("creative") or {}
     ab = lambda p: os.path.normpath(p if os.path.isabs(p) else P.p(p))
@@ -71,6 +82,7 @@ def brief(P, gid, job, task, rounds):
         files.append(("approved style frame (look at it, keep the look)", ab(cre["style_frame"])))
     other = [ab(s) for s in eng.get("sources", []) if ab(s) != ab(eng["component"])]
     lines = [f"# Graphics job {gid} (lean worker)", "", "## Task", task.strip(), "",
+             "## Directing (what the viewer must see)", directing_lines(eng.get("directing")), "",
              "## Read these (nothing else unless one of them points to it)"]
     lines += [f"- {k}: {v}" for k, v in files if v]
     lines += ["- modules the component imports (open only the function you need): " + "; ".join(other),

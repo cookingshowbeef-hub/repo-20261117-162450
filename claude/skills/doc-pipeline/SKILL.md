@@ -20,7 +20,7 @@ Engine nằm ở `D:\4. bot\documentary\06. Kịch bản & Công cụ Code - Scr
 | Chọn b-roll bằng agent; xác minh địa danh (Verified / Representative / Unverified, tên thư mục không phải căn cứ) | `docs/PICKER_SONNET.md` |
 | Vẫn thiếu b-roll: clip AI Muse (dự phòng) | `docs/QUY_TRINH.md` mục 3, "Thiếu b-roll" |
 | Chặng 3a/3b: kế hoạch hình | `docs/KE_HOACH_HINH.md` |
-| Chặng 3a: đồ họa V3 (Antigravity làm qua bridge, Claude viết lệnh và duyệt; family, hero spec, QA nhiều khung) | `docs/DO_HOA_V3.md` mục 0, rồi `docs/PRODUCTION_QUICKSTART.md` mục 2; bridge: `AGENT_BRIDGE.md` mục 2 |
+| Chặng 3a: đồ họa V3 (Claude đạo diễn, viết lệnh, duyệt; Antigravity làm qua bridge) | `docs/DO_HOA_V3.md` mục 0, 2, 3, 8, rồi `docs/PRODUCTION_QUICKSTART.md` mục 2; bridge: `AGENT_BRIDGE.md` mục 2 |
 | Bảo trì phim cũ (01–20, component legacy) | `docs/QUY_TRINH.md` mục "Phim cũ" |
 | Mở timeline, góp ý, lỗi Premiere/Resolve/engine | `docs/TIMELINE_VA_BAI_HOC.md` |
 | Duyệt phim | `docs/QC_CHECKLIST.md` |
@@ -75,7 +75,7 @@ python doc.py <prj> xmlcheck      # kiểm XML Premiere sau premiere (không s�
 - **Stock trả phí** chỉ dùng khi phiếu phim cho phép.
 - **Luôn giữ:**
   - lời dẫn AI, không phỏng vấn quay thật;
-  - đồ họa gắn đúng chữ trong lời dẫn;
+  - đồ họa gắn đúng chữ trong lời dẫn, chia theo visual beat, không phủ cả đoạn;
   - b-roll đúng nội dung từng câu, không lặp lại.
 - **Clip `generic` không bao giờ được gọi tên là một địa danh** (luật trung thực địa điểm).
 - **Nhạc:**
@@ -88,7 +88,7 @@ python doc.py <prj> xmlcheck      # kiểm XML Premiere sau premiere (không s�
   - **Ở mỗi chặng chạy `doc.py <prj> style` và làm theo thông số + `notes` (concept, màu, nhịp, shot, nhạc, âm thanh, chuyển cảnh, cảm xúc, cao trào/khoảng lặng, `notes.chapters`).** Không đổi phong cách tổng thể giữa chừng; đổi thì `style lock --note`.
   - `notes.chapters` là định hướng từng chương (chọn footage, nhịp cắt trong giới hạn, nhạc, xử lý). Engine **chưa** áp màu / độ dài cắt / mức nhạc riêng từng chương: không nói là engine đã làm.
   - 4 preset giữ để tham khảo, khi người dùng yêu cầu, và cho phim cũ. Phim preset thì làm theo `rules` + `notes` của preset đó.
-  - Đồ họa khoảng 2,5–3 mỗi phút chỉ là con số của `netflix-cold`; phim khác theo `rules.gfx_per_min` của mình (định hướng mềm, không phải quota).
+  - **Footage là nền tảng kể chuyện** (11/12/2026): đồ họa chỉ thêm khi cho thấy điều footage và lời không cho thấy; footage đủ thì để sạch. `rules.gfx_per_min`, thời lượng, tỉ lệ che đều là gợi ý xem lại, không phải quota.
   - Đồ họa do **Art Direction** quyết định (`gfx_skills.json`: palette, `design` token, font 4 vai trò); Film Direction không ghi đè. Thiếu token thì `DESIGN_REQUEST`, không có phong cách cũ dự phòng. Sau `style lock gfx`, đổi palette/token/font phải `--note`, nếu không `doc.py <prj> gfx` dừng. Không sửa hằng số màu/font trong JSX.
   - **Người dùng nêu tên font thì tự tải, không hỏi lại** (`doc.py <prj> fonts get`). Font thương mại thì dùng bản miễn phí gần giống mà lệnh gợi ý; phim tiếng Việt phải dùng font có chữ Việt. Chi tiết: skill `doc-gfx-styles`.
 - **Key API** đọc lúc chạy (biến môi trường, rồi `%USERPROFILE%\.docpipe\keys.env`).
@@ -136,7 +136,7 @@ Phim 13 làm trọn trong một session tốn ~70–110% hạn mức 5 giờ c�
 |---|---|---|---|---|
 | **1. Kịch bản + giọng** | Opus | `PHIEU_PHIM.md`, kịch bản và file style của người dùng, `QUY_TRINH.md` mục 0–2, `film.json` của phim mẫu | Film Direction còn trống hoặc có brief → viết `style.json` (`NHAN_KICH_BAN.md`) + `style lock`, viết `Narration.md`, `film.json` (sections, `hold_after`), `FACT_CHECK.md`, `voice`, `timeline` | `01_Voice/narration.json`, `05_Renders/timeline.json` |
 | **2. Hình** | Sonnet | `media_spec.py`, `01_Voice/narration.json` (chỉ id + câu), `PICKER_SONNET.md` | `search` từng bộ, `mini_sheets.py`, `commons`, giao agent Sonnet chọn, `fetch`; sau `edit`, `muse gaps` liệt kê khối thiếu hình; tìm lại nguồn thật, vẫn không đủ tốt thì clip Muse qua `muse add/keep` (dự phòng, chỉ trong app) | `02_B-Roll/candidates/picks.json` đủ hình; `03_Images/commons/sheets/usable.md`; tóm tắt của agent ghi vào bàn giao |
-| **3a. Đồ họa** (Antigravity làm, Claude duyệt) | Opus (duyệt) | bàn giao chặng 2, `narration.json`, `picks.json` + `picker_notes.md` (clip Location Verified), `usable.md`, `FACT_CHECK.md`, `KE_HOACH_HINH.md`, `DO_HOA_V3.md` mục 0 | Claude: chốt Art Direction theo footage (`style lock gfx`), kế hoạch đồ họa trong `overlay_spec.py`, viết [LỆNH] bridge (vòng 1: mẫu chính trên footage thật → người dùng duyệt; vòng 2: phần còn lại + `doc.py <prj> gfx`), tự kiểm khung hình rồi [REVIEW] và ghi design QA. Antigravity: code, render, QA | mọi MOV đồ họa đã render, design QA PASS do Claude ghi, người dùng đã duyệt vòng 1 |
+| **3a. Đồ họa** (Antigravity làm, Claude duyệt) | Opus (duyệt) | bàn giao chặng 2, `narration.json`, `picks.json` + `picker_notes.md` (clip Location Verified), `usable.md`, `FACT_CHECK.md`, `KE_HOACH_HINH.md`, `DO_HOA_V3.md` mục 0, 2, 3, 8 | Claude: chốt Art Direction theo footage (`style lock gfx`), **đạo diễn đồ họa cả phim** (footage trước, visual beat, cách trình bày, brief) trong `overlay_spec.py`, viết [LỆNH] bridge (vòng 1: mẫu chính trên footage thật → người dùng duyệt; vòng 2: phần còn lại + `doc.py <prj> gfx`), tự kiểm khung hình rồi [REVIEW], ghi design QA, duyệt cấp phim (`lint` dòng `review:` + contact sheet). Antigravity: code, render, QA | mọi MOV đồ họa đã render, design QA PASS do Claude ghi, người dùng đã duyệt vòng 1 |
 | **3b. Dựng** | Sonnet | bàn giao chặng 3a, `narration.json`, `picks.json`, `KE_HOACH_HINH.md`, `audio_spec.py` của phim mẫu | `visuals.py` + `gen_template.py`, `lint` → `build`, `music make`/`music lib`, `audio_spec.py`, `audio final`, `premiere` (phim cũ: `review`). Không vẽ hay sửa đồ họa | `05_Renders/premiere/timeline*.xml` mới nhất đã parse bằng minidom, không thiếu file |
 | **4. Góp ý** (mỗi vòng một session) | Sonnet | `TIMELINE_VA_BAI_HOC.md`, file `.edl` hoặc lời góp ý, `REVIEW_NOTES.md` | `notes`, sửa spec, `build`, `review` | `timeline_vN` mới (bản cũ giữ nguyên) |
 

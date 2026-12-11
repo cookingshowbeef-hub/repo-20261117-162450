@@ -1,4 +1,4 @@
-# Đồ họa V3: thiết kế trước, code sau (chặng 3a)
+# Đồ họa V3: đạo diễn trước, code sau (chặng 3a)
 
 Áp dụng cho phim mới có `06_Graphics/remotion/src/lib/resolve.js` (template V3). Phim cũ giữ nguyên cách cũ.
 
@@ -8,7 +8,7 @@
 
 | Ai | Làm |
 |---|---|
-| Claude (Opus, chặng 3a) | Chốt Art Direction theo footage (`style lock gfx`); lập kế hoạch đồ họa (`overlay_spec.py`, hero spec mục 2 và 4); viết [LỆNH] bridge; tự kiểm file, khung hình và ảnh ghép trên máy; viết [REVIEW]; ghi `job <id> --design-qa` với tư cách người duyệt |
+| Claude (Opus, chặng 3a) | Chốt Art Direction theo footage (`style lock gfx`); **đạo diễn đồ họa** (mục 2: footage trước, visual beat, cách trình bày, brief trong `overlay_spec.py`, hero spec mục 4); viết [LỆNH] bridge; tự kiểm file, khung hình và ảnh ghép trên máy; viết [REVIEW]; ghi `job <id> --design-qa` với tư cách người duyệt |
 | Antigravity | Code (`src/custom/`, biến thể trong family có sẵn), render, `qa_frames`, ảnh ghép trên footage thật, báo cáo kèm bằng chứng |
 | Người dùng | Duyệt bằng mắt vòng 1 (mẫu chính). Đây là điểm dừng duy nhất của chặng 3a trong chuỗi tự động |
 
@@ -19,7 +19,7 @@
 **Mỗi [LỆNH] đồ họa phải có** (mẫu: `_bridge/entries/T010_lenh.md`, `T013_lenh.md`):
 - Bối cảnh phim, Art Direction đã khoá (palette, font theo vai trò). Token cản thiết kế thì Antigravity đề xuất, Claude khoá lại bằng `--note`.
 - Chuẩn tham chiếu bằng hình (mẫu đã duyệt như `_bridge/tests/T010/out/`), kèm lỗi cần tránh nếu có.
-- Từng graphic: id và thời gian trong overlays.json, câu lời dẫn theo id, điều người xem cần *thấy*, plate footage **Location Verified** đã được Claude xem khung, dữ liệu thật dùng được (DEM/OSM/S2 qua `tools/geo_assets.py`, ảnh Commons [LV]).
+- Từng graphic: trỏ tới `06_Graphics/jobs/JOB_<id>.json` (mục `directing`: người xem cần thấy gì, quan hệ với footage, cách trình bày, beat theo chữ; mục `narration`, `cues`), không chép lại. Trong [LỆNH] chỉ thêm điều manifest không có: plate **Location Verified** đã được Claude xem khung, điểm bám/che khuất trong cảnh, dữ liệu thật dùng được (DEM/OSM/S2 qua `tools/geo_assets.py`, ảnh Commons [LV]). Không giao việc chỉ bằng tên kind, chữ và thời lượng. Antigravity không phải đọc lại toàn bộ dự án.
 - Số liệu chỉ lấy từ lời dẫn và `FACT_CHECK.md`. Ghi rõ những gì không được hàm ý.
 - Nơi được ghi: kind mới (`<phim>2_*`) khi làm lại, không sửa kind mà timeline cũ đang dùng. Render thử vào `_bridge/tests/T0nn/out/` qua `DOC_OUT` / `OV_OUT`.
 - Đầu ra và 5 câu tự đánh giá như T008. Danh sách không được làm.
@@ -27,10 +27,11 @@
 **Claude duyệt thật, không duyệt hình thức:**
 - mở khung hình và ảnh ghép;
 - so với mẫu chuẩn;
-- kiểm chữ có chép lại lời dẫn không, có che chủ thể không, có hòa với footage không, có chiều sâu và chất liệu không;
-- kiểm số liệu và địa danh.
+- trả lời 10 mục Design QA (mục 8), trên ảnh ghép có footage **chuyển động** nếu graphic nằm trên cảnh quay;
+- kiểm số liệu và địa danh;
+- xem cả phim một lượt (mục 3.3): từng cái đạt chưa chắc cả phim đạt.
 
-FAIL thì [REVIEW] ghi rõ việc cần sửa cho từng graphic. Tối giản chỉ được ở L1 (title, lower, chapter, end) khi có chủ đích.
+FAIL thì [REVIEW] ghi rõ việc cần sửa cho từng graphic. Tối giản có chủ đích thì được ở mọi cấp (mục 2.4); tối giản vì thiếu thiết kế thì FAIL.
 
 ## 1. Ba nhóm, ba mức sản xuất
 
@@ -42,60 +43,116 @@ FAIL thì [REVIEW] ghi rõ việc cần sửa cho từng graphic. Tối giản c
 
 Không đổi tên một bố cục cũ thành "biến thể mới". Không thay bộ template cố định này bằng bộ cố định khác. Bố cục mới thì soạn mới (mức 3), hoặc thêm biến thể thật vào family (cấu trúc khác, không chỉ màu/chữ).
 
-## 2. Bước Graphics Design Planning (trước `overlays`)
+## 2. Đạo diễn đồ họa (trước `overlays`)
 
-Với **mỗi** graphic, ghi meta vào phần tử thứ 6 của dòng `overlay_spec.OV`:
+Claude là **Graphics Director**, không phải người điền component. Làm một lượt cho cả phim ở chặng 3a, sau khi có `timeline.json` và footage đã chọn, trước khi viết `overlay_spec.OV`.
+
+### 2.1 Footage trước, đồ họa sau
+
+Footage là nền tảng kể chuyện. Đồ họa chỉ bổ sung điều footage không tự nói được. Với mỗi đoạn lời dẫn, trả lời theo thứ tự:
+1. Footage ở đoạn này đã cho thấy gì?
+2. Người xem còn **chưa thấy hoặc chưa hiểu** gì? Không có gì thì để footage sạch, không tạo dòng OV. Không thêm đồ họa để đủ mật độ.
+3. Điều đó đặt thẳng vào cảnh quay được không (nhãn, số đo, dòng chảy, mặt cắt mở ra trên vật thật)?
+4. Chỉ khi không được mới thay footage bằng hình độc lập.
+
+### 2.2 Chia visual beat, không gắn một graphic vào cả đoạn
+
+Một beat là một điều **mới** người xem nhìn thấy: chủ thể đổi, nguyên nhân sang kết quả, số liệu vừa được đọc, góc nhìn đổi. Dựa vào nghĩa của lời, word cue, chuyển động máy, nhịp dựng và cảm xúc của đoạn.
+
+Một đoạn giải thích dài thường là một **chuỗi**, ví dụ: footage thật → nhãn hoặc số đo trên cảnh → mặt cắt mở ra → footage cho thấy kết quả → khoảng nghỉ. Đây là gợi ý, không phải công thức. Chuỗi như vậy là nhiều dòng OV ngắn với footage ở giữa, hoặc một graphic `hybrid`. Graphic dài mà giữ nguyên bố cục rồi lần lượt thay chữ là lỗi đạo diễn.
+
+### 2.3 Cách trình bày (`presentation_mode`)
+
+| Cách | Giá trị | Dùng khi |
+|---|---|---|
+| A. Clean footage | không có dòng OV | cảnh tự nói được, hoặc cần giữ cảm xúc |
+| B. Transparent overlay | `overlay` | chữ, nhãn, số liệu, đường đo trên footage, không che quá mức cần |
+| C. Environmental integration | `footage-integrated` | đồ họa bám không gian cảnh: phối cảnh, che khuất, tracking, dòng chảy, footprint |
+| D. Partial visualization | `partial` (bố cục cụ thể: `inset`, `split`) | một phần cảnh mở ra mặt cắt, vùng phóng đại, lớp dữ liệu; phần còn lại vẫn là footage |
+| E. Fullscreen | `fullscreen` | bản đồ, mô hình, infographic giải thích **tốt hơn** footage |
+| F. Hybrid sequence | `hybrid` | một chuỗi liền mạch đi qua footage, mô hình, dữ liệu và quay về footage |
+
+- Không mặc định `fullscreen` hay `split` cho L3/L4. Nửa trên footage, nửa dưới sơ đồ là lựa chọn cuối.
+- `plate` cho biết footage ở đâu: `live` (clip của timeline hiện qua alpha), `baked` (footage nhúng trong MOV, dùng khi phải khớp đúng clip), `none`.
+- Tracking, phối cảnh, đường đo phải có căn cứ (điểm bám thật, kích thước có nguồn). Không có thì dùng nhãn thường, hoặc mô hình ghi "Schematic".
+
+### 2.4 Chọn phương pháp theo nghĩa của thông tin
+
+Thứ tự: hiểu nội dung → người xem cần thấy gì → phương pháp trực quan hóa → skill và kỹ thuật → cách gắn với footage → family hoặc composition riêng → engine. Không chọn component trước rồi ép nội dung vào.
+
+Gợi ý (không phải mapping cứng): chiều cao → số đo trên cảnh hoặc so tỉ lệ; diện tích → diện tích tỉ lệ, footprint; dân số → pictorial; thời lượng → trục thời gian; vị trí → geospatial; biến đổi → before/after; quy trình → cơ chế từng bước; nhiều yếu tố → sơ đồ hệ thống. Số liệu chỉ cần nhớ con số thì một dòng chữ đẹp là đủ, không ép thành infographic.
+
+Cơ chế khoa học và kỹ thuật: ưu tiên hình dạng, vật liệu, chiều sâu, ánh sáng giúp **phân biệt bộ phận** và cho thấy cơ chế đang chạy, liên hệ được với vật thật. Không mặc định hình hộp địa tầng, ống vector, mặt cắt phẳng, gradient thay vật liệu, vòng tròn lặp lại, hay mũi tên thay cho cơ chế. Schematic hoặc tối giản vẫn dùng được **khi đó là cách rõ nhất** (ghi lý do ở `necessity`), không phải khi thiếu thời gian. Không thêm chi tiết chỉ để trông phức tạp.
+
+### 2.5 Brief nằm trong dòng OV
+
+Phần tử thứ 6 của dòng là brief duy nhất; không tạo file kế hoạch khác. `overlays` kiểm tra, `job <id>` đưa vào `JOB_<id>.json` mục `directing`, worker và [LỆNH] đọc từ đó.
 
 ```python
-(33, "insar", ["a4_12:satellites"], "+25", {...props...},
- {"visual_purpose": "explain", "design_level": 3, "engine": "remotion", "presentation_mode": "fullscreen",
-  "reference_id": "satellite-briefing", "composition": "orbit track top-left, ground strip below, LOS arrow",
-  "visual_depth": 2, "asset_requirements": ["assets/geo/jakarta_bay/s2_truecolor.png"],
-  "animation_beats": {"pass": "a4_12:satellites", "measure": "a4_13:millimetres"},
-  "scientific_source": "none: schematic", "necessity": "how a radar measures height change is invisible in footage"})
+(33, "insar", ["a4_12:satellites"], "+18", {...props...},
+ {"visual_purpose": "explain", "design_level": 3,
+  "question": "how can a satellite see a street sink by millimetres?",            # câu người xem đang hỏi
+  "necessity": "the radar beam and the returned wave are invisible in footage",  # hình cho thấy điều gì mà lời và footage không có
+  "footage": "opens from the street shot of a4_12, returns to it on 'sinking'",  # quan hệ với footage trước / dưới / sau
+  "presentation_mode": "hybrid", "plate": "live",
+  "encoding": "phase shift of the wave = height change",                         # thông tin được mã hóa bằng hình gì
+  "composition": "orbit low across the top, city in perspective below, beam links both",
+  "animation_beats": {"satellite passes, beam lands": "a4_12:satellites", "wave returns shorter": "a4_13:millimetres"},
+  "asset_requirements": ["assets/geo/jakarta_bay/s2_truecolor.png"], "scientific_source": "none: schematic"})
 ```
 
-Câu phải trả lời (để trống = chưa thiết kế xong):
-1. **Mục đích** (`visual_purpose`): locate / quantify / explain / compare / define / identify / emphasize / evidence / structure / transition.
-2. **Khái niệm khoa học**, nguồn (`scientific_source`). Không có dữ liệu thật thì ghi rõ "schematic".
-3. **Tham chiếu** (`reference_id`: style Lemo hoặc phim mẫu) và **cách trình bày** (`presentation_mode`).
-4. **Bố cục** (`composition`), **biến thể** (`layout_variant`), **thứ bậc** (cái gì đọc trước), **chiều sâu** (`visual_depth` 0–3).
-5. **Asset** cần có (`asset_requirements`, kiểm ở lint), **nhịp** (`animation_beats` gắn chữ trong lời), **engine**.
-6. **Cần thiết** (`necessity`): graphic cho thấy điều gì mà lời và footage không cho thấy?
+| Mức | Brief cần |
+|---|---|
+| L1 (title, chapter, lower, end) | không cần |
+| L2 đơn giản | `necessity` một dòng nếu không hiển nhiên |
+| L3/L4 | `visual_purpose`, `question` hoặc `necessity`, `footage`, `presentation_mode`, `encoding` hoặc `composition`, `scientific_source`; dài hơn 12 s thì thêm `animation_beats` (tên beat = điều mới người xem thấy) |
+| L4 hoặc L3 phức tạp | thêm storyboard trong `heroes/Gnn.md`; không chép lại phần đã có trong dòng OV |
 
-Hero và đồ họa giải thích: chọn một hướng ở mục 10 bên dưới (tối giản không phải mặc định), làm style frame tĩnh và chờ duyệt trước khi làm animation. Không mặc định chọn thẻ chữ, hình chữ nhật, icon hay wireframe. Thứ tự cân nhắc: footage đã đủ (không cần graphic) → bản đồ/ảnh vệ tinh/dữ liệu thật → sơ đồ cấu trúc → chữ. Chuyển động: một style + vài kỹ thuật trong `docs/TECHNIQUES.md` (`TECHNIQUE_REGISTRY.json`, code `src/lib/tkit.jsx`), gắn vào mốc thời gian từng chữ.
+Cấp L1–L4 phản ánh **nhu cầu giải thích**, không phải số chi tiết. Hero L4 có thể rất ít chi tiết; một số đo đơn giản không cần lên L3 chỉ vì nằm trong phim khoa học. Cấp tự gán chưa đúng thì ghi `design_level` và lý do trong `necessity`.
 
-## 3. Kiểm tra cần thiết và mật độ (lint tự tính)
+Phim V3: thiếu mục nào, `job` và `lint` liệt kê; `job <id> --design-qa PASS` không nhận khi brief L3/L4 còn thiếu.
 
-- Graphic nội dung: mềm **1,8–3,0/phút** (netflix-cold; style khác tự đặt `content_gfx_per_min`). **Không thêm graphic chỉ để đủ chỉ tiêu.**
-- Identity (title, chapter, lower, stamp, end text) đếm riêng. Báo cả số lượng lẫn thời lượng trên màn hình.
-- Thẻ chữ lặp lời dẫn (≥ 60% từ đã nói trong ±4 s): tối đa **15%** số graphic nội dung (`echo_cards_max`).
+## 3. Nhịp hình và duyệt cấp phim
 
-### Đồ họa che footage (người dùng chốt 10/12/2026, phim 22)
+Mọi con số ở mục này là **gợi ý để xem lại, không phải hạn ngạch**. Không có tỷ lệ footage hay số graphic cố định cho mọi phim.
 
-Ở Panama, footage bên dưới đồ họa đục vẫn cắt clip liên tục. Có chỗ còn cắt đúng lúc đồ họa đang mờ vào. Người xem thấy chuyển cảnh liên tục, gây khó chịu.
+### 3.1 Thời lượng tham khảo
 
-**Engine tự xử lý** (`edit.py` `full_windows` / `under_graphics` / `guard_cuts`, `resolve.overlay_coverage`):
-- Engine đọc kênh alpha của file render mới nhất, khoảng 4 khung/giây. Đoạn nào ≥ 98% pixel đục là **cửa sổ đục**. Không còn dựa vào `full_kinds`.
-- Kết quả cache trong `05_Renders/coverage.json`. Lần đầu quét có thể mất vài phút với ProRes nặng; các lần sau chỉ vài giây.
-- Footage dưới cửa sổ đục bị **bỏ**, thay bằng plate:
-  - đồ họa mờ vào trên clip trước đó;
-  - clip sau bắt đầu khi đồ họa bắt đầu tắt;
-  - không còn mẩu clip ngắn sát hai mép.
-- **Không cắt clip trong lúc đồ họa vào hoặc ra** (`edit.cut_guard` = 0,6 s quanh fade), kể cả lower third và inset. Không dời được thì cảnh báo `cut collides ... - review`.
-- Chưa có render thì engine ước đoán theo `full_kinds` cộng `presentation_mode: "fullscreen"`.
+| Loại | Giây | | Loại | Giây |
+|---|---|---|---|---|
+| Lower third | 3–5 | | Comparison | 6–15 |
+| Title | 4–8 | | Map | 8–20 |
+| Chapter | 3–6 | | Scientific process | 12–30 |
+| Stat | 4–10 | | Hero sequence | theo nội dung |
+| Measurement | 5–12 | | | |
 
-**Cần xem lại** (lint cảnh báo, `build` in dòng `covered:`, `status` ghi `covered X%`):
-- một cửa sổ đục liên tục > 30 s;
-- tổng đục > 40% phim.
+Graphic trên 30 s: xem lại số beat, góc nhìn có đổi không, có thông tin mới không, giữ hình tĩnh bao lâu, quay về footage được không. Không kéo dài để lấp lời dẫn; cũng không cắt ngắn tới mức người xem chưa kịp hiểu cơ chế.
 
-Gặp một trong hai thì chặng 3a xem lại thiết kế: cắt ngắn sơ đồ, trả đoạn giữa về footage thật, hoặc dùng inset hay đồ họa bán trong suốt. Ghi chỗ cần xem vào `## Chờ người dùng`.
+### 3.2 Đa dạng bố cục
 
-**[LỆNH] chặng 3a phải ghi ngân sách che:**
-- mỗi đồ họa đục toàn khung nên ≤ 30 s, dài hơn thì quay về footage giữa chừng;
-- tổng đục của phim ≤ 40%.
+Thống nhất: palette, font, motion, Art Direction. Thay đổi theo từng graphic: bố cục, góc nhìn, tỉ lệ, asset, phương pháp, vị trí chữ, chiều sâu, cách chạm vào footage, logic chuyển động. Dùng lại một mô hình hoặc bản đồ để nối mạch chuyện thì tốt, miễn mỗi lần có mục đích riêng, không chỉ đổi tiêu đề và nhãn.
 
-Đồ họa nhúng sẵn plate (frame đục, dùng khi cần khớp đúng clip) cũng tính là đục.
+### 3.3 Duyệt cấp phim (Claude, trước khi giao người dùng)
+
+`doc.py <prj> lint` của phim V3 in dòng `directing` và các dòng `review:`:
+- tổng thời gian đồ họa, phần trong suốt, phần đục, phần đục có footage nhúng sẵn, phần không có đồ họa;
+- cửa sổ đục dài, graphic quá thời lượng tham khảo, chỗ giữ hình lâu;
+- cùng family/layout hoặc cùng bố cục liên tiếp, đoạn dài không có khoảng nghỉ, mọi L3/L4 đều toàn màn hình;
+- brief còn thiếu.
+
+Engine không biết graphic có đẹp, có che chủ thể, hay hai composition riêng có giống nhau không. Phần đó Claude xem trên contact sheet của cả phim và preview, rồi quyết định: giữ (có lý do), cắt ngắn, chuyển sang B/C/D, hoặc bỏ.
+
+Thẻ chữ lặp lời dẫn (≥ 60% từ đã nói trong ±4 s): mặc định nhắc khi trên 15% số graphic nội dung (`echo_cards_max`).
+
+### 3.4 Engine xử lý footage dưới đồ họa đục (người dùng chốt 10/12/2026)
+
+Lỗi gốc ở phim 22: footage vẫn cắt clip dưới đồ họa đục, người xem thấy chuyển cảnh liên tục. Engine (`edit.py`, `resolve.overlay_coverage`) tự làm:
+- đọc alpha của file render mới nhất (4 khung/giây, cache `05_Renders/coverage.json`); đoạn ≥ 98% pixel đục là **cửa sổ đục**;
+- bỏ footage dưới cửa sổ đó, thay bằng plate; clip trước giữ tới khi đồ họa vào, clip sau bắt đầu khi đồ họa tắt;
+- không cắt clip quanh lúc đồ họa vào hoặc ra (`edit.cut_guard` 0,6 s); không dời được thì báo `cut collides ... - review`;
+- chưa render thì ước đoán: `presentation_mode: "fullscreen"`, `plate: "baked"`, hoặc kind trong `full_kinds` khi dòng không khai cách trình bày khác.
+
+**Alpha đục không đồng nghĩa mất footage.** MOV nhúng footage vẫn kể bằng hình thật: khai `plate: "baked"` để báo cáo tách riêng. Ngược lại, overlay trong suốt vẫn có thể che mất chủ thể: chỉ nhìn ảnh ghép mới biết.
 
 ## 4. Hero (mức 3): thiết kế trước khi code
 
@@ -134,12 +191,26 @@ Gặp một trong hai thì chặng 3a xem lại thiết kế: cắt ngắn sơ �
 
 ## 8. QA hình (`tools/gfx_qa.py`, `qa_frames.mjs`)
 
-- Mỗi graphic: khung 0/25/50/75/~100% + khung nhiều chữ nhất (`peak`) → `sheet`. Kèm proxy xem cả chuyển động → `proxy`.
-- `check`:
-  - blocker từ probe trong trình duyệt: `TEXT_CLIPPED`, `FIT_OVERFLOW`, `FONT_MISSING`, `MISSING_ASSET`, `UNKNOWN_VARIANT`;
-  - cảnh báo: `SAFE_AREA`, cạnh cứng ở mép khung.
-- **Render chạy được không có nghĩa là PASS.** Phần nào chưa xem được (khớp lời, độ chính xác khoa học, so với tham chiếu) ghi `NOT_VERIFIED`.
-- Phần trang trí cố ý tràn mép (số khổng lồ) đánh dấu `data-bleed`.
+**Máy kiểm** (không có nghĩa là PASS):
+- khung 0/25/50/75/~100% + khung nhiều chữ nhất (`peak`) → `sheet`;
+- `check`: blocker `TEXT_CLIPPED`, `FIT_OVERFLOW`, `FONT_MISSING`, `MISSING_ASSET`, `UNKNOWN_VARIANT`; cảnh báo `SAFE_AREA`, cạnh cứng ở mép khung. Phần cố ý tràn mép đánh dấu `data-bleed`;
+- `proxy <mov> <out.mp4> --bg <clip footage> [--at <giây>]`: ghép graphic lên **footage đang chạy**. Dùng cho mọi graphic nằm trên cảnh quay, thay vì chỉ xem alpha trên nền caro.
+
+**Claude chấm trên hình thật**, ghi bằng `job <id> --design-qa PASS|FAIL --checks ...`:
+
+| Check | Câu hỏi |
+|---|---|
+| `explains` | Người xem hiểu nhanh hơn nhờ hình? Chuyển động giải thích quá trình, hay chỉ trang trí? |
+| `narration_fit` | Bổ sung cho lời dẫn chứ không chép lại? Đúng chữ đang đọc? |
+| `footage_integration` | Footage còn kể chuyện? Có che chủ thể? Phối cảnh, tracking đúng? Vào và ra tự nhiên? |
+| `rhythm` | Mỗi beat có điều mới? Dài hơn mức cần? Giữ hình tĩnh quá lâu? Có khoảng nghỉ? |
+| `layout` | Bố cục hợp cảnh, khác các graphic bên cạnh, hoặc lặp có chủ đích? |
+| `typography` | Font, weight đúng Art Direction? Dấu tiếng Việt đủ, không cắt? Nhãn đủ lớn để đọc? |
+| `depth`, `detail` | Chiều sâu, vật liệu, chi tiết có giúp hiểu không? (tối giản có chủ đích thì `na`) |
+| `cinematic` | Hòa với ánh sáng, màu, chuyển động của phim? |
+| `science` | Tỉ lệ, hệ quy chiếu, đơn vị đúng? Có gây hiểu sai về địa lý, thời gian? Mô hình nguyên lý có bị hiểu thành khảo sát thật? Footage đúng địa danh hoặc đúng vai minh họa? |
+
+Phần nào chưa xem được thì ghi `NOT_VERIFIED`.
 
 ## 9. Engine
 
@@ -154,7 +225,7 @@ Remotion là chính. HyperFrames chỉ là thử nghiệm (`docs/archive/GFX_V3_
 
 Đây là thư viện **định hướng**, không phải 12 renderer hay 12 bộ template. Với mỗi phim và mỗi hero, Claude chọn một hướng theo nội dung, rồi thiết kế riêng bằng component, token và asset có sẵn.
 
-**Tối giản (minimal) không còn là mặc định** cho hero và đồ họa giải thích. Nó chỉ dùng cho phụ đề, lower third, title và các thành phần nhận diện.
+**Tối giản** là một lựa chọn cao cấp, dùng được cho title, lower third, chapter, chữ, nhãn, số đo, dữ liệu và cả cơ chế khi đó là cách rõ nhất. Nó **không phải chỗ lùi** khi thiếu asset hay thiếu thời gian, và không đồng nghĩa với wireframe sơ sài.
 
 ### Quy trình cho hero
 
@@ -169,16 +240,7 @@ Visual Research → Asset Selection → Art Direction → Style Frame → **Duy�
 
 ### Ưu tiên chung
 
-- Chữ đậm, dễ đọc.
-- Bố cục điện ảnh.
-- Hình khối chi tiết.
-- Texture và chất liệu thật.
-- Chiều sâu không gian.
-- Tư liệu thật.
-- Chuyển động giải thích cơ chế.
-- Thứ bậc thị giác rõ.
-
-Không mặc định dùng: hình chữ nhật phẳng, hình tròn, wireframe, gradient đơn giản, nền tối.
+Dễ đọc, đúng khoa học, thứ bậc rõ, chuyển động giải thích, gắn với cảnh quay. Texture, 3D, chi tiết chỉ khi có giá trị giải thích.
 
 ### Các hướng
 
@@ -197,27 +259,12 @@ Không mặc định dùng: hình chữ nhật phẳng, hình tròn, wireframe, 
 | footage-integrated-motion | gắn nhãn, đo, theo vết lên footage thật | tracking, mask, đường dẫn | nhãn gọn | Remotion |
 | rich-editorial-infographics | số liệu, so sánh, thứ tự | biểu đồ có chất liệu, ảnh, icon chi tiết | tít đậm, số lớn | Remotion |
 
-### Ngôn ngữ hình hỗn hợp (người dùng duyệt 07/12/2026, mẫu Jakarta G06)
+### Trộn nhiều hướng trong một phim
 
-Mỗi phim chọn 3 hướng và xếp vai, không chọn một style duy nhất:
-
-| Vai | Mẫu Jakarta | Dùng cho |
-|---|---|---|
-| Primary | B · cinematic-scientific-cutaway (2.5D) | phần lớn đồ họa: mặt cắt địa chất/đô thị, giải thích cơ chế |
-| Secondary | A · textured-scientific-illustration (biên tập) | panel giải thích, khung tóm lược, explainer kiểu chương |
-| Hero | C · realistic-isometric-diorama (3D) | hero, khoảnh khắc reveal, chuyển cảnh mạnh, toàn cảnh cao cấp |
-
-- **Một shot = một style chính.** Không trộn ngẫu nhiên trong cùng frame. Chuyển style bằng chuyển cảnh có chủ đích:
-  - camera 3D xoay về mặt cắt chính diện, khớp hình học, rồi hòa sang 2.5D;
-  - tờ giấy biên tập trượt vào để tóm lược.
-- **Thứ tự kể mặc định:** C hoặc B mở ý → B giải thích → A chốt hoặc tóm lược (nếu thời lượng cho phép, ≥ 3 s).
-- **Bộ chung cả phim** (`gkit.jsx`), chỉ đổi chế độ sáng/tối theo nền:
-  - chữ: League Spartan cho kicker, tít, nhãn; Inter cho callout, ghi chú;
-  - bảng màu: accent (độ cao, ý chính, số), đường mực nước, chữ, nền nhãn;
-  - nhãn có nền, leader có chấm neo, badge số;
-  - dòng nguồn và disclaimer: một dòng, góc dưới trái, trong title-safe.
-- Đoạn 3D render bằng HyperFrames/Three.js không có chữ. Nhãn do Remotion vẽ theo `anchors.json` (cùng module camera), nên dùng đúng bộ nhãn chung.
-- Style thay đổi chất liệu, ánh sáng, chiều sâu và bố cục; không đổi bộ chung.
+- **Một shot = một style chính.** Đổi style bằng chuyển cảnh có chủ đích (camera 3D xoay về mặt cắt chính diện rồi hòa sang 2.5D; tờ giấy biên tập trượt vào để tóm lược), không trộn ngẫu nhiên trong cùng khung.
+- **Bộ chung cả phim** (`gkit.jsx`): chữ theo vai trò của Art Direction, bảng màu, nhãn có nền, leader có chấm neo, dòng nguồn và disclaimer ở góc dưới trái trong title-safe. Style đổi chất liệu, ánh sáng, chiều sâu, bố cục; không đổi bộ chung.
+- Đoạn 3D render bằng HyperFrames/Three.js không có chữ. Nhãn do Remotion vẽ theo `anchors.json` (cùng module camera).
+- Cách Jakarta xếp vai ba hướng (mẫu G06) lưu ở `docs/archive/GFX_DIRECTIONS.md`. Đó là ví dụ của một phim, không phải thứ tự kể mặc định.
 
 ### Luật khoa học (giữ nguyên)
 

@@ -1,4 +1,4 @@
-"""Graphics plan checks (V3): overlay meta validation, density and necessity statistics.
+"""Graphics plan checks (V3): the director's brief (overlay meta), routing, rhythm and film-level review.
 
 Overlay rows in overlay_spec.OV may carry a 6th element, a dict of V3 meta (all optional):
   family            chapter | lower | words | list | map | title | hero (default: the row's kind)
@@ -9,7 +9,10 @@ Overlay rows in overlay_spec.OV may carry a 6th element, a dict of V3 meta (all 
                     a style frame and a design QA before animation; see route() below)
   legacy            "why": old component on purpose - compat films only (a V3 film reports NEEDS_DESIGN instead)
   engine            remotion | hyperframes
-  presentation_mode overlay | fullscreen | split | inset | footage-integrated
+  presentation_mode overlay | footage-integrated | partial (inset, split: its layouts) | fullscreen | hybrid (footage, overlay and model
+                    in one sequence); clean footage = no row at all
+  question, footage, encoding   the director's brief: what the viewer is asking, what the shots before / under / after it do, what carries
+                    the information; plate live | baked (footage inside the MOV) | none. See directing() below, docs/DO_HOA_V3.md section 2
   composition, visual_depth (0-3), asset_requirements [paths under public/], animation_beats {name: beat}, scientific_source,
   quality_requirements [...], necessity "what the picture shows that the narration and footage do not", tokens {...}
 The meta goes to overlays.json "meta" and to the props as p.v3.
@@ -21,7 +24,7 @@ the film's own custom component, or NEEDS_DESIGN (a design task, never a dead en
 component at all, and an L3/L4 graphic never gets a "minimal" layout. Films without "gfx_routing" (made before rc2) keep the
 old behaviour: rows without meta are drawn exactly as before ("compat").
 
-Density (user decision 07/12/2026): content graphics 1.8-3.0 per minute (soft; never add graphics to reach it), identity
+Density: rules.gfx_per_min is a reference, never a target (footage first, 11/12/2026: in a v3 film a low count is not a warning); identity
 graphics (title, chapter, lower thirds, stamps, end text) counted apart; both count and on-screen time. Text cards whose words
 mostly repeat the narration around them: at most 15 % of the content graphics.
 """
@@ -31,11 +34,12 @@ ENUM = {
     "visual_purpose": {"locate", "quantify", "explain", "compare", "define", "identify", "emphasize", "evidence", "transition", "structure"},
     "design_level": {1, 2, 3, 4},
     "engine": {"remotion", "hyperframes"},
-    "presentation_mode": {"overlay", "fullscreen", "split", "inset", "footage-integrated"},
+    "presentation_mode": {"overlay", "fullscreen", "split", "inset", "footage-integrated", "partial", "hybrid"},
+    "plate": {"live", "baked", "none"},
     "visual_depth": {0, 1, 2, 3},
 }
 KNOWN = set(ENUM) | {"family", "layout_variant", "style_family", "reference_id", "composition", "asset_requirements", "animation_beats",
-                     "scientific_source", "quality_requirements", "necessity", "tokens", "legacy"}
+                     "scientific_source", "quality_requirements", "necessity", "tokens", "legacy", "question", "footage", "encoding"}
 IDENTITY = {"title", "end_text", "chapter", "lower", "stamp", "act", "counter"}
 TEXT_KINDS = {"words", "quote", "define", "list", "checks", "process", "timeline", "stat"}
 SKIP_KEYS = {"kind", "dur", "at", "v3", "image", "geojson", "src", "source", "file", "map", "cam", "path", "viewBox", "target", "coords", "bbox"}
@@ -116,7 +120,9 @@ def stats(P, overlays, rules):
     lo, hi = rules.get("content_gfx_per_min") or rules.get("gfx_per_min") or (1.8, 3.0)
     bits.append(f"content {len(content)} = {rate:.1f}/min ({lo}-{hi}), {sec(content) / 60:.1f} min on screen ({100 * sec(content) / TL['end']:.0f}%)")
     bits.append(f"identity {len(ident)}, {sec(ident) / 60:.1f} min")
-    if rate < lo - 0.05:
+    if rate < lo - 0.05 and routing_mode(P) == "v3":
+        pass                                  # fewer graphics than the reference is a choice, not a fault: the footage may tell it
+    elif rate < lo - 0.05:
         warn.append(f"warning: {rate:.1f} content graphics/min under the soft {lo}-{hi}: add one only where the picture needs it (map, number, structure), never to fill the quota")
     elif rate > hi + 0.3:
         warn.append(f"warning: {rate:.1f} content graphics/min over {hi}: drop the ones the footage already shows")
@@ -345,3 +351,161 @@ def route(P, gfx, kind, meta, p, design=None):
         miss = f"meta asks for the old component ({meta['legacy']}), which V3 films do not have"
     how = "give the row family props (registry.json) or a src/custom component" if lvl <= 2 else         f"design it (heroes/G{gfx:02d}.md, style frame, src/custom composition)"
     return dict(r, engine=None, state="NEEDS_DESIGN", note=f"{miss}: L{lvl} graphic - {how}; no legacy fallback")
+
+# ------------------------------------------------------------------ directing (brief, rhythm, film review; 11/12/2026)
+# The director's brief is the row's meta. Nothing here blocks a plan or sets a quota: lint prints it as "review:" for Claude to
+# look at; only `job <id> --design-qa PASS` of an L3/L4 graphic asks for a complete brief (jobs.design_qa).
+BRIEF_ONLY = ("question", "footage", "encoding", "plate")     # read by the director and the worker, never by a component (not in p.v3)
+MODE_NAME = {"overlay": "transparent overlay", "footage-integrated": "environmental integration", "partial": "partial visualization",
+             "inset": "partial visualization", "split": "partial visualization", "fullscreen": "fullscreen", "hybrid": "hybrid sequence"}
+SOFT_DUR = {"lower": (3, 5), "title": (4, 8), "chapter": (3, 6), "stat": (4, 10), "measurement": (5, 12), "comparison": (6, 15),
+            "map": (8, 20), "process": (12, 30)}              # seconds, guidance only
+_ROLE_VARIANT = {"data-reveal": "stat", "elevation-ruler": "measurement", "env-measure": "measurement", "area-compare": "comparison",
+                 "conceptual-comparison": "comparison", "comparison": "comparison", "bars": "comparison", "process": "process",
+                 "causal-flow": "process", "orographic-process": "process"}
+LONG = 30.0                                                   # a graphic or an opaque window worth a second look
+
+
+def role_of(o):
+    """what the graphic does, for the duration guide: a SOFT_DUR key, "hero", or None (no guide)."""
+    m, r = o.get("meta") or {}, o.get("route") or {}
+    kind = o["kind"]
+    if kind in ("lower", "stamp"):
+        return "lower"
+    if kind in ("title", "chapter"):
+        return kind
+    if kind in IDENTITY:
+        return None
+    if r.get("level") == 4:
+        return "hero"
+    v = _ROLE_VARIANT.get(r.get("layout_variant"))
+    if v:
+        return v
+    if kind == "map" or r.get("family") == "map" or m.get("visual_purpose") == "locate":
+        return "map"
+    return {"quantify": "stat", "compare": "comparison", "explain": "process", "evidence": "process"}.get(m.get("visual_purpose"),
+                                                                                                          "stat" if kind == "stat" else None)
+
+
+def beats_of(o):
+    """(sorted beat times inside the graphic, longest stretch without a new beat) in seconds."""
+    dur = o["end"] - o["start"]
+    named = [t for t in ((o.get("meta") or {}).get("animation_beats") or {}).values() if isinstance(t, (int, float))]
+    ts = sorted({round(t, 2) for t in list((o.get("p") or {}).get("at") or []) + named if -0.01 <= t < dur})
+    edge = [0.0] + ts + [dur]
+    return ts, round(max(b - a for a, b in zip(edge, edge[1:])), 1)
+
+
+def brief_gaps(P, o):
+    """what the director has not decided yet about an L3/L4 graphic of a V3 film ([] for L1/L2 and for old films)."""
+    if routing_mode(P) != "v3" or ((o.get("route") or {}).get("level") or 0) < 3:
+        return []
+    m = o.get("meta") or {}
+    board = os.path.exists(P.p("04_Scripts_Code", "heroes", f"{o['id']}.md"))      # a storyboard answers picture and beats
+    gaps = []
+    if not m.get("visual_purpose"):
+        gaps.append("visual_purpose")
+    if not (m.get("question") or m.get("necessity")):
+        gaps.append("question/necessity")
+    if not m.get("footage"):
+        gaps.append("footage (what the shots before, under and after it do)")
+    if not m.get("presentation_mode"):
+        gaps.append("presentation_mode")
+    if not (m.get("encoding") or m.get("composition") or board):
+        gaps.append("encoding/composition")
+    if not m.get("scientific_source"):
+        gaps.append("scientific_source")
+    if o["end"] - o["start"] > 12 and not (m.get("animation_beats") or board):
+        gaps.append("animation_beats (a plan of what is new when)")
+    return gaps
+
+
+def directing(P, o):
+    """the brief of one graphic as the job manifest carries it: purpose, footage, presentation, beats - what a worker must know."""
+    m, dur = o.get("meta") or {}, round(o["end"] - o["start"], 2)
+    role, (ts, hold) = role_of(o), beats_of(o)
+    mode = m.get("presentation_mode")
+    out = {"purpose": m.get("visual_purpose"), "question": m.get("question"), "shows": m.get("necessity"), "footage": m.get("footage"),
+           "presentation": f"{mode} ({MODE_NAME[mode]})" if mode in MODE_NAME else None, "plate": m.get("plate"),
+           "encoding": m.get("encoding"), "composition": m.get("composition"), "visual_beats_s": m.get("animation_beats"),
+           "science": m.get("scientific_source"), "assets": m.get("asset_requirements"),
+           "rhythm": {"duration_s": dur, "guide_s": SOFT_DUR.get(role), "role": role, "beats": len(ts), "longest_hold_s": hold}}
+    out = {k: v for k, v in out.items() if v not in (None, [], {}, "")}
+    gaps = brief_gaps(P, o)
+    if gaps:
+        out["to_decide"] = gaps
+    return out
+
+
+def _look(o):
+    """what makes two graphics the same picture at plan level: the family layout, else the film component's kind."""
+    r = o.get("route") or {}
+    return f"{r['family']}/{r['layout_variant']}" if r.get("engine") == "family" else o["kind"]
+
+
+def film_review(P, overlays, cov=None):
+    """(summary line, [points]) of the whole film's graphics for the director. cov = coverage.json "summary" of the edit.
+    Counts and times only: whether two compositions look alike or a subject is hidden is judged on the pictures."""
+    from .ctx import tc
+    if not overlays:
+        return "no graphics: the footage tells it", []
+    film = P.timeline()["end"] or 1.0
+    cov = cov or {}
+    opq = cov.get("opaque_s") or {}
+    dur = lambda o: o["end"] - o["start"]
+    total = sum(map(dur, overlays))
+    opaque = sum(min(opq.get(o["id"], 0.0), dur(o)) for o in overlays)
+    baked = sum(min(opq.get(o["id"], 0.0), dur(o)) for o in overlays if (o.get("meta") or {}).get("plate") == "baked")
+    content = [o for o in overlays if o["kind"] not in IDENTITY]
+    modes = {}
+    for o in content:
+        k = MODE_NAME.get((o.get("meta") or {}).get("presentation_mode"), "mode not stated")
+        modes[k] = modes.get(k, 0) + 1
+    m1 = lambda s: f"{s / 60:.1f} min ({100 * s / film:.0f}%)"
+    line = (f"graphics {m1(total)}: see-through {m1(total - opaque)}, opaque {m1(opaque)}"
+            + (f" of which footage baked in {m1(baked)}" if baked else "") + f"; no graphic {m1(max(0.0, film - total))}; "
+            + ", ".join(f"{v} {k}" for k, v in sorted(modes.items(), key=lambda x: -x[1])))
+    if cov.get("estimated"):
+        line += f" (opacity estimated for {cov['estimated']} without a render)"
+    pts = []
+    by = {o["id"]: o for o in overlays}
+    win = []
+    for ws, we, d in cov.get("long_windows") or []:
+        inside = [o for o in overlays if o["end"] > ws and o["start"] < we and o["id"] in opq]
+        bk = [o["id"] for o in inside if (o.get("meta") or {}).get("plate") == "baked"]
+        win.append(f"{tc(ws)} {d:.0f} s ({', '.join(o['id'] for o in inside)}" + (f"; footage baked in: {', '.join(bk)}" if bk else "") + ")")
+    if win:
+        pts.append(f"{len(win)} opaque stretches over {LONG:.0f} s - can the footage come back in between? " + "; ".join(win[:10])
+                   + (f"; +{len(win) - 10}" if len(win) > 10 else ""))
+    over = []
+    for o in content:
+        g, (ts, hold) = SOFT_DUR.get(role_of(o)), beats_of(o)
+        if dur(o) > LONG or (g and dur(o) > 1.25 * g[1]):
+            over.append(f"{o['id']} {dur(o):.0f} s" + (f" ({role_of(o)} {g[0]}-{g[1]})" if g else "") + f", {len(ts)} beats, longest hold {hold:.0f} s")
+    if over:
+        pts.append(f"{len(over)} long graphics - new picture on each beat, or shorten / split with footage: " + "; ".join(over[:8])
+                   + (f"; +{len(over) - 8}" if len(over) > 8 else ""))
+    run = []
+    for o in content + [None]:
+        if run and o is not None and _look(o) == _look(run[-1]):
+            run.append(o)
+            continue
+        if len(run) >= 3:
+            pts.append(f"{len(run)} in a row with the same composition {_look(run[0])}: {', '.join(x['id'] for x in run)} - on purpose?")
+        run = [o]
+    chain = []
+    for o in sorted(content, key=lambda o: o["start"]) + [None]:
+        if chain and o is not None and o["start"] - chain[-1]["end"] < 3.0:
+            chain.append(o)
+            continue
+        if len(chain) > 1 and chain[-1]["end"] - chain[0]["start"] > 60:
+            pts.append(f"no rest {tc(chain[0]['start'])}-{tc(chain[-1]['end'])}: {', '.join(x['id'] for x in chain)} back to back - where does the footage breathe?")
+        chain = [o]
+    deep = [o for o in content if (o.get("route") or {}).get("level", 0) >= 3]
+    if len(deep) >= 4 and all((o.get("meta") or {}).get("presentation_mode") == "fullscreen" for o in deep):
+        pts.append(f"all {len(deep)} L3/L4 graphics are fullscreen: which could live in the shot?")
+    gaps = {i: g for i, g in ((i, brief_gaps(P, o)) for i, o in by.items()) if g}
+    if gaps:
+        pts.append(f"brief to finish for {len(gaps)} L3/L4 graphic(s): " + "; ".join(f"{i} {', '.join(x.split(' (')[0] for x in g)}" for i, g in list(gaps.items())[:6])
+                   + (f"; +{len(gaps) - 6}" if len(gaps) > 6 else ""))
+    return line, pts

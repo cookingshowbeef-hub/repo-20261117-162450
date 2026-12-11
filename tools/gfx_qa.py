@@ -7,7 +7,8 @@
                                                                                      ink touching the frame edge (clipped text),
                                                                                      contrast of the drawn pixels vs. a mid scene
   python tools/gfx_qa.py compare <out.jpg> <dirA> <dirB> [<dirC> ...] --ids G04,G06  A/B/C rows side by side per graphic
-  python tools/gfx_qa.py proxy <mov> <out.mp4> [--bg checker]                         small H.264 review proxy of an alpha graphic
+  python tools/gfx_qa.py proxy <mov> <out.mp4> [--bg checker|<clip>|<image>] [--at s] small H.264 review proxy of an alpha graphic, over
+                                                                                     the moving footage it sits on (--at: clip in-point)
 
 frames_dir holds <id>_<kind>__<tag>.png written by qa_frames.mjs (Remotion) or the HyperFrames adapter, plus frames.json.
 Nothing here decides PASS on its own: it produces the evidence and the automatic blockers (clipping, safe area, overflow
@@ -195,9 +196,16 @@ def compare(out, dirs, ids, bg="checker"):
     print(f"compare: {len(rows)} rows -> {out}")
 
 
-def proxy(mov, out, bg="checker"):
-    """H.264 review proxy, 960x540, over a checker (review only; never the film's final render)."""
+def proxy(mov, out, bg="checker", at=0.0):
+    """H.264 review proxy, 960x540, over a checker or the real footage (review only; never the film's final render)."""
     ff = "ffmpeg"
+    if os.path.isfile(bg):                       # footage under the graphic: looped when shorter, cut at the graphic's length
+        src = ["-loop", "1", "-i", bg] if bg.lower().endswith((".jpg", ".jpeg", ".png", ".webp")) else ["-stream_loop", "-1", "-ss", str(at), "-i", bg]
+        flt = ("[1:v]scale=960:540:force_original_aspect_ratio=increase,crop=960:540,setsar=1,fps=30,format=rgb24[b];"
+               "[0:v]scale=960:540,setsar=1,fps=30,format=rgba[f];[b][f]overlay=shortest=1")
+        subprocess.run([ff, "-y", "-v", "error", "-i", mov, *src, "-filter_complex", flt, "-an", "-c:v", "libx264", "-crf", "22", "-pix_fmt", "yuv420p", out], check=True)
+        print("proxy over footage ->", out)
+        return
     flt = ("color=c=0x464646:s=960x540,format=rgb24[b];[0:v]scale=960:540,format=rgba[f];[b][f]overlay=shortest=1"
            if bg == "checker" else "[0:v]scale=960:540")
     subprocess.run([ff, "-y", "-v", "error", "-i", mov, "-filter_complex", flt, "-c:v", "libx264", "-crf", "24", "-pix_fmt", "yuv420p", out], check=True)
@@ -219,7 +227,7 @@ def main(a):
     elif a[0] == "compare":
         compare(a[1], [x for x in a[2:] if not x.startswith("--") and x != opt("--ids")], opt("--ids", "").split(","), opt("--bg", "checker"))
     elif a[0] == "proxy":
-        proxy(a[1], a[2], opt("--bg", "checker"))
+        proxy(a[1], a[2], opt("--bg", "checker"), float(opt("--at", 0)))
     else:
         sys.exit(__doc__)
 

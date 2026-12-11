@@ -1,6 +1,6 @@
 ---
 name: graphics-density
-description: "Motion graphics that add to the script, not bare voice-over on footage; 2.5-3/min is a soft guide for netflix-cold, never a quota (2026-12-08)"
+description: "Motion graphics that add to the script, not bare voice-over on footage; footage first, no density target (2026-12-11); the 2.5-3/min rate is only a netflix-cold reference"
 metadata:
   node_type: memory
   type: feedback
@@ -19,3 +19,5 @@ The user rejected a Pagpag cut (Nov 2026) for being "mostly voice over on footag
 Since 2026-11-25 this rate is the `netflix-cold` default. A film on another style follows that style's `rules.gfx_per_min`, for example 1.8–2.5 for warm-vintage or 3–4 for clean-explainer. See [[edit-style-presets]].
 
 **Soft guide, not a quota (user, 2026-12-08):** the per-minute rate is a direction that follows the film's content. Quality, explanatory value and fit with the footage come first; never add a graphic only to reach the number. `qc` reports the density without a FIX and `style check` warns softly; finished films are not reworked for it.
+
+**Footage first (user, 2026-12-11):** footage carries the story; a graphic exists only for what footage and words cannot show, and a stretch with no graphic is fine. This replaces the 2.5-3/min planning target above. Long narration is split into visual beats with footage between them, not held under one 30-50 s card. Minimalist is allowed anywhere on purpose, never as a fallback. Durations, coverage and density are prompts to review, not quotas. How: `docs/DO_HOA_V3.md` sections 2, 3 and 8.

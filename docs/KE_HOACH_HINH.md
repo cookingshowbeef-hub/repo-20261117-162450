@@ -19,11 +19,12 @@
 - **Viết file lớn một lần:** tạo `script_template.md` bằng script Python sinh từ một dict `{line_id: "mã hình"}`. Mẫu ở `ENGINE/tools/per_line_template_film12.py`; với phim mới, sửa dict V, JOIN, ACTS. Không viết tay rồi sửa nhiều lần.
 - **Lint trước build:** sửa template hoặc spec xong thì chạy `lint`. Lệnh in khoảng 15 dòng, gom mọi lỗi và file thiếu. Sửa hết rồi mới chạy `build`; không chạy `build` liên tục để dò từng lỗi một. `overlays` chỉ in bảng đồ họa khi có `-v`.
 - **Đồ họa:** `gfx stills` chỉ render đồ họa mới hoặc đã sửa, gộp chúng vào `stills/_review_N.jpg` (16 khung mỗi ảnh). Chỉ xem các ảnh `_review`; không mở từng PNG, không xem lại khung đã duyệt.
-- **Footage dưới đồ họa đục bị engine bỏ** (từ 10/12/2026, `docs/DO_HOA_V3.md` mục 3):
+- **Footage trước, đồ họa sau:** chọn hình cho mọi câu như thể phim không có đồ họa, rồi mới xét chỗ nào người xem còn chưa thấy (`docs/DO_HOA_V3.md` mục 2). Cảnh mở và cảnh kết quả quanh một graphic phải là footage thật, đủ dài để người xem nhận ra.
+- **Footage dưới đồ họa đục bị engine bỏ** (từ 10/12/2026, `docs/DO_HOA_V3.md` mục 3.4):
   - không chọn hình cho đoạn bị che;
   - không cắt clip sát lúc đồ họa vào hoặc ra.
   
-  Sau `build`, đọc dòng `covered:` và các cảnh báo `cut collides` / `opaque window`. Có thì ghi vào `## Chờ người dùng`.
+  Sau `lint`/`build`, đọc dòng `covered:`, `directing` và các dòng `review:` / `cut collides`. Đó là chỗ Claude xem lại về đạo diễn, không phải chỉ tiêu; chỉ điều cần người dùng quyết mới ghi vào `## Chờ người dùng`.
 - Sửa spec bằng Python có `assert` chuỗi gốc, hoặc viết lại cả khối. Ở phim 13, một regex sửa gain trong `audio_spec.py` đã thay nhầm mốc thời gian.
 
-**Phim mới (V3 Native):** `overlays` tự route mọi row vào family hoặc composition riêng; meta ở phần tử thứ 6 của dòng OV chỉ cần khi muốn nói rõ hơn (visual_purpose, layout_variant...). Row không khớp là NEEDS_DESIGN. L3/L4 cần spec + style frame + design QA trước animation: `docs/PRODUCTION_QUICKSTART.md` mục 2, chi tiết `docs/DO_HOA_V3.md`.
+**Phim mới (V3 Native):** `overlays` tự route mọi row vào family hoặc composition riêng; phần tử thứ 6 của dòng OV là brief: L1 không cần, L3/L4 phải đủ. Row không khớp là NEEDS_DESIGN. L3/L4 cần spec + style frame + design QA trước animation: `docs/PRODUCTION_QUICKSTART.md` mục 2, chi tiết `docs/DO_HOA_V3.md`.
