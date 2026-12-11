@@ -13,8 +13,8 @@ On 04/12/2026 the user approved Muse (Meta AI video) as the last step of stage 2
 **Why:** some lines had no fitting real footage. The user accepted AI clips there despite the 720p source.
 
 **How to apply:**
-- Since 08/12/2026 the engine does the mechanics: `doc.py <prj> muse gaps` (short stretches, after edit; `--handover` for runs without Muse), `muse add <raw> <name> --block K.. --prompt` (portrait refused, 1080p, check frames, log, 6-clip cap), `muse keep|drop`, `muse list`. The user asked for Muse to be part of the pipeline whenever real sources are not good enough.
-- Only in app sessions that have the `muse_*` tools. Overnight runs disable MCP, so log the gap under `## Chờ người dùng` instead. If Muse is not logged in, do not log in for the user.
+- Since 11/12/2026 Muse runs directly through the HN Muse REST API (`https://hnpaid.com`, key `HNMUSE_API_KEY` in `~/.docpipe/keys.env`, optional `HNMUSE_URL` in `settings.env`): `doc.py <prj> muse gaps`, `doc.py <prj> muse make <name> --block K.. --prompt "..." [--image f] [--no-wait]` (submits 16:9 video job, polls `/api/v1/jobs`, downloads raw MP4, refuses portrait, upscales to 1080p, writes 3 `_check` frames + `muse_log.md`, enforces 6-clip cap before charging), `muse get <name> <job_id> --block K..`, `muse jobs`, `muse add`, `muse keep|drop`, `muse list`.
+- Works in all CLI sessions and `overnight.py` directly over HTTP REST (old `Muse-Chat-MCP` removed). If `HNMUSE_API_KEY` is missing or out of credits, run `muse gaps --handover` to log gaps under `## Chờ người dùng`.
 - Generic, atmospheric shots only. Never real people, named places, real events, or anything that looks like evidence. Keep the location rule.
 - Prompt for 16:9. Drop 9:16 clips. Upscale 1280x720 to 1080p with ffmpeg (lanczos + light unsharp, no audio) into `02_B-Roll/muse/`.
 - Check 3 frames of each clip before using it.
@@ -22,4 +22,4 @@ On 04/12/2026 the user approved Muse (Meta AI video) as the last step of stage 2
 - Log every clip in `muse_log.md`, and remind the user about YouTube's AI-content disclosure.
 - Extra downloads go to `_raw/unused/`; never delete them.
 
-Related: [[muse-mcp-setup]], [[render-1080-default]], [[sonnet-picks-broll]].
+Related: [[render-1080-default]], [[sonnet-picks-broll]].

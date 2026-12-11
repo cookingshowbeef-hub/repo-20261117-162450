@@ -1,24 +1,34 @@
 """Muse AI clips: the last fallback of stage 2 when real b-roll is not good enough (rules: docs/QUY_TRINH.md, "Thiếu b-roll").
 
   doc.py <prj> muse gaps [--handover]       stretches of the script short of pictures -> 02_B-Roll/muse/gaps.json
-                                            (--handover: also list them under "## Chờ người dùng" in HANDOVER.md, for runs without Muse)
+                                            (--handover: also list them under "## Chờ người dùng" in HANDOVER.md)
+  doc.py <prj> muse make <name> --block <K..> --prompt "..." [--image <ref.png>] [--duration 10] [--timeout 1500] [--no-wait]
+                                            generate a 16:9 Muse video via HN Muse API (HNMUSE_API_KEY in ~/.docpipe/keys.env),
+                                            download raw clip -> 02_B-Roll/muse/_raw/, upscale to 1080p (no audio) as
+                                            02_B-Roll/muse/<name>.mp4, write 3 check frames in muse/_check/ + muse_log.md
+  doc.py <prj> muse get <name> <job_id> --block <K..> [--timeout 1500]
+                                            wait for / fetch an already-submitted HN Muse job_id and ingest it into the film
+  doc.py <prj> muse jobs [--limit 10]       recent video jobs on HN Muse API (status, progress, credit cost, prompt)
   doc.py <prj> muse add <raw.mp4> <name> --block <K..> --prompt "..."
-                                            a downloaded Muse clip: refuse portrait, 16:9 -> 1080p (no audio) as
-                                            02_B-Roll/muse/<name>.mp4, 3 check frames in muse/_check/, a row in muse_log.md
+                                            ingest an already-downloaded Muse clip: refuse portrait, 16:9 -> 1080p + 3 check frames
   doc.py <prj> muse keep <name> | drop <name> ["why"]
                                             after looking at the check frames; drop moves the clip to muse/unused/ (never deleted)
   doc.py <prj> muse list                    the film's Muse clips, the 6-clip budget, and shots of them longer than 4 s
 
 A stretch (a block plus the blocks after it that have no VISUAL line) is short when it has fewer pictures of its own than one
-per edit.muse_gap s (default 3.6) of the time not hidden under full-screen graphics; none at all comes first. Making the clip is the session's job (muse_* tools, app sessions only); this module only
-finds the gaps and takes the clip into the film. Generic shots only: never real people, named places, real events or evidence.
+per edit.muse_gap s (default 3.6) of the time not hidden under full-screen graphics; none at all comes first.
+Generic shots only: never real people, named places, real events or evidence.
 """
-import datetime, json, os, re, shutil, subprocess, sys, unicodedata
+import datetime, json, mimetypes, os, re, shutil, subprocess, sys, time, unicodedata
 import cv2
+import requests
 
-from .ctx import VO
+from .ctx import VO, key, setting
 
 LIMIT, MAX_ON = 6, 4.0          # Muse clips per film; seconds one Muse shot may stay on screen (720p source)
+HNMUSE_URL = (setting("HNMUSE_URL") or "https://hnpaid.com").rstrip("/")
+ACTIVE_STATES = {"pending", "running", "retry_wait"}
+FAIL_STATES = {"failed", "skipped", "cancelled", "canceled"}
 
 
 def _dir(P, *p):
@@ -109,11 +119,12 @@ def cmd_gaps(P, args):
               f"(want {g['need']})  {g['text'][:110]}")
     print(f"muse gaps: {len(G)} short stretch(es) -> 02_B-Roll/muse/gaps.json | Muse budget {LIMIT - kept}/{LIMIT} clips left")
     if G:
-        print("next: search stock / Commons / footage vault again for these first; only then Muse (generic shots, 16:9 prompt), "
-              "muse add, look at the check frames, muse keep, then name file:02_B-Roll/muse/<name>.mp4 in the VISUAL line")
+        print('next: search stock / Commons / footage vault again for these first; only then Muse (generic shots, 16:9 prompt): '
+              'doc.py <prj> muse make <name> --block <K..> --prompt "cinematic documentary shot, 16:9 landscape, ...", '
+              'look at the 3 check frames, muse keep <name>, then name file:02_B-Roll/muse/<name>.mp4 in the VISUAL line')
     if "--handover" in args and G:
         h = P.p("05_Renders", "HANDOVER.md")
-        lines = [f"- Muse (stage 2 fallback, needs an app session with muse_* tools): {'/'.join(g['blocks'])} "
+        lines = [f"- Muse (stage 2 fallback): {'/'.join(g['blocks'])} "
                  f"{g['start']:.0f}-{g['end']:.0f}s, {g['own']} picture(s) for {g['visible']:.0f}s - \"{g['text'][:80]}\"" for g in G]
         body = open(h, encoding="utf-8").read() if os.path.exists(h) else ""
         lines = [l for l in lines if l not in body]
@@ -150,27 +161,33 @@ def _frames(src, out_stem, dur):
     return files
 
 
-def cmd_add(P, args):
-    if len(args) < 2 or "--block" not in args or "--prompt" not in args:
-        sys.exit('usage: doc.py <prj> muse add <raw.mp4> <name> --block <K..> --prompt "..."')
-    raw, name = args[0], safe_name(args[1])
-    block, prompt = args[args.index("--block") + 1], args[args.index("--prompt") + 1]
-    raw = raw if os.path.isabs(raw) else P.p(raw)
-    if not os.path.exists(raw):
-        sys.exit(f"muse add: no file {raw}")
+def _opt(args, flag, default=None):
+    if flag not in args:
+        return default
+    i = args.index(flag)
+    if i + 1 >= len(args):
+        sys.exit(f"muse: {flag} requires a value")
+    return args[i + 1]
+
+
+def _validate_slot(P, name, block):
     if block not in {b["id"] for b in P.timeline()["blocks"]}:
-        sys.exit(f"muse add: no block {block} in the timeline")
+        sys.exit(f"muse: no block {block} in the timeline")
     db = _db(P)
     kept = sum(1 for c in db["clips"].values() if c["state"] != "dropped")
     if name in db["clips"] and db["clips"][name]["state"] != "dropped":
-        sys.exit(f"muse add: {name} is already in the film ({db['clips'][name]['state']}) - pick another name")
+        sys.exit(f"muse: {name} is already in the film ({db['clips'][name]['state']}) - pick another name")
     if kept >= LIMIT:
-        sys.exit(f"muse add: the film already has {kept} Muse clips (limit {LIMIT}) - drop one first or find real footage")
+        sys.exit(f"muse: the film already has {kept} Muse clips (limit {LIMIT}) - drop one first or find real footage")
+    return db
+
+
+def _ingest_clip(P, db, raw, name, block, prompt, meta_extra=None):
     w, h, dur = _probe(raw)
     if not w:
-        sys.exit(f"muse add: cannot read {raw}")
+        sys.exit(f"muse: cannot read {raw}")
     if h >= w:
-        sys.exit(f"muse add: {w}x{h} is portrait - a 16:9 crop would be ~{w}x{round(w * 9 / 16)}; ask Muse again for a 16:9 landscape shot")
+        sys.exit(f"muse: {w}x{h} is portrait - a 16:9 crop would be ~{w}x{round(w * 9 / 16)}; ask Muse again for a 16:9 landscape shot")
     out = _dir(P, f"{name}.mp4")
     os.makedirs(_dir(P), exist_ok=True)
     vf = "scale=1920:1080:flags=lanczos,unsharp=5:5:0.4" if abs(w / h - 16 / 9) < 0.02 else \
@@ -178,16 +195,182 @@ def cmd_add(P, args):
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", raw, "-vf", vf, "-an", "-c:v", "libx264", "-crf", "16",
                     "-pix_fmt", "yuv420p", out], check=True)
     chk = _frames(out, _dir(P, "_check", name), dur)
-    db["clips"][name] = {"file": f"02_B-Roll/muse/{name}.mp4", "raw": os.path.relpath(raw, P.root) if raw.startswith(P.root) else raw,
-                         "block": block, "prompt": prompt, "src": f"{w}x{h}", "seconds": round(dur, 2), "state": "review",
-                         "check": [os.path.relpath(f, P.root) for f in chk], "added": datetime.date.today().isoformat()}
+    rec = {"file": f"02_B-Roll/muse/{name}.mp4", "raw": os.path.relpath(raw, P.root) if os.path.abspath(raw).startswith(os.path.abspath(P.root)) else raw,
+           "block": block, "prompt": prompt, "src": f"{w}x{h}", "seconds": round(dur, 2), "state": "review",
+           "check": [os.path.relpath(f, P.root) for f in chk], "added": datetime.date.today().isoformat()}
+    if meta_extra:
+        rec.update({k: v for k, v in meta_extra.items() if v not in (None, "")})
+    db["clips"][name] = rec
     _save(P, db)
     _log(P, [datetime.date.today().isoformat(), f"{name}.mp4", block, "review", prompt])
-    print(f"muse add: {w}x{h} {dur:.1f}s -> 02_B-Roll/muse/{name}.mp4 (1080p, no audio)")
+    print(f"muse: {w}x{h} {dur:.1f}s -> 02_B-Roll/muse/{name}.mp4 (1080p, no audio)")
+    if rec.get("soft_prompt"):
+        print(f"  note: Muse softened the prompt -> {rec['soft_prompt'][:120]}")
     print("check frames (look before use: warped hands/objects, gibberish text, faces, logos, obvious AI look = drop):")
     for f in chk:
         print("  ", f)
-    print(f"next: doc.py <prj> muse keep {name}   or   muse drop {name} \"why\"")
+    print(f'next: doc.py <prj> muse keep {name}   or   muse drop {name} "why"')
+
+
+def _hnm_headers():
+    return {"Authorization": f"Bearer {key('HNMUSE_API_KEY')}"}
+
+
+def _hnm_error(r):
+    try:
+        err = (r.json() or {}).get("error") or {}
+        if isinstance(err, dict) and err.get("message"):
+            return f"HTTP {r.status_code} ({err.get('code', 'ERROR')}): {err['message']}"
+    except Exception:
+        pass
+    return f"HTTP {r.status_code}: {(r.text or '')[:240]}"
+
+
+def _hnm_wait_and_download(P, job_id, name, timeout_s=1500):
+    hdr = _hnm_headers()
+    t0 = time.time()
+    last_msg = None
+    job = None
+    while True:
+        r = requests.get(f"{HNMUSE_URL}/api/v1/jobs", params={"ids": str(job_id)}, headers=hdr, timeout=30)
+        if not r.ok:
+            sys.exit(f"muse api poll job {job_id} failed: {_hnm_error(r)}")
+        items = r.json() or []
+        if not items:
+            sys.exit(f"muse api: job {job_id} not found on {HNMUSE_URL}")
+        job = items[0]
+        st = job.get("status") or "unknown"
+        prog = job.get("progress") or 0
+        msg = f"  job {job_id}: {st} {prog}%" + (f" ({job.get('message')})" if job.get("message") else "")
+        if msg != last_msg:
+            print(msg, flush=True)
+            last_msg = msg
+        if st == "done":
+            break
+        if st in FAIL_STATES or st not in ACTIVE_STATES:
+            why = job.get("error") or job.get("message") or st
+            sys.exit(f"muse job {job_id} {st}: {why}")
+        if time.time() - t0 > timeout_s:
+            sys.exit(f"muse job {job_id} still {st} after {timeout_s}s; resume later with: doc.py <prj> muse get {name} {job_id} --block <K..>")
+        time.sleep(6)
+
+    assets = job.get("assets") or []
+    vid = next((a for a in assets if a.get("kind") == "video"), assets[0] if assets else None)
+    if not vid:
+        sys.exit(f"muse job {job_id} finished without video assets")
+    rel_url = vid.get("url") or f"/api/v1/assets/{vid['id']}/file"
+    dl_url = (rel_url if rel_url.startswith("http") else f"{HNMUSE_URL}{rel_url}")
+    dl_url += ("&" if "?" in dl_url else "?") + "download=true"
+
+    raw_dir = _dir(P, "_raw")
+    os.makedirs(raw_dir, exist_ok=True)
+    raw_dst = os.path.join(raw_dir, f"{job_id}_{name}.mp4")
+    with requests.get(dl_url, headers=hdr, stream=True, timeout=180) as dr:
+        if not dr.ok:
+            sys.exit(f"muse download asset {vid.get('id')} failed: {_hnm_error(dr)}")
+        with open(raw_dst + ".part", "wb") as fh:
+            for chunk in dr.iter_content(1 << 20):
+                if chunk:
+                    fh.write(chunk)
+    os.replace(raw_dst + ".part", raw_dst)
+    return raw_dst, job
+
+
+def cmd_make(P, args):
+    if not args or args[0].startswith("--") or "--block" not in args or "--prompt" not in args:
+        sys.exit('usage: doc.py <prj> muse make <name> --block <K..> --prompt "..." [--image <ref.png>] [--duration 10] [--timeout 1500] [--no-wait]')
+    name = safe_name(args[0])
+    block = _opt(args, "--block")
+    prompt = (_opt(args, "--prompt") or "").strip()
+    if not prompt:
+        sys.exit("muse make: --prompt cannot be empty")
+    img_p = _opt(args, "--image")
+    dur_opt = _opt(args, "--duration")
+    provider = _opt(args, "--provider", "muse_web")
+    timeout_s = int(_opt(args, "--timeout", "1500"))
+    no_wait = "--no-wait" in args
+
+    db = _validate_slot(P, name, block)
+    hdr = _hnm_headers()
+
+    fields = [
+        ("kind", (None, "img2video" if img_p else "video")),
+        ("prompt", (None, prompt)),
+        ("aspect_ratio", (None, "16:9")),
+        ("count", (None, "1")),
+        ("split_lines", (None, "false")),
+        ("provider", (None, provider)),
+    ]
+    if dur_opt:
+        fields.append(("duration", (None, str(dur_opt))))
+    fh_img = None
+    try:
+        if img_p:
+            full_img = img_p if os.path.isabs(img_p) else P.p(img_p)
+            if not os.path.isfile(full_img):
+                sys.exit(f"muse make: --image not found: {full_img}")
+            mime = mimetypes.guess_type(full_img)[0] or "image/png"
+            fh_img = open(full_img, "rb")
+            fields.append(("images", (os.path.basename(full_img), fh_img, mime)))
+        r = requests.post(f"{HNMUSE_URL}/api/v1/jobs", headers=hdr, files=fields, timeout=60)
+    finally:
+        if fh_img:
+            fh_img.close()
+    if not r.ok:
+        sys.exit(f"muse make failed: {_hnm_error(r)}")
+    created = r.json() or []
+    job = created[0] if isinstance(created, list) and created else (created if isinstance(created, dict) else {})
+    job_id = job.get("id")
+    if not job_id:
+        sys.exit(f"muse make: unexpected API response (no job id)")
+    print(f"muse make: queued job {job_id} on {HNMUSE_URL} (16:9, cost={job.get('credit_cost', '?')} credit) for block {block}", flush=True)
+    if no_wait:
+        print(f"next: doc.py <prj> muse get {name} {job_id} --block {block}")
+        return
+    raw_dst, done_job = _hnm_wait_and_download(P, job_id, name, timeout_s=timeout_s)
+    _ingest_clip(P, _db(P), raw_dst, name, block, prompt,
+                 meta_extra={"job_id": job_id, "credit_cost": done_job.get("credit_cost"), "soft_prompt": done_job.get("soft_prompt")})
+
+
+def cmd_get(P, args):
+    if len(args) < 2 or args[0].startswith("--") or "--block" not in args:
+        sys.exit("usage: doc.py <prj> muse get <name> <job_id> --block <K..> [--prompt \"...\"] [--timeout 1500]")
+    name, job_id = safe_name(args[0]), int(args[1])
+    block = _opt(args, "--block")
+    timeout_s = int(_opt(args, "--timeout", "1500"))
+    _validate_slot(P, name, block)
+    raw_dst, done_job = _hnm_wait_and_download(P, job_id, name, timeout_s=timeout_s)
+    prompt = _opt(args, "--prompt") or done_job.get("prompt") or f"hnmuse job {job_id}"
+    _ingest_clip(P, _db(P), raw_dst, name, block, prompt,
+                 meta_extra={"job_id": job_id, "credit_cost": done_job.get("credit_cost"), "soft_prompt": done_job.get("soft_prompt")})
+
+
+def cmd_jobs(P, args):
+    lim = int(_opt(args, "--limit", "10"))
+    r = requests.get(f"{HNMUSE_URL}/api/v1/jobs", params={"limit": str(lim), "kind": "video"}, headers=_hnm_headers(), timeout=30)
+    if not r.ok:
+        sys.exit(f"muse jobs failed: {_hnm_error(r)}")
+    rows = r.json() or []
+    if not rows:
+        print("muse jobs: none")
+        return
+    print(f"{'ID':>7}  {'STATUS':<11} {'PROG':>4}  {'AR':<5} {'CRED':>4}  {'CREATED':<16}  PROMPT / ERROR")
+    for j in rows:
+        note = (j.get("error") or j.get("prompt") or "").replace("\n", " ")[:72]
+        print(f"{j.get('id', 0):>7}  {str(j.get('status', '')):<11} {int(j.get('progress') or 0):>3}%  "
+              f"{str(j.get('aspect_ratio', '')):<5} {str(j.get('credit_cost', '')):>4}  {str(j.get('created_at', ''))[:16]:<16}  {note}")
+
+
+def cmd_add(P, args):
+    if len(args) < 2 or "--block" not in args or "--prompt" not in args:
+        sys.exit('usage: doc.py <prj> muse add <raw.mp4> <name> --block <K..> --prompt "..."')
+    raw, name = args[0], safe_name(args[1])
+    block, prompt = _opt(args, "--block"), _opt(args, "--prompt")
+    raw = raw if os.path.isabs(raw) else P.p(raw)
+    if not os.path.exists(raw):
+        sys.exit(f"muse add: no file {raw}")
+    db = _validate_slot(P, name, block)
+    _ingest_clip(P, db, raw, name, block, prompt)
 
 
 def cmd_mark(P, args, state):
@@ -249,6 +432,12 @@ def run(P, args):
     sub, rest = (args[0] if args else "list"), args[1:]
     if sub == "gaps":
         return cmd_gaps(P, rest)
+    if sub == "make":
+        return cmd_make(P, rest)
+    if sub == "get":
+        return cmd_get(P, rest)
+    if sub == "jobs":
+        return cmd_jobs(P, rest)
     if sub == "add":
         return cmd_add(P, rest)
     if sub in ("keep", "drop"):
