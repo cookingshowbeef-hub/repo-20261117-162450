@@ -71,6 +71,32 @@ Hero và đồ họa giải thích: chọn một hướng ở mục 10 bên dư�
 - Identity (title, chapter, lower, stamp, end text) đếm riêng. Báo cả số lượng lẫn thời lượng trên màn hình.
 - Thẻ chữ lặp lời dẫn (≥ 60% từ đã nói trong ±4 s): tối đa **15%** số graphic nội dung (`echo_cards_max`).
 
+### Đồ họa che footage (người dùng chốt 10/12/2026, phim 22)
+
+Ở Panama, footage bên dưới đồ họa đục vẫn cắt clip liên tục. Có chỗ còn cắt đúng lúc đồ họa đang mờ vào. Người xem thấy chuyển cảnh liên tục, gây khó chịu.
+
+**Engine tự xử lý** (`edit.py` `full_windows` / `under_graphics` / `guard_cuts`, `resolve.overlay_coverage`):
+- Engine đọc kênh alpha của file render mới nhất, khoảng 4 khung/giây. Đoạn nào ≥ 98% pixel đục là **cửa sổ đục**. Không còn dựa vào `full_kinds`.
+- Kết quả cache trong `05_Renders/coverage.json`. Lần đầu quét có thể mất vài phút với ProRes nặng; các lần sau chỉ vài giây.
+- Footage dưới cửa sổ đục bị **bỏ**, thay bằng plate:
+  - đồ họa mờ vào trên clip trước đó;
+  - clip sau bắt đầu khi đồ họa bắt đầu tắt;
+  - không còn mẩu clip ngắn sát hai mép.
+- **Không cắt clip trong lúc đồ họa vào hoặc ra** (`edit.cut_guard` = 0,6 s quanh fade), kể cả lower third và inset. Không dời được thì cảnh báo `cut collides ... - review`.
+- Chưa có render thì engine ước đoán theo `full_kinds` cộng `presentation_mode: "fullscreen"`.
+
+**Cần xem lại** (lint cảnh báo, `build` in dòng `covered:`, `status` ghi `covered X%`):
+- một cửa sổ đục liên tục > 30 s;
+- tổng đục > 40% phim.
+
+Gặp một trong hai thì chặng 3a xem lại thiết kế: cắt ngắn sơ đồ, trả đoạn giữa về footage thật, hoặc dùng inset hay đồ họa bán trong suốt. Ghi chỗ cần xem vào `## Chờ người dùng`.
+
+**[LỆNH] chặng 3a phải ghi ngân sách che:**
+- mỗi đồ họa đục toàn khung nên ≤ 30 s, dài hơn thì quay về footage giữa chừng;
+- tổng đục của phim ≤ 40%.
+
+Đồ họa nhúng sẵn plate (frame đục, dùng khi cần khớp đúng clip) cũng tính là đục.
+
 ## 4. Hero (mức 3): thiết kế trước khi code
 
 1. Chép `templates/code/HERO_SPEC.md` thành `04_Scripts_Code/heroes/Gnn.md`. Điền storyboard 3–5 khung, lớp, chuyển động, asset, độ chính xác khoa học.

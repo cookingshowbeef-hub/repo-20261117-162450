@@ -89,6 +89,9 @@ def collect(P):
         S["footage"] = part("PENDING", "no picks.json / edit.json")
     else:
         S["footage"] = made(ed, [tl, picks, os.path.join(code, "script_template.md")], "edit.json")
+        cs = (_read(os.path.join(R, "coverage.json")) or {}).get("summary") or {}
+        if cs.get("windows"):
+            S["footage"]["detail"] += f", covered {cs['pct']:.0f}% ({len(cs.get('long_windows', []))} >30s)"
     # graphics plan
     ov = os.path.join(R, "overlays.json")
     spec = os.path.join(code, "overlay_spec.py")

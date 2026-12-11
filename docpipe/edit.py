@@ -48,6 +48,8 @@ class Edit:
         self.pools = P.spec("pools", required=False)
         self.USES, self.LAST = {}, {}
         self.LN = {l["id"]: l for l in self.TL["lines"]}
+        self.OVS, self._cov_cache, self._cov_estimated = [], {"files": {}}, 0
+        self.DROPPED, self.MOVED_CUTS, self.COLLISIONS = 0, 0, []
 
     # ------------------------------------------------------------ word anchors
     def word_time(self, b, phrase, strict=True):
@@ -111,6 +113,7 @@ class Edit:
                     continue
                 if under:
                     a = f"plate:{E['plate']}"
+                    self.DROPPED += 1
                 elif e - s > MAXO:
                     warns.append(f"{ids}: {a} holds {e - s:.1f}s at {s:.1f}s - add a picture or a mark")
                 if is_clip(a):
@@ -132,6 +135,7 @@ class Edit:
             print("\n".join(f"ERROR: {x}" for x in errs))
             sys.exit(f"{len(errs)} timing problem(s) in script_template.md - fix the marks above, nothing was written")
         shots = self.under_graphics(shots)
+        shots = self.guard_cuts(shots)
         for i, s in enumerate(shots):
             s["id"] = f"S{i:03d}"
         shots[0]["fade_in"] = True
@@ -215,18 +219,55 @@ class Edit:
         return min(c, key=lambda p: abs(p - want)) if c else want
 
     def full_windows(self):
+        from .resolve import overlay_coverage
         O = self.P.load_out("overlays.json")
-        win = []
-        for o in sorted((o for o in O if o["kind"] in self.E["full_kinds"]), key=lambda o: o["start"]):
-            if win and o["start"] - win[-1][1] < self.E["merge_gap"]:
-                win[-1][1] = o["end"]
+        self.OVS = O
+        E = self.E
+        by_id, cov_cache, n_missing = overlay_coverage(
+            self.P, O,
+            fps=E.get("opaque_fps", 4),
+            alpha=E.get("opaque_alpha", 250),
+            frac=E.get("opaque_frac", 0.98),
+        )
+        self._cov_cache, self._cov_estimated = cov_cache, n_missing
+        raw = []
+        for o in O:
+            if o["kind"] in E["full_kinds"]:
+                raw.append([o["start"], o["end"]])
+            spans = by_id.get(o["id"])
+            if spans is not None:
+                dur = max(0.0, o["end"] - o["start"])
+                for s0, s1 in spans:
+                    a = round(o["start"] + min(s0, dur), 3)
+                    b = round(o["start"] + min(s1, dur), 3)
+                    if b - a >= 0.25:
+                        raw.append([a, b])
             else:
-                win.append([o["start"], o["end"], self.E["plate"]])
+                pm = (o.get("p") or {}).get("v3", {}).get("presentation_mode") or (o.get("meta") or {}).get("presentation_mode")
+                if pm == "fullscreen":
+                    raw.append([o["start"], o["end"]])
+        win = []
+        for s, e in sorted(raw):
+            if win and s - win[-1][1] < E["merge_gap"]:
+                win[-1][1] = max(win[-1][1], e)
+            else:
+                win.append([s, e, E["plate"]])
         t = next((o for o in O if o["kind"] == "title"), None)
-        if self.E["title_black"] and t:
+        if E["title_black"] and t:
             chs = [o for o in O if o["kind"] == "chapter" and o["start"] > t["start"]]
             if chs:
-                win.append([t["start"], min(chs, key=lambda o: o["start"])["start"] + self.E["fade"], "000000"])
+                tb0, tb1 = t["start"], min(chs, key=lambda o: o["start"])["start"] + E["fade"]
+                kept = []
+                for ws, we, col in win:
+                    if we <= tb0 or ws >= tb1:
+                        kept.append([ws, we, col])
+                    else:
+                        if ws < tb0:
+                            kept.append([ws, tb0, col])
+                        if we > tb1:
+                            kept.append([tb1, we, col])
+                kept.append([tb0, tb1, "000000"])
+                win = sorted(kept)
         return sorted(win)
 
     def covered(self, a, b):
@@ -237,34 +278,110 @@ class Edit:
         return (b - a) - self.covered(a, b) < 2.0
 
     def under_graphics(self, shots):
-        F, MIN = self.E["fade"], self.E["min"]
+        F = self.E["fade"]
+        MIN = self.E.get("timed_min", 2.0) if self.E.get("mode") == "timed" else self.E["min"]
+        stub = max(3.2, MIN + F + 0.2)
         for ws, we, col in self.WIN:
-            a, b = ws + F, we - F
+            a = round(ws + F, 3)
+            b = round(min(we - F, shots[-1]["end"]) if shots else we - F, 3)
+            if b - a < 0.1 or not shots:
+                continue
             before = [dict(x) for x in shots if x["start"] < a]
             after = [dict(x) for x in shots if x["end"] > b]
-            if not before or not after:
+            self.DROPPED += sum(1 for x in shots if x["start"] >= a and x["end"] <= b and not x["src"].startswith("plate:"))
+            if not before and not after:
                 continue
-            while len(before) > 1 and before[-1]["src"].startswith("plate:"):   # a hidden picture made plate: the graphic's plate replaces it
+            while len(before) > 1 and before[-1]["src"].startswith("plate:") and not before[-1].get("_win"):
                 before.pop()
-            while len(after) > 1 and after[0]["src"].startswith("plate:"):    # (else it shows as a bare plate beside the graphic)
+            while len(after) > 1 and after[0]["src"].startswith("plate:") and not after[0].get("_win"):
                 after.pop(0)
-            if len(before) > 1 and a - before[-1]["start"] < 3.2:
-                c = round(a - MIN, 3)
-                if a - before[-2]["start"] > 5.5 and c - before[-2]["start"] >= MIN:
+            if (len(before) > 1 and not before[-1]["src"].startswith("plate:")
+                    and not before[-2]["src"].startswith("plate:") and a - before[-1]["start"] < stub):
+                c = round(ws - MIN, 3)
+                same_after = bool(after) and before[-1]["src"] == after[0]["src"]
+                if not same_after and ws - before[-2]["start"] >= 2 * MIN and c - before[-2]["start"] >= MIN:
                     before[-2]["end"] = before[-1]["start"] = c
                 else:
                     before.pop()
-            if len(after) > 1 and after[0]["end"] - we < 3.2:
+                    if not same_after:
+                        self.DROPPED += 1
+            if (len(after) > 1 and not after[0]["src"].startswith("plate:")
+                    and not after[1]["src"].startswith("plate:") and after[0]["end"] - we < stub):
                 c = round(we + MIN, 3)
-                if after[1]["end"] - we > 5.5 and after[1]["end"] - c >= MIN:
+                same_before = bool(before) and after[0]["src"] == before[-1]["src"]
+                if not same_before and after[1]["end"] - we >= 2 * MIN and after[1]["end"] - c >= MIN:
                     after[0]["end"] = after[1]["start"] = c
                 else:
                     after.pop(0)
-            before[-1]["end"], after[0]["start"] = round(a, 3), round(b, 3)
-            plate = dict(block=before[-1]["block"], act=before[-1]["act"], start=round(a, 3), end=round(b, 3), src=f"plate:{col}", treatment="", focus=None)
-            if col == "000000":
-                after[0]["fade_in"] = True
-            shots = before + [plate] + after
+                    if not same_before:
+                        self.DROPPED += 1
+            if before:
+                if before[-1]["src"].startswith("plate:"):
+                    a = before[-1]["end"]
+                else:
+                    before[-1]["end"] = round(a, 3)
+            if after:
+                if after[0]["src"].startswith("plate:"):
+                    b = after[0]["start"]
+                else:
+                    after[0]["start"] = round(b, 3)
+            if b > a:
+                ref = before[-1] if before else after[0]
+                plate = dict(block=ref["block"], act=ref["act"], start=round(a, 3), end=round(b, 3),
+                             src=f"plate:{col}", treatment="", focus=None, _win=True)
+                if col == "000000" and after:
+                    after[0]["fade_in"] = True
+                shots = before + [plate] + after
+            else:
+                shots = before + after
+        merged = []
+        for s in shots:
+            s.pop("_win", None)
+            if merged and s["src"].startswith("plate:") and merged[-1]["src"] == s["src"] and abs(merged[-1]["end"] - s["start"]) < 0.02:
+                merged[-1]["end"] = s["end"]
+            else:
+                merged.append(s)
+        return merged
+
+    def guard_cuts(self, shots):
+        """move footage cuts out of every graphic's fade-in/out window [start-g, start+fade+g] / [end-fade-g, end+g]
+        when both adjacent shots stay >= min; warn otherwise."""
+        G, F = self.E.get("cut_guard", 0.6), self.E["fade"]
+        MIN = self.E.get("timed_min", 2.0) if self.E.get("mode") == "timed" else self.E["min"]
+        zones = []
+        for o in self.OVS:
+            zones.append((o["id"], "in", round(o["start"] - G, 3), round(o["start"] + F + G, 3)))
+            zones.append((o["id"], "out", round(o["end"] - F - G, 3), round(o["end"] + G, 3)))
+        if not zones:
+            return shots
+        merged = []
+        for _, _, lo, hi in sorted(zones, key=lambda z: (z[2], z[3])):
+            if merged and lo <= merged[-1][1] + 0.05:
+                merged[-1][1] = max(merged[-1][1], hi)
+            else:
+                merged.append([lo, hi])
+        for i in range(len(shots) - 1):
+            s1, s2 = shots[i], shots[i + 1]
+            if s1["src"].startswith("plate:") or s2["src"].startswith("plate:"):
+                continue
+            t = s1["end"]
+            hits = [z for z in zones if z[2] <= t <= z[3]]
+            if not hits:
+                continue
+            mlo, mhi = next(m for m in merged if m[0] <= t <= m[1])
+            cands = [round(mlo - 0.04, 3), round(mhi + 0.04, 3)]
+            valid = [c for c in cands
+                     if c - s1["start"] >= MIN and s2["end"] - c >= MIN
+                     and not any(lo <= c <= hi for _, _, lo, hi in zones)]
+            if valid:
+                best = min(valid, key=lambda c: abs(c - t))
+                s1["end"] = s2["start"] = best
+                self.MOVED_CUTS += 1
+            else:
+                gid, edge, _, _ = min(hits, key=lambda z: abs((z[2] + z[3]) / 2 - t))
+                msg = f"cut collides with {gid} {edge} at {t:.2f}s - review"
+                self.COLLISIONS.append(msg)
+                print("warning:", msg)
         return shots
 
     # ------------------------------------------------------------ main
@@ -325,7 +442,9 @@ class Edit:
             POOL = self.pool(sec)
             for i in range(n):
                 if self.hidden(cuts[i], cuts[i + 1]):
-                    seq.append((f"plate:{E['plate']}", 0)); continue
+                    seq.append((f"plate:{E['plate']}", 0))
+                    self.DROPPED += 1
+                    continue
                 own = 0 if (k and assets is groups[k - 1] and vis) else len(assets)
                 i, vis = vis, vis + 1
                 pick = None
@@ -352,6 +471,7 @@ class Edit:
                 shots.append(dict(block=b["id"], act=b["act"], start=cuts[i], end=cuts[i + 1], src=a, treatment=mv,
                                   focus=self.focus(a.split(":", 1)[1]) if mv == "detail" else None))
         shots = self.under_graphics(shots)
+        shots = self.guard_cuts(shots)
         for i, s in enumerate(shots):
             s["id"] = f"S{i:03d}"
         shots[0]["fade_in"] = True
@@ -382,12 +502,30 @@ def run(P, args):
     shots, groups = ed.build()
     P.save_out("edit.json", shots)
     write_shot_list(P, ed, shots)
+    total_s = sum(max(0.0, we - ws) for ws, we, _ in ed.WIN)
+    film_s = ed.TL["end"] or 1.0
+    pct = 100.0 * total_s / film_s
+    summary = dict(
+        windows=len(ed.WIN),
+        total_s=round(total_s, 2),
+        film_s=round(film_s, 2),
+        pct=round(pct, 1),
+        long_windows=[[round(ws, 2), round(we, 2), round(we - ws, 2)] for ws, we, _ in ed.WIN if we - ws > 30.0],
+        dropped=ed.DROPPED,
+        moved_cuts=ed.MOVED_CUTS,
+        collisions=len(ed.COLLISIONS),
+        estimated=ed._cov_estimated,
+    )
+    P.save_out("coverage.json", {"files": ed._cov_cache.get("files", {}), "summary": summary})
     d = np.array([s["end"] - s["start"] for s in shots])
     kinds = {}
     for s in shots:
         kinds[s["src"].split(":")[0]] = kinds.get(s["src"].split(":")[0], 0) + 1
     print(f"{len(shots)} shots, film {ed.TL['end']:.1f}s | median {np.median(d):.1f}s, max {d.max():.1f}s, <1.8s {np.sum(d < 1.8)} | {kinds}")
     print("distinct pictures:", len({s['src'] for s in shots if not s['src'].startswith('plate')}))
+    est = f" (estimated, {ed._cov_estimated} unrendered)" if ed._cov_estimated else ""
+    print(f"covered: {summary['windows']} windows, {total_s / 60:.1f} min ({pct:.0f}%); "
+          f"{ed.DROPPED} shots dropped under opaque graphics; {len(ed.COLLISIONS)} cut collisions left{est}")
     from .muse import check as muse_check                    # Muse clips: <= 4 s on screen, only ones looked at and kept
     for w in muse_check(P):
         print("warning:", w)

@@ -62,6 +62,7 @@ DEFAULTS = {
                "next_act_lead": 5.0},
     "edit": {"target": 3.6, "max": 5.0, "min": 2.5, "clip_cap": 2, "photo_cap": 3, "clip_gap": 60.0,
              "full_kinds": ["map"], "plate": "111418", "title_black": True, "merge_gap": 2.5, "fade": 0.45,
+             "opaque_alpha": 250, "opaque_frac": 0.98, "opaque_fps": 4, "cut_guard": 0.6,
              "nasa_sequences": []},
     "overlay": {"full_hold": 6.0, "aliases": {}},
     "render": {"width": 1920, "height": 1080, "fps": 30, "crf": 17, "fade_frames": 15,

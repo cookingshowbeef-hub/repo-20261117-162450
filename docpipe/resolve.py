@@ -274,6 +274,73 @@ def ov_file(ovd, o):
     return max(([base] if os.path.exists(base) else []) + alt, key=os.path.getmtime, default=base)
 
 
+def opaque_spans(path, fps=4, alpha=250, frac=0.98, w=192, h=108):
+    """intervals [[s, e], ...] (seconds inside the clip) where >= frac of pixels have alpha >= alpha."""
+    cmd = ["ffmpeg", "-nostdin", "-v", "error", "-threads", "2", "-flags2", "fast", "-i", path,
+           "-vf", f"fps={fps},scale={w}:{h}:flags=fast_bilinear,format=rgba,alphaextract",
+           "-f", "rawvideo", "-pix_fmt", "gray", "-"]
+    p = subprocess.run(cmd, capture_output=True)
+    if p.returncode != 0 or not p.stdout:
+        return []
+    n = len(p.stdout) // (w * h)
+    if n <= 0:
+        return []
+    arr = np.frombuffer(p.stdout[:n * w * h], dtype=np.uint8).reshape(n, w * h)
+    op = (arr >= alpha).mean(axis=1) >= frac
+    spans, start, dt = [], None, 1.0 / fps
+    for i, is_op in enumerate(op):
+        if is_op and start is None:
+            start = i * dt
+        elif not is_op and start is not None:
+            spans.append([round(start, 3), round(i * dt, 3)])
+            start = None
+    if start is not None:
+        spans.append([round(start, 3), round(n * dt, 3)])
+    return spans
+
+
+def overlay_coverage(P, overlays, fps=4, alpha=250, frac=0.98, workers=4):
+    """opaque intervals per overlay id from the newest rendered MOV (resolve.ov_file), cached in coverage.json by path, mtime & size.
+    Returns (by_id, cache_dict, n_missing) where by_id[id] is [[s, e], ...] or None when no render exists yet."""
+    from concurrent.futures import ThreadPoolExecutor
+    cpath = P.out("coverage.json")
+    try:
+        cache = json.load(open(cpath, encoding="utf-8")) if os.path.exists(cpath) else {}
+    except Exception:
+        cache = {}
+    files = dict(cache.get("files", {}))
+    ovd = P.p("06_Graphics", "render", "ov")
+    by_id, todo, n_missing = {}, [], 0
+    for o in overlays:
+        f = ov_file(ovd, o)
+        if not os.path.exists(f):
+            by_id[o["id"]] = None
+            n_missing += 1
+            continue
+        key = os.path.abspath(f)
+        st = os.stat(f)
+        mt, sz = round(st.st_mtime, 3), st.st_size
+        hit = files.get(key)
+        if (hit and hit.get("mtime") == mt and hit.get("size") == sz
+                and hit.get("fps") == fps and hit.get("alpha") == alpha and hit.get("frac") == frac):
+            by_id[o["id"]] = hit["spans"]
+        else:
+            todo.append((o["id"], key, mt, sz))
+    if todo:
+        def _probe(item):
+            oid, key, mt, sz = item
+            return oid, key, mt, sz, opaque_spans(key, fps=fps, alpha=alpha, frac=frac)
+        if len(todo) == 1:
+            results = [_probe(todo[0])]
+        else:
+            with ThreadPoolExecutor(max_workers=min(workers, len(todo))) as ex:
+                results = list(ex.map(_probe, todo))
+        for oid, key, mt, sz, spans in results:
+            by_id[oid] = spans
+            files[key] = dict(mtime=mt, size=sz, fps=fps, alpha=alpha, frac=frac, spans=spans)
+    return by_id, {"files": files}, n_missing
+
+
 def voice_activity(P, R, rate=1000):
     """the mix's ducking control (audio.mix): voice present (|x| > 0.01), 0.4 s moving average, x3, clipped — at `rate` Hz."""
     from .audio import load

@@ -10,7 +10,7 @@ Use it after each round of edits to the template or the specs, and run `build` o
 import glob, io, json, os, re, shutil, sys, tempfile
 from contextlib import redirect_stdout
 from . import timeline, overlays, edit
-from .ctx import BGM_VAULT
+from .ctx import BGM_VAULT, tc
 
 KEEP = re.compile(r"ERROR|warning|^\s*!|unfilled|not in the transcript|missing|overlaps", re.I)
 VAULT = BGM_VAULT                                     # DOCPIPE_BGM in ~/.docpipe/settings.env
@@ -106,6 +106,9 @@ def style_rules(P, tmp):
 def run(P, args):
     sys.stdout.reconfigure(encoding="utf-8")
     real, tmp = P.renders, tempfile.mkdtemp(prefix="doclint_")
+    cov_src = os.path.join(real, "coverage.json")
+    if os.path.exists(cov_src):
+        shutil.copy2(cov_src, os.path.join(tmp, "coverage.json"))
     P.renders = tmp
     n_err = n_warn = 0
     try:
@@ -113,13 +116,21 @@ def run(P, args):
             need = {"overlays": "timeline.json", "edit": "overlays.json"}.get(name)
             if need and not os.path.exists(os.path.join(tmp, need)):
                 print(f"{name:9} skipped (no {need})"); continue
-            err, probs, summary = stage(P, name, fn, 2 if name == "edit" else 1)
+            err, probs, summary = stage(P, name, fn, 3 if name == "edit" else 1)
             for p in probs:
                 print(f"  {p}")
             e = sum(1 for p in probs if not p.lower().startswith("warning")) + (1 if err and not probs else 0)
             w = len(probs) - sum(1 for p in probs if not p.lower().startswith("warning"))
             n_err += e if err else 0; n_warn += w
-            print(f"{name:9} {'FAIL: ' + err if err else 'ok'}  {summary[:150]}")
+            print(f"{name:9} {'FAIL: ' + err if err else 'ok'}  {summary[:190]}")
+            if name == "edit" and not err and os.path.exists(os.path.join(tmp, "coverage.json")):
+                cs = (json.load(open(os.path.join(tmp, "coverage.json"), encoding="utf-8")).get("summary") or {})
+                for ws, we, dur in cs.get("long_windows", []):
+                    print(f"  warning: review: opaque window {tc(ws)}-{tc(we)} lasts {dur:.1f}s (> 30s)")
+                    n_warn += 1
+                if cs.get("pct", 0) > 40.0:
+                    print(f"  warning: review: graphics cover {cs['pct']:.0f}% of the film")
+                    n_warn += 1
         m = media(P)
         for x in m:
             print(f"  {x}")
