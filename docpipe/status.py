@@ -14,7 +14,7 @@ ORDER = ["script", "narration", "timeline", "footage", "gfx_plan", "style", "gfx
 NEXT = {"script": "write/check 04_Scripts_Code/Narration.md and FACT_CHECK.md (stage 1)",
         "narration": "doc.py <prj> voice", "timeline": "doc.py <prj> timeline", "footage": "doc.py <prj> search / pick / fetch (stage 2), then edit",
         "gfx_plan": "doc.py <prj> overlays (after overlay_spec.py; V3: gfx_skills.json)",
-        "style": "rewrite src/style.json from film.json + style: python -c \"from docpipe.ctx import Project; from docpipe.style import write_gfx; write_gfx(Project(r'<prj>'))\" (renders nothing)", "gfx_render": "doc.py <prj> gfx  or  runjob <id>",
+        "style": "doc.py <prj> style sync  (rewrites 06_Graphics/remotion/src/style.json + copies fonts; renders nothing)", "gfx_render": "doc.py <prj> gfx  or  runjob <id...>",
         "gfx_quality": "design the listed graphics: style frame (06_Graphics/styleframes/<id>_*.png) + doc.py <prj> job <id> --design-qa, or a family/custom route (doc.py <prj> overlays -v shows the routes)",
         "audio": "doc.py <prj> audio final", "premiere": "doc.py <prj> premiere, then xmlcheck", "tech_qa": "doc.py <prj> qc",
         "visual": "the user looks at the timeline/graphics and records the verdict in 05_Renders/approvals.json"}
@@ -73,7 +73,7 @@ def collect(P):
             ids = [l["id"] for l in (n if isinstance(n, list) else n.get("lines", []))]
         except Exception:
             ids = []
-        nowords = [i for i in ids if not glob.glob(os.path.join(P.root, "01_Voice", "lines", f"{i}*.words.json"))]
+        nowords = [i for i in ids if not P.line_stem(i) or not os.path.exists(P.line(i, ".words.json"))]
         if nowords:
             S["narration"] = part("FAILED", f"{len(nowords)} lines without word timings", missing=nowords[:10])
         else:
@@ -109,18 +109,39 @@ def collect(P):
     # graphics render (newest .vN per overlay; job runner state when there is one)
     rows = json.load(open(ov, encoding="utf-8")) if mt(ov) else []
     od = P.p("06_Graphics", "render", "ov")
-    srcs = [f for f in glob.glob(P.p("06_Graphics", "remotion", "src", "**", "*.*"), recursive=True) if not re.search(r"\.bak|\.orig", f)]
-    src_t = newest(srcs + [P.p("06_Graphics", "remotion", "src", "style.json")])
+    rem = P.p("06_Graphics", "remotion")
+    style_j = os.path.join(rem, "src", "style.json")
+    all_srcs = [f for f in glob.glob(os.path.join(glob.escape(os.path.join(rem, "src")), "**", "*.*"), recursive=True) if not re.search(r"\.bak|\.orig", os.path.basename(f))]
+    all_src_t = newest(all_srcs + [style_j])
+    from .jobs import component as _comp, local_deps as _deps, build as _jbuild, fingerprint as _jfp
+    comp_mtime_cache = {}
+    def _row_src_t(o):
+        k = (o["kind"], (o.get("route") or {}).get("family"))
+        if k not in comp_mtime_cache:
+            _, ent = _comp(rem, o["kind"], k[1])
+            comp_mtime_cache[k] = newest((_deps(ent) if ent else []) + [style_j, os.path.join(rem, "src", "index.jsx"), os.path.join(rem, "src", "style.js")]) or all_src_t
+        return comp_mtime_cache[k]
     miss, stale, failed = [], [], []
     for o in rows:
-        cands = glob.glob(os.path.join(od, f"{o['id']}_{o['kind']}.mov")) + glob.glob(os.path.join(od, f"{o['id']}_{o['kind']}.v*.mov"))
+        cands = (glob.glob(os.path.join(glob.escape(od), f"{o['id']}_{o['kind']}.mov"))
+                 + glob.glob(os.path.join(glob.escape(od), f"{o['id']}_{o['kind']}.v*.mov")))
         if not cands:
             miss.append(o["id"])
             continue
-        st = _read(P.p("06_Graphics", "jobs", f"{o['id']}.state.json"))
-        if st and (st.get("last") or {}).get("status") == "FAILED":
+        mov_t = max(mt(c) for c in cands)
+        sp = P.p("06_Graphics", "jobs", f"{o['id']}.state.json")
+        st = _read(sp)
+        if st and (st.get("last") or {}).get("status") == "FAILED" and mov_t <= (mt(sp) or 0) + 1:
             failed.append(o["id"])
-        elif max(mt(c) for c in cands) + 1 < (src_t or 0):
+            continue
+        if st and st.get("fingerprint") and (st.get("last") or {}).get("status") == "DONE":
+            try:
+                jb, probs = _jbuild(P, o["id"])
+                if not probs and _jfp(P, jb) == st.get("fingerprint"):
+                    continue
+            except BaseException:
+                pass
+        if mov_t + 1 < (_row_src_t(o) or 0):
             stale.append(o["id"])
     if not rows:
         S["gfx_render"] = part("BLOCKED" if S["gfx_plan"]["state"] != "DONE" else "DONE", "no overlays planned" if not mt(ov) else "0 graphics")
@@ -138,12 +159,17 @@ def collect(P):
     # audio
     mix = P.p("07_Audio", "final_mix.wav")
     S["audio"] = made(mix, [os.path.join(code, "audio_spec.py"), tl], "final_mix.wav") if mt(tl) else part("BLOCKED", "no timeline")
-    # premiere XML (+ consistency check)
-    xs = glob.glob(os.path.join(R, "premiere", "timeline*.xml"))
-    num = lambda f: int((re.search(r"_v(\d+)\.xml$", f) or [0, 1])[1])
+    # premiere XML (+ consistency check); fallback to Resolve fcpxml for non-premiere films
+    xs = glob.glob(os.path.join(glob.escape(R), "premiere", "timeline*.xml"))
+    fcpx = glob.glob(os.path.join(glob.escape(R), "review", "timeline*.fcpxml"))
+    num = lambda f: int((re.search(r"_v(\d+)\.(?:xml|fcpxml)$", f) or [0, 1])[1])
     xml = max(xs, key=num) if xs else None
+    cut_file = xml or (max(fcpx, key=num) if fcpx else None)
     if not xml:
-        S["premiere"] = part("PENDING" if mt(ed) else "BLOCKED", "no timeline XML" + ("" if mt(ed) else " (no edit.json)"))
+        if cut_file and P.cfg.get("editor") != "premiere":
+            S["premiere"] = made(cut_file, [ed, ov], os.path.basename(cut_file) + " (Resolve review)")
+        else:
+            S["premiere"] = part("PENDING" if mt(ed) else "BLOCKED", "no timeline XML" + ("" if mt(ed) else " (no edit.json)"))
     else:
         S["premiere"] = made(xml, [ed, ov, mix], os.path.basename(xml))
         from .xmlcheck import check
@@ -157,10 +183,10 @@ def collect(P):
     # technical QA
     qc = os.path.join(R, "QC_REPORT.md")
     if not mt(qc):
-        S["tech_qa"] = part("PENDING" if xml else "BLOCKED", "no QC_REPORT.md")
+        S["tech_qa"] = part("PENDING" if cut_file else "BLOCKED", "no QC_REPORT.md")
     else:
         fixes = open(qc, encoding="utf-8").read().count("**FIX**")
-        st = made(qc, [ed, ov, mix, xml], "QC_REPORT.md")
+        st = made(qc, [ed, ov, mix, cut_file], "QC_REPORT.md")
         S["tech_qa"] = st if st["state"] != "DONE" else (part("FAILED", f"QC_REPORT.md has {fixes} FIX rows") if fixes else part("DONE", "QC report clean"))
     # visual approval: only what a person recorded
     ap = (_read(os.path.join(R, "approvals.json")) or {}).get("visual")
@@ -170,7 +196,7 @@ def collect(P):
     elif ap and ap.get("status") == "FAIL":
         S["visual"] = part("FAILED", f"rejected: {ap.get('note', '')}")
     else:
-        S["visual"] = part("NEEDS_REVIEW" if xml else "BLOCKED", "no visual verdict from a person (never set automatically)")
+        S["visual"] = part("NEEDS_REVIEW" if cut_file else "BLOCKED", "no visual verdict from a person (never set automatically)")
     # blockers recorded by the stages
     blockers = []
     ho = os.path.join(R, "HANDOVER.md")
@@ -248,7 +274,9 @@ def style_state(P):
     if cur is None:
         return part("PENDING", "no src/style.json")
     v3 = os.path.exists(os.path.join(src, "lib", "resolve.js"))
-    g = gfx(P, roles=v3)
+    g, req = gfx(P, roles=v3, report=True)
+    if req and cur.get("status") == "pending_art_direction":
+        return part("PENDING", "waiting for Art Direction tokens/fonts: " + "; ".join(req)[:120])
     g.pop("font_warnings", None)
     if not v3:
         g.pop("design", None)
@@ -282,7 +310,11 @@ def run(P, args):
     rep = collect(P)
     if "--json" in args:                           # to stdout only: nothing is written
         return print(json.dumps(rep, ensure_ascii=False, indent=1))
-    json.dump(rep, open(os.path.join(P.renders, "status.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    if "--no-write" not in args:
+        sp = os.path.join(P.renders, "status.json")
+        prev = _read(sp)
+        if not prev or {k: v for k, v in prev.items() if k != "checked"} != {k: v for k, v in rep.items() if k != "checked"}:
+            json.dump(rep, open(sp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print(f"status {rep['project']}")
     for k in ORDER:
         s = rep["parts"][k]

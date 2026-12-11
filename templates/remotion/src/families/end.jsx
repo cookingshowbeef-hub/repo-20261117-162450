@@ -20,7 +20,7 @@ const Epigraph = ({S, dur, at, lines = [], title, subtitle}) => {
         {lines.map((l, i) => {
           const back = i < lines.length - 1 ? k(t, b[i + 1], b[i + 1] + 0.8, 1, 0.42, S.ease.inout) : 1;
           const fade = 1 - k(t, tt - 0.6, tt + 0.4, 0, 1, S.ease.inout);
-          return <div key={i} style={{opacity: back * fade}}><In S={S} at={b[i]} len={1.2}>
+          return <div key={i} style={{opacity: back * fade, maxWidth: W - 2 * S.safe.x}}><In S={S} at={b[i]} len={1.2}>
             <div style={{fontFamily: S.font.editorial, fontStyle: 'italic', fontSize: S.px('head') * 0.72, lineHeight: 1.3, color: S.pal.text, margin: `${S.space.gap * 0.4}px 0`}}>{l}</div></In></div>;
         })}
       </AbsoluteFill>

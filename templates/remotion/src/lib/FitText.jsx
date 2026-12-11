@@ -12,14 +12,16 @@ export const TITLE_W = Math.round(W * (1 - 2 * TITLE_SAFE));
 export const brLines = (fit, text) => (fit.lines.length <= 1 ? text : fit.lines.flatMap((l, i) => (i ? [<br key={i} />, l] : [l])));
 
 export const useFit = (text, o) => useMemo(() => fitText(String(text ?? ''), o),
-  [text, o.family, o.weight, o.style, o.tracking, o.maxWidth, o.maxLines, o.max, o.min, o.prefer]);
+  [text, o.family, o.weight, o.style, o.tracking, o.maxWidth, o.maxLines, o.max, o.min, o.prefer, o.sep, o.sepKeep, o.balance]);
 
 /** a block of text fitted to a box; style must carry fontFamily/fontWeight/fontStyle; size range max..min (px). */
 export const FitLines = ({text, style = {}, maxWidth = W * (1 - 2 * TITLE_SAFE), maxLines = 2, max, min, tracking = 0, prefer = 0.8, lineHeight = 1.15, align, as: As = 'div', wrapStyle}) => {
-  const fit = useFit(text, {family: style.fontFamily, weight: style.fontWeight ?? 400, style: style.fontStyle ?? 'normal', tracking, maxWidth, maxLines, max, min, prefer});
-  if (fit.lines.length === 1 && fit.size === Math.round(max)) return <As style={style}>{text}</As>;
+  const shown = style.textTransform === 'uppercase' ? String(text ?? '').toUpperCase() : String(text ?? '');
+  const fit = useFit(shown, {family: style.fontFamily, weight: style.fontWeight ?? 400, style: style.fontStyle ?? 'normal', tracking, maxWidth, maxLines, max, min, prefer});
+  const merged = {...style, fontSize: fit.size, lineHeight, textAlign: align ?? style.textAlign, ...wrapStyle};
+  if (fit.lines.length === 1 && fit.size === Math.round(max)) return <As style={merged}>{text}</As>;
   return (
-    <As style={{...style, fontSize: fit.size, lineHeight, textAlign: align ?? style.textAlign, ...wrapStyle}}>
+    <As style={merged}>
       {fit.lines.map((l, i) => <div key={i} style={{whiteSpace: 'nowrap'}}>{l}</div>)}
     </As>
   );

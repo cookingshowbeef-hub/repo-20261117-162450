@@ -86,7 +86,7 @@ def premiere(P, args):
                       f"<pixelaspectratio>square</pixelaspectratio><fielddominance>none</fielddominance></samplecharacteristics></video>")
         if kind == "audio":
             media += "<audio><samplecharacteristics><depth>24</depth><samplerate>48000</samplerate></samplecharacteristics><channelcount>2</channelcount></audio>"
-        masters[fid] = dict(bin=bin, kind=kind, name=name or os.path.basename(path), frames=frames, rate=rate(num, den),
+        masters[fid] = dict(bin=bin, kind=kind, name=name or os.path.basename(path), frames=frames, rate=rate(num, den), real=real,
                             xml=(f'<file id="{fid}"><name>{escape(os.path.basename(real))}</name><pathurl>{pathurl(real)}</pathurl>{rate(num, den)}'
                                  f"<duration>{frames}</duration><timecode>{rate(num, den)}<string>00:00:00:00</string><frame>0</frame><displayformat>NDF</displayformat></timecode>"
                                  f"<media>{media}</media></file>"))
@@ -152,7 +152,11 @@ def premiere(P, args):
         elif kind == "lk":
             path = P.local(ref)
         else:
-            path = glob.glob(P.p("02_B-Roll", {"px": "pexels", "pb": "pixabay"}[kind], f"{ref}_*.mp4"))[0]
+            bdir = P.p("02_B-Roll", {"px": "pexels", "pb": "pixabay"}[kind])
+            hits = glob.glob(os.path.join(glob.escape(bdir), f"{ref}_*.mp4"))
+            if not hits:
+                sys.exit(f"missing footage {s['src']} (shot {s['id']}): run `python doc.py \"{os.path.basename(P.root)}\" fetch`")
+            path = hits[0]
         if path.lower().endswith((".mp4", ".mov", ".webm", ".mkv")):
             t0, speed, cdur = clip_timing(path, n, FPS, uses)
             si = src_info(path)
@@ -181,11 +185,17 @@ def premiere(P, args):
         tracks["V1"].append(vclip(name, a, n, file_el(path, "still", iw, ih, frames=end, bin="Footage"), 0, end, motion(0, keys=keys)))
     # ---------------------------------------------------------------- V3 vignette, V4 graphics, V5 HUD
     tracks["V3"].append(vclip("vignette", 0, end, file_el(vig, "still", W, H, frames=end, bin="Render"), 0, end, motion(100)))
-    for o in R.OVS:
+    missing_gfx, ov_ready = [], []
+    for o in sorted(R.OVS, key=lambda x: x["start"]):
         f = ov_file(R.OVD, o)
         if not os.path.exists(f):
+            missing_gfx.append(o["id"])
             print("  ! missing graphic", f); continue
+        ov_ready.append((o, f))
+    for idx_o, (o, f) in enumerate(ov_ready):
         a, n = fr(o["start"], FPS), fr(o["p"]["dur"], FPS)
+        if idx_o + 1 < len(ov_ready) and ov_ready[idx_o + 1][0]["start"] >= o["end"]:
+            n = max(1, min(n, fr(ov_ready[idx_o + 1][0]["start"], FPS) - a))
         si = src_info(f)
         length = max(n, round(si["frames"] * si["den"] / si["num"] * FPS))
         label = o["p"].get("text") or o["p"].get("title") or o["p"].get("big") or o["p"].get("head") or ""
@@ -193,7 +203,7 @@ def premiere(P, args):
                                   file_el(f, "video", si["w"], si["h"], si["num"], si["den"], si["frames"], bin="Render"), 0, length,
                                   motion(min(W / si["w"], H / si["h"]) * 100)))
     if os.path.exists(hudp) and P.cfg.get("hud") and not no_hud:
-        hp = json.load(open(hudp + ".json")) if os.path.exists(hudp + ".json") else dict(k=1, cx=W / 2, cy=H / 2)
+        hp = json.load(open(hudp + ".json", encoding="utf-8")) if os.path.exists(hudp + ".json") else dict(k=1, cx=W / 2, cy=H / 2)
         si = src_info(hudp)
         tracks["V5"].append(vclip("HUD", 0, end, file_el(hudp, "video", si["w"], si["h"], si["num"], si["den"], si["frames"], bin="Render"), 0,
                                   max(end, si["frames"]), motion(100, (hp["cx"] - W / 2) / W, (hp["cy"] - H / 2) / H)))
@@ -206,7 +216,7 @@ def premiere(P, args):
     aud = bake_audio(P, R, D, A)
     words3 = {l["id"]: " ".join(re.findall(r"[\w’'-]+", l["text"])[:3]) for l in R.TL["lines"]}
     for x in aud:                                  # voice: "a1_01 First three words" in the bin and on A1
-        lid = re.match(r"[a-z]\d+_\d\d", x["name"]) if x["role"] == "dialogue" else None
+        lid = re.match(r"[a-z]+\d*_\d{2,}(?=_|$)", x["name"]) if x["role"] == "dialogue" else None
         if lid and words3.get(lid.group(0)):
             x["name"] = f"{lid.group(0)} {words3[lid.group(0)]}"
     AUDIO_BIN = {"dialogue": "Voice", "music": "Music", "effects": "SFX"}
@@ -251,11 +261,13 @@ def premiere(P, args):
     title = escape(P.cfg["title"] + (f" v{ver}" if ver > 1 else ""))
     audio = audio_tracks(False)
     write_xml(out, title, end, SEQ, W, H, video, audio, markers, bins_xml(masters, nid))
-    missing = [f for f in files if not os.path.exists(safe_name(f, D))]
+    missing = [f for f, fid in files.items() if not os.path.exists(masters[fid]["real"])]
     nl = sum(x["role"] == "dialogue" for x in aud); nm = sum(x["role"] == "music" for x in aud); ns = sum(x["role"] == "effects" for x in aud)
     print(f"-> {out}: {len(tracks['V1'])} shots ({slowed} slowed), {len(tracks['V4'])} graphics, {ntext} text, {nl} voice lines, {nm} music cues, "
           f"{ns} sound effects, {len(markers)} block markers" + (f", {len(missing)} MISSING" if missing else ""))
     print(f"   Premiere: File > Import > {os.path.basename(out)} (earlier versions kept). Grade: Adjustment Layer on V2 over the film, Lumetri > Creative > Look: {lname}")
+    if missing_gfx:
+        print(f"  ! missing {len(missing_gfx)} graphic MOV(s) omitted from timeline: {', '.join(missing_gfx)}")
 
 
 TEXT_STYLES = {   # Premiere "Text" generator: size in px, origin (x, y) as a share of the frame from the centre, y down; font: text_font()

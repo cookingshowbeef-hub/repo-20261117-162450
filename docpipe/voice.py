@@ -14,12 +14,14 @@ from .ctx import key, TOOLS, LINE_EXT
 
 
 def paragraphs(P):
-    body = open(os.path.join(P.code, P.cfg["narration_md"]), encoding="utf-8").read()
+    body = re.sub(r"<!--.*?-->", "", open(os.path.join(P.code, P.cfg["narration_md"]), encoding="utf-8").read(), flags=re.S)
     tags, out, sec, n = P.cfg["sections"], [], -1, 0
     for line in body.splitlines():
         if line.startswith("## "):
             sec, n = sec + 1, 0
-        elif line.strip() and not line.startswith(("#", "<!--")) and sec >= 0:
+        elif line.strip() and not line.startswith("#") and sec >= 0:
+            if sec >= len(tags):
+                continue
             n += 1
             out.append(dict(id=f"{tags[sec]}_{n:02d}", section=tags[sec], text=re.sub(r"\*([^*]+)\*", r"\1", line.strip())))
     if sec + 1 != len(tags):
@@ -106,9 +108,13 @@ def run(P, args):
             if model is None:
                 from . import cuda_dlls  # noqa: F401  (pip-installed NVIDIA DLLs on PATH)
                 from faster_whisper import WhisperModel
-                model = WhisperModel(vcfg["whisper"], device="cuda", compute_type="float16")
+                try:
+                    model = WhisperModel(vcfg["whisper"], device="cuda", compute_type="float16")
+                except Exception as ex:
+                    print(f"  ! CUDA unavailable for Whisper ({ex}), falling back to CPU int8", flush=True)
+                    model = WhisperModel(vcfg["whisper"], device="cpu", compute_type="int8")
             segs, _ = model.transcribe(os.path.join(out, p["file"] + ".wav"), language=vcfg["language"], word_timestamps=True)
-            json.dump([[w.word.strip(), round(w.start, 3), round(w.end, 3)] for sg in segs for w in sg.words],
+            json.dump([[w.word.strip(), round(w.start, 3), round(w.end, 3)] for sg in segs for w in (sg.words or [])],
                       open(wj, "w", encoding="utf-8"), ensure_ascii=False)
         p["duration"] = round(float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
                                                     os.path.join(out, p["file"] + ".wav")], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout), 2)
@@ -129,8 +135,12 @@ def track(P, args):
     v = bus[np.abs(bus[:, 0]) > 0.01]
     bus *= 10 ** (P.cfg["audio"]["voice_rms"] / 20) / np.sqrt(np.mean(v ** 2))
     os.makedirs(P.p("07_Audio"), exist_ok=True)
-    tmp = P.p("07_Audio", "_v.f32"); bus.astype(np.float32).tofile(tmp)
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", tmp, "-af", "alimiter=limit=0.89:level=false",
-                    "-c:a", "pcm_s16le", P.p("07_Audio", "voice_only.wav")], check=True)
-    os.remove(tmp)
+    tmp = P.p("07_Audio", "_v.f32")
+    try:
+        bus.astype(np.float32).tofile(tmp)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", tmp, "-af", "alimiter=limit=0.89:level=false",
+                        "-c:a", "pcm_s16le", P.p("07_Audio", "voice_only.wav")], check=True)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
     print(f"voice_only.wav {len(bus) / SR:.1f}s")

@@ -141,16 +141,17 @@ def _opts(args):
     it = iter(args)
     for a in it:
         if a == "--weights":
-            o["weights"] = [int(x) for x in next(it).split(",")]
+            v = next(it, None) or sys.exit("--weights needs comma-separated weights (e.g. 400,700)")
+            o["weights"] = [int(x) for x in v.split(",")]
         elif a == "--slot":
-            o["slot"] = next(it)
+            o["slot"] = next(it, None) or sys.exit("--slot needs display|body|editorial|data")
         elif not a.startswith("--"):
             o["name"].append(a)
     o["name"] = " ".join(o["name"])
     return o
 
 
-OPEN_LICENCE = re.compile(r"open font license|ofl|apache|ubuntu font licen|ufl|cc0|public domain", re.I)
+OPEN_LICENCE = re.compile(r"open font license|\bofl\b|apache|ubuntu font licen|\bufl\b|cc0|public domain", re.I)
 
 
 def check(P):
@@ -233,7 +234,7 @@ def run(P, args):
     cfg = json.load(open(fp, encoding="utf-8"))
     cat = f.get("category")
     if str(cfg.get("gfx_routing") or "").lower() == "v3":   # V3 films: a font role (--slot display|body|editorial|data)
-        slot = o["slot"] or ("editorial" if cat == "serif" else "data" if cat == "monospace" else "display")
+        slot = o["slot"] or ("editorial" if cat == "serif" else "data" if cat == "monospace" else "body" if cat == "sans-serif" else "display")
     else:                                                 # compat films keep the old slots
         slot = o["slot"] or ("serif" if cat == "serif" else "mono" if cat == "monospace" else "sans")
     g = cfg.setdefault("gfx", {})
@@ -241,5 +242,11 @@ def run(P, args):
     if has_vi:
         g.setdefault("fonts_vi", {})[slot] = entry     # the style's Vietnamese substitute for this slot must not win over it
     json.dump(cfg, open(fp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    try:
+        from .ctx import Project
+        from .style import write_gfx
+        write_gfx(Project(P.root), strict=False)
+    except Exception:
+        pass
     print(f"film.json gfx.fonts.{slot} = {f['family']}" + (f" (+ fonts_vi.{slot})" if has_vi else "")
           + f". Tiếp:  doc.py <prj> gfx stills. Premiere text dùng font này thì cài vào Windows: chuột phải file .ttf > Install")

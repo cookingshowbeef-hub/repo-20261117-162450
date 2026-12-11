@@ -129,14 +129,16 @@ const TonalVeil = ({S, dur, at, part, title, sub, index}) => {
   const accT = S.pal.accent_text || S.pal.accent;
   const sh = `0 4px 24px ${rgba(S.pal.bg, 0.92)}, 0 1px 6px rgba(0,0,0,0.85)`;
 
-  // Smooth veil washes in at a+0.6s and lifts cleanly before end -> live footage <-> chapter card!
-  const veilIn = k(t, a + 0.5, a + 1.55, 0, 1, S.ease.inout);
-  const veilOut = 1 - k(t, Math.max(a + 3.8, dur - 1.15), dur - 0.15, 0, 1, S.ease.inout);
+  // Smooth veil washes in and lifts cleanly before end -> scales timing proportionally when dur < 5.2s so short chapters never crash!
+  const sc = Math.min(1, Math.max(0.35, (dur - a) / 5.2));
+  const veilIn = k(t, a + 0.5 * sc, a + 1.55 * sc, 0, 1, S.ease.inout);
+  const outStart = Math.min(Math.max(a + 1.6 * sc, dur - 1.15 * sc), Math.max(0.05, dur - 0.25));
+  const veilOut = 1 - k(t, outStart, Math.max(outStart + 0.1, dur - 0.12), 0, 1, S.ease.inout);
   const v = veilIn * veilOut;
-  const ruleU = k(t, a + 1.0, a + 1.9, 0, 1, S.ease.inout) * veilOut;
-  const numU = k(t, a + 0.95, a + 1.85, 0, 1, S.ease.out) * veilOut;
-  const titU = k(t, a + 1.35, a + 2.25, 0, 1, S.ease.out) * veilOut;
-  const subU = k(t, a + 1.85, a + 2.65, 0, 1, S.ease.out) * veilOut;
+  const ruleU = k(t, a + 1.0 * sc, a + 1.9 * sc, 0, 1, S.ease.inout) * veilOut;
+  const numU = k(t, a + 0.95 * sc, a + 1.85 * sc, 0, 1, S.ease.out) * veilOut;
+  const titU = k(t, a + 1.35 * sc, a + 2.25 * sc, 0, 1, S.ease.out) * veilOut;
+  const subU = k(t, a + 1.85 * sc, a + 2.65 * sc, 0, 1, S.ease.out) * veilOut;
   const drift = (t / Math.max(dur, 1)) * 26;
 
   return (
@@ -170,12 +172,8 @@ const TonalVeil = ({S, dur, at, part, title, sub, index}) => {
             <Txt S={S} r="label" at={a + 1.15} color={accT} maxWidth={780} maxLines={1} style={{textShadow: sh}}>{part}</Txt>
           </div>
         )}
-        <div style={{
-          fontFamily: S.font.display, fontWeight: 800, fontSize: 102, lineHeight: 1.04,
-          color: S.pal.text, marginTop: 18, opacity: titU,
-          transform: `translateX(${(1 - titU) * 28}px)`, textShadow: sh,
-        }}>
-          {title}
+        <div style={{opacity: titU, transform: `translateX(${(1 - titU) * 28}px)`, marginTop: 18}}>
+          <Txt S={S} r="title" at={a + 1.35 * sc} maxWidth={780} maxLines={3} style={{fontSize: 102, fontWeight: 800, lineHeight: 1.04, textShadow: sh}}>{title}</Txt>
         </div>
         <div style={{width: 160 * subU, height: 2, background: S.pal.accent, margin: '28px 0 24px'}} />
         {sub && (

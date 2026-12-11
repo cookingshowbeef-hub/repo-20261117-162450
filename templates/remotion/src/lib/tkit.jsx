@@ -8,20 +8,23 @@ export const eio = (u) => { u = cl(u); return u < 0.5 ? 4 * u * u * u : 1 - Math
 export const eo = (u) => 1 - Math.pow(1 - cl(u), 3);
 export const ei = (u) => Math.pow(cl(u), 3);
 export const lin = (u) => cl(u);
-export const k = (t, a, b, e = eio) => e((t - a) / (b - a));
+export const k = (t, a, b, e = eio) => (b <= a ? (t >= b ? 1 : 0) : e((t - a) / (b - a)));
 // on between a and b, with fade times fi / fo
 export const win = (t, a, b, fi = 0.3, fo = 0.3) => k(t, a, a + fi, eo) * (1 - k(t, b - fo, b));
 
 // T.continuous-zoom: camera keys [{t, x, y, z, e}] in world px (1920x1080 design frame at z 1).
 // Zoom moves in log space; the centre moves so the screen speed stays even across the zoom (no drift at high zoom).
 export function camAt(t, keys) {
+  if (!keys || !keys.length) return {x: 960, y: 540, z: 1};
   if (t <= keys[0].t) return keys[0];
   for (let i = 0; i < keys.length - 1; i++) {
     const a = keys[i], b = keys[i + 1];
     if (t > b.t) continue;
+    if (b.t <= a.t) return b;
     const u = (b.e || eio)((t - a.t) / (b.t - a.t));
-    const z = Math.exp(Math.log(a.z) + (Math.log(b.z) - Math.log(a.z)) * u);
-    const w = Math.abs(b.z - a.z) < 1e-6 ? u : (1 / z - 1 / a.z) / (1 / b.z - 1 / a.z);
+    const az = Math.max(1e-4, a.z || 1), bz = Math.max(1e-4, b.z || 1);
+    const z = Math.exp(Math.log(az) + (Math.log(bz) - Math.log(az)) * u);
+    const w = Math.abs(bz - az) < 1e-6 ? u : (1 / z - 1 / az) / (1 / bz - 1 / az);
     return {x: a.x + (b.x - a.x) * w, y: a.y + (b.y - a.y) * w, z};
   }
   return keys[keys.length - 1];

@@ -10,9 +10,15 @@ export {k, useT};
 export const W = 1920, H = 1080;
 
 export const rgba = (hex, a) => {
-  const h = hex.replace('#', '');
+  if (!hex) return `rgba(0,0,0,${a})`;
+  const s = String(hex).trim();
+  if (s.startsWith('rgb')) {
+    const m = s.match(/\d+/g);
+    return m && m.length >= 3 ? `rgba(${m[0]},${m[1]},${m[2]},${a})` : `rgba(0,0,0,${a})`;
+  }
+  const h = s.replace('#', '');
   const n = parseInt(h.length === 3 ? h.split('').map((c) => c + c).join('') : h, 16);
-  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+  return Number.isNaN(n) ? `rgba(0,0,0,${a})` : `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
 };
 
 // ---- type roles: title | head | sub | body | label | caption | number

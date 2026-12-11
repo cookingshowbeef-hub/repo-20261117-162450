@@ -29,7 +29,12 @@ Hướng dẫn ngắn để làm phim Discovery bằng engine `doc.py`. Chi ti�
 - **Family dùng chung** được duyệt một lần khi vào registry; hero mới vẫn cần style frame + design QA.
 - **Art Direction khoá nhận diện, không khoá bố cục:** skill chính/phụ là định hướng; graphic nào cần thì nạp thêm skill (`per_graphic`). Trước khi khoá: `doc.py <prj> fonts check` 0 lỗi. Title / lower third / chapter cùng nhận diện nhưng khác composition và animation; phim dài giữ đa dạng số liệu, bản đồ, infographic, timeline, scientific visualization.
 - **Font theo vai trò** display / body / editorial / data, do art direction chọn theo chủ đề phim (`gfx_skills.json "fonts"`, không chép bộ font của preset), ghi vào `src/style.json`; mọi component đọc cùng một nguồn.
-- **L3/L4 trước animation:** style frame `06_Graphics/styleframes/<id>_*.png` → `doc.py <prj> job <id> --design-qa PASS|FAIL --checks ... [--kind <composition>]`. QA gắn với dấu vân tay (kind, component, props, style, font, asset, style frame): đổi thiết kế là `STALE_DESIGN_QA`, cần style frame + QA mới; chỉ thêm chuyển động thì `job <id> --animation-only "ghi chú"`. Chỉ MOV production bị chặn; job, task thiết kế và style frame vẫn làm được.
+- **L3/L4 trước animation:** style frame `06_Graphics/styleframes/<id>_*.png` → `doc.py <prj> job <id[,id2...]> --design-qa PASS|FAIL --checks all=pass,... [--kind <composition>]`. QA gắn với dấu vân tay (kind, component, props, style, font, asset, style frame): đổi thiết kế là `STALE_DESIGN_QA`, cần style frame + QA mới; chỉ thêm chuyển động thì `job <id> --animation-only "ghi chú"`. Chỉ MOV production bị chặn; job, task thiết kế và style frame vẫn làm được.
+- **Quy trình tối ưu Token (Claude) & Tốc độ (Antigravity):**
+  1. **Brief gọn (`gfxbrief`):** `python doc.py <prj> gfxbrief [ids...] [--blocked|--stale]` in 1 header Art Direction + ~12 dòng/graphic (gồm mốc từng chữ `word@0.24`, cảnh B-roll V1 nằm dưới từ `edit.json` + `[LV]`, props không lặp `v3`, brief và `BRIEF_GAP`) — không phải mở từng `JOB_<id>.json` 470 dòng hay `edit.json` 1.400 dòng.
+  2. **Vòng lặp thiết kế ~4s (`checkgfx`):** Antigravity chạy `python doc.py <prj> checkgfx G07 G12 [--draft]` — tự đồng bộ `src/style.json`, dùng persistent Remotion bundle cache (~0.01s khi hit) + 1 phiên Chrome duy nhất, ghi luôn `styleframes/<id>_<kind>.png`, ghép ảnh 1080p + sheet 6 khung lên đúng khung hình B-roll thật, và tiền kiểm DOM / độ hở nền / số liệu ngoài VO.
+  3. **Bảng duyệt tiết kiệm Vision token (`reviewpack`):** `python doc.py <prj> reviewpack [ids...] [--pending]` xuất bảng `1568px` (6 graphic/bảng, 4 cột `[B-roll V1 | 25% | Peak | 100%]`, nhãn nằm ở thanh trên không che kicker) + bảng tóm tắt tiền kiểm để Claude duyệt 1 lượt và ghi batch `python doc.py <prj> job G02,G04,G18 --design-qa PASS --checks all=pass --note "..."`.
+  4. **Đọc bridge gọn:** `powershell -ExecutionPolicy Bypass -File "D:\4. bot\documentary\_bridge\scripts\read_bridge.ps1" -Last 2` (chỉ nạp 20 dòng header + 2 mục cuối thay vì cả file bridge).
 - **Graphic đơn giản** (tiêu đề, lower third, thẻ số liệu dùng kit có sẵn): khai báo trong `overlay_spec.py`, rồi chạy `doc.py <prj> overlays` và `doc.py <prj> gfx`. Gom chung, không cần worker.
 - **Ai làm (từ 09/12/2026):** Claude (Opus) đạo diễn, viết [LỆNH] trỏ tới `JOB_<id>.json` (`directing`) và duyệt; Antigravity code và render qua bridge; người dùng duyệt vòng mẫu. Xem `docs/DO_HOA_V3.md` mục 0. Design QA do Claude ghi với tư cách người duyệt, không do người vẽ tự chấm.
 - **Hero / graphic phức tạp** (cách cũ bằng Lean Worker, chỉ dùng khi Antigravity không chạy được và người dùng đồng ý):
@@ -56,9 +61,11 @@ Hướng dẫn ngắn để làm phim Discovery bằng engine `doc.py`. Chi ti�
 | `ask_person` true | Hỏi người dùng đúng câu trong `next_action` (lựa chọn sáng tạo, quyền, blocker ngoài job) |
 | Thiếu dữ liệu manifest | `doc.py <prj> job <id>` báo MISSING: sửa overlays / creative, không tự bịa |
 
-- Chạy lại `runjob` khi đầu vào không đổi: không render lại (cache).
+- Chạy lại `runjob` khi đầu vào không đổi: không render lại (cache); chỉ render lại graphic có thay đổi.
+- Sửa hình và kiểm nhanh bằng `doc.py <prj> checkgfx <id...> [--draft]` (~4s, bundle cache + ghép trên B-roll thật + tự xuất styleframe); chỉ render MOV cuối (`runjob`) khi thiết kế đã PASS.
+- Gộp nhiều id trong một lệnh (`doc.py <prj> runjob G07 G12 G15 ...`) để dùng chung persistent bundle.
 - `--force` render bản mới.
-- `--preview` thêm proxy MP4.
+- `--preview` thêm proxy MP4 tự ghép trên đúng clip B-roll V1 ở `edit.json`.
 
 ## 4. Tiếp tục khi hết context
 1. Mở session mới.

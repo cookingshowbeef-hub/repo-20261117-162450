@@ -83,14 +83,20 @@ def search(P, args):
 def pick(P, args):
     where = "generic"
     if "--where" in args:
-        i = args.index("--where"); where = args[i + 1]; args = args[:i] + args[i + 2:]
+        i = args.index("--where")
+        if i + 1 >= len(args):
+            sys.exit("--where needs a location tag (e.g. --where generic)")
+        where = args[i + 1]; args = args[:i] + args[i + 2:]
     path = P.p("02_B-Roll", "candidates", "picks.json")
     d = P.load("02_B-Roll", "candidates", "picks.json", default={"pexels": {}, "pixabay": {}})
     n = 0
+    kinds = {"px": "pexels", "pb": "pixabay", "lk": "local"}
     for a in args:
         code, _, use = a.partition("=")
-        kind, vid = code.split(":")
-        d.setdefault({"px": "pexels", "pb": "pixabay", "lk": "local"}[kind], {})[vid] = [use or "?", where]   # lk: = local footage (fetch skips it)
+        if ":" not in code or code.split(":", 1)[0] not in kinds:
+            sys.exit(f"bad pick {a!r}: expected px:<id>=use, pb:<id>=use, or lk:<file>=use")
+        kind, vid = code.split(":", 1)
+        d.setdefault(kinds[kind], {})[vid] = [use or "?", where]   # lk: = local footage (fetch skips it)
         n += 1
     os.makedirs(os.path.dirname(path), exist_ok=True)
     json.dump(d, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
@@ -254,6 +260,8 @@ def sheets(P, args):
 
 def freesound(P, args):
     sys.stdout.reconfigure(encoding="utf-8")
+    if not args or args[0] not in ("list", "get") or (args[0] == "list" and len(args) < 2) or (args[0] == "get" and len(args) < 3):
+        sys.exit('usage: doc.py <prj> freesound list "<query>" [min_s max_s] | freesound get <name> <id>')
     K = key("FREESOUND_API_KEY")
     lib = P.p("07_Audio", "freesound"); os.makedirs(lib, exist_ok=True)
     S = requests.Session()

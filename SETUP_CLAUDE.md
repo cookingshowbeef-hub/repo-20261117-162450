@@ -14,7 +14,7 @@
 | Python 3.11 + `requirements.txt` | Có | Toàn bộ engine; faster-whisper lấy mốc thời gian từng chữ |
 | ffmpeg + ffprobe trên PATH | Có | Âm thanh, video, kiểm tra media |
 | Node.js 20+ và `npm install` (Remotion) | Có | Render đồ họa motion |
-| `~/.docpipe/keys.env`: key AI33, Pexels, Pixabay, Freesound | Có | Giọng đọc, nhạc Suno, b-roll, tiếng động |
+| `~/.docpipe/keys.env`: key AI33, Pexels, Pixabay, Freesound, HN Muse | Có | Giọng đọc, nhạc Suno, b-roll, tiếng động, clip AI dự phòng (HN Muse) |
 | `~/.docpipe/settings.env`: thư mục dự án và kho nhạc | Có | Nơi để phim, nơi lấy nhạc và tiếng động |
 | Adobe Premiere Pro (bản trả phí) | Có | Phim mới: người dùng mở timeline dựng sẵn, chỉnh, xuất bản cuối |
 | DaVinci Resolve 21.0.x (bản Free được) | Chỉ phim cũ | Phim đến số 15 dựng trên Resolve |
@@ -22,7 +22,6 @@
 | Kho nhạc BGM (244 bài Kevin MacLeod) và kho tiếng động | Nên có | Nhạc nối, tiếng động; không có thì dùng Suno + Freesound |
 | GPU NVIDIA | Không | Mốc thời gian giọng nhanh hơn; không có thì chạy CPU |
 | `davinci-resolve-mcp` (GitHub) | Không | `push`/`pull` tự động vào Resolve |
-| Muse-Chat-MCP + bản vá (`tools/muse-mcp/`) | Không | Tạo clip AI bằng Meta Muse (dưới 1080p) |
 
 Repo **không** chứa key, phim, b-roll, giọng đọc hay kho nhạc (quá nặng và có bản quyền riêng). Những thứ đó người dùng chép từ máy cũ nếu cần.
 
@@ -68,6 +67,7 @@ AI33_API_KEY=<key>          # giọng đọc, nhạc Suno, tiếng động AI (a
 PEXELS_API_KEY=<key>        # b-roll
 PIXABAY_API_KEY=<key>       # b-roll
 FREESOUND_API_KEY=<key>     # tiếng động CC0
+HNMUSE_API_KEY=<key>        # clip AI dự phòng khi thiếu b-roll (hnpaid.com, doc.py <prj> muse make)
 ```
 
 - Engine (`docpipe/ctx.py: key()`) đọc theo thứ tự: biến môi trường cùng tên trước, rồi `keys.env`. Muốn để file ở nơi khác thì đặt biến `DOCPIPE_KEYS=<đường dẫn>`.
@@ -93,6 +93,7 @@ RESOLVE_MCP_DIR=C:\Users\<tên>\davinci-resolve-mcp                             
 ```
 xcopy /E /I "<ENGINE>\claude\skills\doc-pipeline" "%USERPROFILE%\.claude\skills\doc-pipeline"
 xcopy /E /I "<ENGINE>\claude\skills\doc-gfx-styles" "%USERPROFILE%\.claude\skills\doc-gfx-styles"
+xcopy /E /I "<ENGINE>\claude\skills\documentary-graphics" "%USERPROFILE%\.claude\skills\documentary-graphics"
 python "<ENGINE>\tools\lemo_styles.py"
 ```
 
@@ -128,8 +129,7 @@ python "<ENGINE>\tools\lemo_styles.py"
 
 ## 8. Connector
 
-- **vidIQ (tùy chọn):** người dùng bật connector vidIQ trong claude.ai (Settings › Connectors). Chỉ dùng để tìm thêm b-roll; nhạc tạo bằng `doc.py <prj> music make` (Suno qua AI33).
-- **Muse-Chat-MCP (tùy chọn):** tạo clip AI bằng Meta Muse qua Chrome. Chỉ cài theo `tools/muse-mcp/README.md`, phải áp bản vá bảo mật. Clip dưới 1080p.
+- **vidIQ (tùy chọn):** người dùng bật connector vidIQ trong claude.ai (Settings › Connectors). Chỉ dùng để tìm thêm b-roll; nhạc tạo bằng `doc.py <prj> music make` (Suno qua AI33). Clip dự phòng khi thiếu b-roll tạo bằng `doc.py <prj> muse make` qua `HNMUSE_API_KEY` (`hnpaid.com`).
 
 ## 9. Kiểm tra
 

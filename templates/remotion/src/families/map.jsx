@@ -279,6 +279,18 @@ const GeographicFootprint = ({
   const legVals = legendValues.length ? legendValues : [maxVal, Math.round(maxVal * 0.25)];
   const legMaxR = maxR * 0.72;
   const legCx = 212, legBotY = 892;
+  const [bW, bS, bE, bN] = bbox;
+  const gridStep = (span) => (span <= 0.6 ? 0.2 : span <= 1.8 ? 0.5 : span <= 6 ? 1 : span <= 16 ? 2 : 5);
+  const makeTicks = (lo, hi) => {
+    const st = gridStep(Math.abs(hi - lo));
+    const out = [];
+    for (let v = Math.ceil((lo + st * 0.15) / st) * st; v <= hi - st * 0.1; v = Math.round((v + st) * 1000) / 1000) out.push(v);
+    return out.slice(0, 6);
+  };
+  const lonTicks = makeTicks(bW, bE);
+  const latTicks = makeTicks(bS, bN);
+  const fmtLon = (v) => `${Math.abs(v)}${v >= 0 ? '°E' : '°W'}`;
+  const fmtLat = (v) => `${Math.abs(v)}${v >= 0 ? '°N' : '°S'}`;
 
   return (
     <Env S={S} dur={dur}>
@@ -317,19 +329,19 @@ const GeographicFootprint = ({
           </div>
 
           <svg width={W} height={H} style={{position: 'absolute', left: 0, top: 0}}>
-            {/* Subtle cartographic lat/lon graticule across the ocean */}
-            {[80, 81].map((lon) => {
-              const [gx] = P.f([lon, 8]);
+            {/* Subtle cartographic lat/lon graticule dynamically derived from bbox */}
+            {lonTicks.map((lon) => {
+              const [gx] = P.f([lon, (bS + bN) * 0.5]);
               return <g key={`lon${lon}`} opacity={0.18}>
                 <line x1={gx} y1={48} x2={gx} y2={1032} stroke={S.pal.text} strokeWidth={1} strokeDasharray="3 8" />
-                <text x={gx + 6} y={76} fill={S.pal.dim} fontFamily={S.font.data} fontSize={18}>{`${lon}°E`}</text>
+                <text x={gx + 6} y={76} fill={S.pal.dim} fontFamily={S.font.data} fontSize={18}>{fmtLon(lon)}</text>
               </g>;
             })}
-            {[6, 7, 8, 9, 10].map((lat) => {
-              const [, gy] = P.f([80.5, lat]);
+            {latTicks.map((lat) => {
+              const [, gy] = P.f([(bW + bE) * 0.5, lat]);
               return <g key={`lat${lat}`} opacity={0.18}>
                 <line x1={760} y1={gy} x2={1760} y2={gy} stroke={S.pal.text} strokeWidth={1} strokeDasharray="3 8" />
-                <text x={1756} y={gy - 6} textAnchor="end" fill={S.pal.dim} fontFamily={S.font.data} fontSize={18}>{`${lat}°N`}</text>
+                <text x={1756} y={gy - 6} textAnchor="end" fill={S.pal.dim} fontFamily={S.font.data} fontSize={18}>{fmtLat(lat)}</text>
               </g>;
             })}
 
@@ -466,6 +478,7 @@ const OrographicProcess = ({
   S, dur, at, scope, title, source, introDur = 3.1, introLabel,
   dem = {}, stages = [], legend = [],
   terrainImage, skyImage, spatialLabels, particleField = false,
+  leftSeaLabel = 'Ấn Độ Dương (Tây Nam)', rightSeaLabel = 'Vịnh Bengal (Đông Bắc)', peakPrefix = 'Đỉnh mặt cắt',
 }) => {
   const t = useT(), a = at[0] ?? 0;
   const cl = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
@@ -757,8 +770,8 @@ const OrographicProcess = ({
               {/* Sea level bands strictly at SW & NE coasts (NO ghost lines below 0 m!) */}
               <rect x={x0} y={ySea} width={165} height={16} fill={rgba(sec, 0.38)} />
               <rect x={x1 - 130} y={ySea} width={130} height={16} fill={rgba(sec, 0.24)} />
-              <text x={x0 + 8} y={ySea + 42} fill={sec} fontFamily={S.font.body} fontWeight={600} fontSize={21} style={{filter: 'url(#p1Sh2)'}}>Ấn Độ Dương (Tây Nam)</text>
-              <text x={x1 - 8} y={ySea + 42} textAnchor="end" fill={S.pal.dim} fontFamily={S.font.body} fontWeight={600} fontSize={21} style={{filter: 'url(#p1Sh2)'}}>Vịnh Bengal (Đông Bắc)</text>
+              <text x={x0 + 8} y={ySea + 42} fill={sec} fontFamily={S.font.body} fontWeight={600} fontSize={21} style={{filter: 'url(#p1Sh2)'}}>{leftSeaLabel}</text>
+              <text x={x1 - 8} y={ySea + 42} textAnchor="end" fill={S.pal.dim} fontFamily={S.font.body} fontWeight={600} fontSize={21} style={{filter: 'url(#p1Sh2)'}}>{rightSeaLabel}</text>
 
               {/* Crisp swath DEM ridge crest (rises smoothly with terrainRise) */}
               <g transform={`translate(0 ${((1 - terrainRise) * 60).toFixed(1)})`} opacity={terrainRise}>
@@ -768,7 +781,7 @@ const OrographicProcess = ({
                   <line x1={peakX} y1={peakY} x2={peakX} y2={peakY - 22} stroke={accT} strokeWidth={1.6} />
                   <circle cx={peakX} cy={peakY} r={4.5} fill={accT} stroke={S.pal.bg} strokeWidth={1.5} />
                   <text x={peakX + 10} y={peakY - 8} fill={S.pal.text} fontFamily={S.font.data} fontWeight={700} fontSize={20} style={{filter: 'url(#p1Sh2)'}}>
-                    {`Đỉnh mặt cắt · ${Math.round(peakM).toLocaleString('vi-VN')} m`}
+                    {`${peakPrefix} · ${Math.round(peakM).toLocaleString('vi-VN')} m`}
                   </text>
                 </g>
               </g>

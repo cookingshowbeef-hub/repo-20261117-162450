@@ -21,9 +21,9 @@ def credits(P, args):
     NASA = P.load("03_Images", "nasa", "manifest.json", default={})
     plan = P.load("07_Audio", "audio_plan.json", default={"music": [], "sfx": []})
     used = {s["src"] for s in S}
-    photos = sorted({IDX[s[6:]] for s in used if s.startswith("photo:")}, key=lambda t: (MAN[t]["topic"], t))
-    px = sorted({PX[s[3:]]["user"] for s in used if s.startswith("px:")})
-    pb = sorted({str(PB[s[3:]]["user"]) for s in used if s.startswith("pb:")})
+    photos = sorted({IDX[s[6:]] for s in used if s.startswith("photo:") and s[6:] in IDX and IDX[s[6:]] in MAN}, key=lambda t: (MAN[t]["topic"], t))
+    px = sorted({PX[s[3:]]["user"] for s in used if s.startswith("px:") and s[3:] in PX and "user" in PX[s[3:]]})
+    pb = sorted({str(PB[s[3:]]["user"]) for s in used if s.startswith("pb:") and s[3:] in PB and "user" in PB[s[3:]]})
     nasa = sorted({NASA.get(os.path.basename(s[5:]), {}).get("source", "") for s in used if s.startswith("nasa:")} - {""})
     ai = re.compile(r"^(suno|vidiq)_")
     gen = sorted({os.path.basename(m["file"]).split("_")[0] for m in plan["music"] if ai.match(os.path.basename(m["file"]))})
@@ -103,12 +103,17 @@ def qc(P, args):
     lows = [o for o in O if o["kind"] in ("lower",)]
     sus = []
     LK = P.load("02_B-Roll", "local", "index.json", default={})
+    PICKS_LK = (P.load("02_B-Roll", "candidates", "picks.json", default={}) or {}).get("local") or {}
     for o in lows:
+        cap = o["p"].get("text") or o["p"].get("name") or o["p"].get("title") or ""
         for s in vis:
             k, ref = s["src"].split(":", 1)
             man = PX if k == "px" else PB if k == "pb" else LK if k == "lk" else None
-            if man and s["start"] < o["end"] and s["end"] > o["start"] and man.get(ref, {}).get("where") == "generic":
-                sus.append(f"{s['id']} {s['src']} under “{o['p'].get('text', '')}”")
+            if man and s["start"] < o["end"] and s["end"] > o["start"]:
+                ent = man.get(ref)
+                where = ent.get("where") if isinstance(ent, dict) else (PICKS_LK.get(ref) or {}).get("where") if isinstance(PICKS_LK.get(ref), dict) else None
+                if where == "generic":
+                    sus.append(f"{s['id']} {s['src']} under “{cap}”")
     row(not sus, "Generic clip under a caption", f"{len(sus)} " + "; ".join(sus), "the picture under a lower third must show what it names; never caption stock as a named place")
     # graphics
     RU, sty = P.cfg.get("rules", {}), P.cfg.get("style") or "house"
@@ -119,8 +124,12 @@ def qc(P, args):
         where = "under" if gpm < lo - 0.05 else "over" if gpm > hi + 0.3 else "within"
         row(True, "Graphics density (soft guide)", f"{len(O)} graphics, {gpm:.1f}/min, {where} the guide",
             f"about {lo}-{hi}/min for style {sty}; never add graphics to reach it")
-    full = [o for o in O if o["kind"] in E["full_kinds"]]
-    stat = [f"{o['id']} {o['p']['dur'] - max(o['p']['at']):.1f}s" for o in full if o["p"]["dur"] - max(o["p"]["at"]) > P.cfg["overlay"]["full_hold"] + 0.1]
+    full = [o for o in O if o["kind"] in E["full_kinds"] and o["kind"] != "end_text"]
+    def _last_beat(o):
+        ab = (o.get("meta") or {}).get("animation_beats")
+        extra = [float(v) for v in (ab.values() if isinstance(ab, dict) else []) if isinstance(v, (int, float))]
+        return max(list(o["p"].get("at") or [0]) + extra)
+    stat = [f"{o['id']} {o['p']['dur'] - _last_beat(o):.1f}s" for o in full if o["p"]["dur"] - _last_beat(o) > P.cfg["overlay"]["full_hold"] + 0.1]
     row(not stat, "Full-screen graphics holding still", f"{len(stat)} " + ", ".join(stat[:5]), f"≤ {P.cfg['overlay']['full_hold']} s after the last beat")
     t = next((o for o in O if o["kind"] == "title"), None)
     ch = min((o for o in O if o["kind"] == "chapter" and t and o["start"] > t["start"]), key=lambda o: o["start"], default=None)
@@ -148,8 +157,11 @@ def qc(P, args):
         n = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=nb_frames,width,height", "-of", "csv=p=0", film],
                            capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.strip().split(",")
         want = round(TL["end"] * P.cfg["render"]["fps"])
-        row(n[0] in (str(P.cfg["render"]["width"]),) and abs(int(n[2]) - want) <= 2 if len(n) == 3 else False,
-            "Render", f"{n[0]}x{n[1]}, {n[2] if len(n) == 3 else '?'} frames", f"{P.cfg['render']['width']}x{P.cfg['render']['height']}, {want} frames")
+        ok_render = (len(n) == 3 and n[0] == str(P.cfg["render"]["width"]) and n[1] == str(P.cfg["render"]["height"])
+                     and n[2].isdigit() and abs(int(n[2]) - want) <= 2)
+        row(ok_render,
+            "Render", f"{n[0]}x{n[1]}, {n[2] if len(n) == 3 else '?'} frames" if len(n) >= 2 else "unreadable",
+            f"{P.cfg['render']['width']}x{P.cfg['render']['height']}, {want} frames")
     head = [f"# QC — {P.cfg['title']}", "", f"Film {tc(TL['end'])} · {len(TL['lines'])} voice lines · {len(TL['blocks'])} blocks · "
             f"{'all checks pass' if not fails else f'{fails} to fix'}", "", "| | Check | Value | Rule |", "|---|---|---|---|"]
     tail = ["", "Not checked by machine — watch for these: wrong place or country in a shot (flags, signs, writing in another language), "

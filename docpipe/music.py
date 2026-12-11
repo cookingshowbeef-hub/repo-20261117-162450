@@ -83,7 +83,7 @@ def _wait(tid, tries=60):
         except Exception as e:                   # AI33 answers 503 now and then while a task runs (film 14): keep polling
             print(f"  poll {tid[:8]}: {type(e).__name__}, retrying")
             time.sleep(10); continue
-        if t["status"] in ("done", "error"):
+        if t.get("status") in ("done", "error", "failed", "cancelled", "canceled"):
             return t
         time.sleep(10)
     return None
@@ -125,8 +125,8 @@ def make(P, cue, prompt):
     t = _wait(r["task_id"])
     if t is None:
         sys.exit(f"still running after 10 min; later: doc.py <prj> music get {cue} {r['task_id']}")
-    if t["status"] == "error":
-        sys.exit(f"Suno error: {t.get('error_message')} (no retry with the same prompt if it is a content filter; reword or use the library)")
+    if t["status"] != "done":
+        sys.exit(f"Suno {t['status']}: {t.get('error_message')} (no retry with the same prompt if it is a content filter; reword or use the library)")
     print(f"done, {t.get('credit_cost')} credits")
     _save(P, cue, t, full)
 

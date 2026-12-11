@@ -6,7 +6,7 @@
   python doc.py intake <script> [--save phieu.json]    the film card for a script: what Claude asks before a new film (read-only)
   python doc.py intake --check phieu.json             check the art direction Claude wrote in the card; writes the preview to approve
   python doc.py voices [vi|en] [words] | check <id>    AI33 voices (ElevenLabs + Vbee), voices used before first
-  python doc.py [<prj>] fonts find <name> | get "<Family>" [--slot sans|serif|mono]   free fonts by name (Google Fonts)
+  python doc.py [<prj>] fonts find <name> | get "<Family>" [--slot display|body|editorial|data] | check   free fonts by name (Google Fonts; old compat films: sans|serif|mono)
   python doc.py styles                                 the edit styles in styles/ (docs/STYLES.md)
   python doc.py <project> <step> [args]
 
@@ -32,13 +32,16 @@ Steps, in order (see docs/QUY_TRINH.md):
   credits            05_Renders/CREDITS.md
   qc [film]          05_Renders/QC_REPORT.md (film = the file Resolve rendered; default: the engine render)
   status [--json]    where the film stands, part by part (DONE/PENDING/STALE/FAILED/BLOCKED/NEEDS_REVIEW) + next action
-  job <id>           graphics job manifest 06_Graphics/jobs/JOB_<id>.json (engine facts + 06_Graphics/jobs/<id>.creative.json)
-  runjob <id> [--dry-run|--force|--preview|--from STEP]  validate, render, verify, QA, sheet; skips what is done for the same inputs
+  job <id[,id2...]>  graphics job manifest JOB_<id>.json, or --design-qa PASS|FAIL --checks all=pass,... [--note "..."]
+  runjob <id...> [--dry-run|--force|--preview|--draft|--workers N|--from STEP]  validate, render, verify, QA, sheet
+  gfxbrief [ids...] [--blocked|--stale|--l3|--json]  compact low-token directing/worker packet (Art Direction + V1 shots + inline word cues)
+  checkgfx <id...> [--draft] [--bg <file>]           fast ~4s design loop: cached bundle + 1-Chrome QA + styleframe + real B-roll composite
+  reviewpack [ids...] [--pending] [--out <dir>]      1568px Claude-Vision review boards (4 cols over real V1 B-roll) + pre-audit table
   xmlcheck [file]    check the Premiere XML (paths, in/out, tracks, overlaps, gaps, rate); never edits it
   lint               check timeline + overlays + edit + media in a scratch folder, print only the problems (before build)
   build              timeline + overlays + edit (after any change to the template or the specs)
 Media: search <set> | pick px:1=desc ... [--where X] | fetch | commons [topics] | sheets | freesound list "q" | freesound get name id
-Muse (stage 2 last fallback): muse gaps [--handover] | muse add <raw.mp4> <name> --block K.. --prompt "..." | muse keep|drop <name> | muse list
+Muse (stage 2 last fallback): muse gaps [--handover] | muse make <name> --block K.. --prompt "..." [--image f] | muse get <name> <job_id> --block K.. | muse jobs | muse add <raw.mp4> <name> --block K.. --prompt "..." | muse keep|drop <name> | muse list
 <project> may be a full path or the folder name (or its number, e.g. 11) inside the projects folder (DOCPIPE_PROJECTS, default ../../04. Dự án đang Edit - Active Projects).
 """
 import os, re, subprocess, sys
@@ -51,7 +54,9 @@ from docpipe.ctx import PROJECTS as ACTIVE, setting  # noqa: E402  (DOCPIPE_PROJ
 def find(name):
     if os.path.isdir(name):
         return name
-    dirs = os.listdir(ACTIVE)
+    if not os.path.isdir(ACTIVE):
+        sys.exit(f"projects root not found: {ACTIVE} (set DOCPIPE_PROJECTS in ~/.docpipe/settings.env)")
+    dirs = [d for d in os.listdir(ACTIVE) if os.path.isdir(os.path.join(ACTIVE, d))]
     # exact name or number prefix ("21" -> "21. ...") wins over a substring ("21" in "(21 Phút)")
     hits = [d for d in dirs if d == name or d.startswith(name + ".") or d.startswith(name + " ")]
     if not hits:
@@ -78,22 +83,30 @@ def changed_stills(P, rem, force):
 
 
 def review_sheet(P, ids, kinds):
-    """the stills to look at, 4x4 per image at 480x270 (one 1920x1080 picture = 16 graphics) -> stills/_review_N.jpg"""
+    """the stills to look at, 4x4 per image at 480x270 (+22px top label bar so kickers stay uncovered) -> stills/_review_N.jpg"""
     import glob, cv2, numpy as np
     d = P.p("06_Graphics", "render", "ov", "stills")
-    for f in glob.glob(os.path.join(d, "_review_*.jpg")):
+    for f in glob.glob(os.path.join(glob.escape(d), "_review_*.jpg")):
         os.remove(f)
     tiles = []
     for i in ids:
-        im = cv2.imdecode(np.fromfile(os.path.join(d, f"{i}_{kinds[i]}.png"), np.uint8), cv2.IMREAD_UNCHANGED)
+        fp = os.path.join(d, f"{i}_{kinds[i]}.png")
+        if not os.path.isfile(fp):
+            continue
+        im = cv2.imdecode(np.fromfile(fp, np.uint8), cv2.IMREAD_UNCHANGED)
         if im is None:
             continue
-        if im.shape[2] == 4:                                       # transparent graphic: show it over mid grey
+        if im.ndim == 2:
+            im = cv2.cvtColor(im, cv2.COLOR_GRAY2BGR)
+        elif im.shape[2] == 4:                                     # transparent graphic: show it over mid grey
             a = im[..., 3:] / 255.0
             im = (im[..., :3] * a + 96 * (1 - a)).astype(np.uint8)
         im = cv2.resize(im, (480, 270), interpolation=cv2.INTER_AREA)
-        cv2.putText(im, f"{i} {kinds[i]}", (6, 20), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 255, 255), 1, cv2.LINE_AA)
-        tiles.append(im)
+        bar = np.full((22, 480, 3), (22, 24, 28), np.uint8)
+        cv2.putText(bar, f"{i} {kinds[i]}"[:54], (6, 16), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (0, 255, 255), 1, cv2.LINE_AA)
+        tiles.append(np.vstack([bar, im]))
+    if not tiles:
+        return 0
     for k in range(0, len(tiles), 16):
         part = tiles[k:k + 16]
         part += [np.zeros_like(part[0])] * (-len(part) % 4)
@@ -103,34 +116,50 @@ def review_sheet(P, ids, kinds):
 
 
 def gfx(P, args):
-    import shutil, json
-    node = (setting("REMOTION_NODE") or next((n for n in (os.path.join(os.path.expanduser("~"), "AppData", "Local", "ms-playwright-go", "1.57.0", "node.exe"),) if os.path.exists(n)), None)
-            or shutil.which("node") or sys.exit("no node.exe: install Node.js 20+ or set REMOTION_NODE"))
+    import json
     rem = P.p("06_Graphics", "remotion")
     from docpipe.style import write_gfx
+    from docpipe.gfxplan import routing_mode
+    from docpipe.gfx_engines import ENGINE_REM, remotion_env, node_bin, ensure_bundle
+    node = node_bin()
     if write_gfx(P, strict=True):                  # the film's style -> src/style.json (palette, fonts, motion); new films: Art Direction tokens or stop
         print(f"gfx: style {P.cfg.get('style') or '(none)'} -> 06_Graphics/remotion/src/style.json")
-    env = dict(os.environ, DOC_OUT=P.renders)
+    is_v3 = routing_mode(P) == "v3"
+    serve_url = None
+    if is_v3 and os.path.isdir(os.path.join(rem, "src")):
+        try:
+            serve_url = ensure_bundle(rem)
+        except Exception:
+            serve_url = None
+    env = remotion_env(remotion_dir=rem if is_v3 else None, serve_url=serve_url)
+    env["DOC_OUT"] = P.renders
+    script = os.path.join(ENGINE_REM, "render_ov.mjs") if is_v3 else "render_ov.mjs"
     if args[:1] == ["stills"]:                     # only new or changed graphics, then one review sheet of just those
         force = "--all" in args
         ids, new, hp, kinds = changed_stills(P, rem, force)
         named = [a for a in args[1:] if a != "--all"]
         if named:                                  # stills G07 G15: exactly these
+            bad = [a for a in named if a not in new]
+            if bad:
+                sys.exit(f"gfx stills: unknown graphic id(s): {', '.join(bad)}")
             ids = [i for i in new if i in named]
         if not ids:
             return print("stills: nothing changed since the last stills (--all to redo them)")
-        subprocess.run([node, "render_ov.mjs", "stills", *ids], cwd=rem, check=True, env=env, stdout=subprocess.DEVNULL)
+        subprocess.run([node, script, "stills", *ids], cwd=rem, check=True, env=env, stdout=subprocess.DEVNULL)
         done = {i: new[i] for i in ids}
         old = json.load(open(hp, encoding="utf-8")) if os.path.exists(hp) else {}
         json.dump({**old, **done}, open(hp, "w", encoding="utf-8"), indent=0)
         n = review_sheet(P, ids, kinds)
         return print(f"stills: {len(ids)} new/changed of {len(new)} -> {n} review sheet(s) 06_Graphics/render/ov/stills/_review_N.jpg"
                      f" ({', '.join(ids[:12])}{' ...' if len(ids) > 12 else ''})")
-    from docpipe.gfxplan import routing_mode
-    if routing_mode(P) == "v3":                    # rc2 gate: no animation for a graphic that is not designed yet
+    rows = P.load_out("overlays.json") or []
+    valid_ids = {o["id"] for o in rows if o.get("id")}
+    named = [a for a in args if re.fullmatch(r"G\d+", a)]
+    bad_ids = [a for a in named if a not in valid_ids]
+    if bad_ids:
+        sys.exit(f"gfx: unknown graphic id(s): {', '.join(bad_ids)}")
+    if is_v3:                                      # rc2 gate: no animation for a graphic that is not designed yet
         from docpipe.jobs import quality
-        rows = P.load_out("overlays.json")
-        named = [a for a in args if re.fullmatch(r"G\d+", a)]
         stop = []
         for o in rows:
             if named and o["id"] not in named:
@@ -142,11 +171,12 @@ def gfx(P, args):
             for x in stop:
                 print("  !", x)
             sys.exit("render the others by name (doc.py <prj> gfx G01 G03 ...), or design these first (style frame + job <id> --design-qa)")
-    subprocess.run([node, "render_ov.mjs", *args], cwd=rem, check=True, env=env)
+    subprocess.run([node, script, *args], cwd=rem, check=True, env=dict(env, DOC_GATE="1"))
 
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
     if sys.argv[1:2] == ["intake"]:
         from docpipe.intake import run as intake
         return intake(sys.argv[2:])
@@ -176,6 +206,9 @@ def main():
     if step in ("status", "job", "runjob", "xmlcheck"):
         from docpipe import status as st, jobs, xmlcheck
         return {"status": st.run, "job": jobs.make, "runjob": jobs.run, "xmlcheck": xmlcheck.run}[step](P, args)
+    if step in ("gfxbrief", "checkgfx", "reviewpack"):
+        from docpipe import gfxtools
+        return {"gfxbrief": gfxtools.gfxbrief, "checkgfx": gfxtools.checkgfx, "reviewpack": gfxtools.reviewpack}[step](P, args)
     if step == "lint":
         from docpipe import lint
         return lint.run(P, args)

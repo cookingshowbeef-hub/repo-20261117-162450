@@ -195,7 +195,8 @@ def lock(P, what, note):
         json.dump(ad, open(gp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
         for w in g.get("font_warnings") or []:
             print("  ! " + w)
-        print(f"Art Direction locked ({ad['locked_sha']}): gfx_skills.json")
+        write_gfx(P)
+        print(f"Art Direction locked ({ad['locked_sha']}): gfx_skills.json -> src/style.json synced")
         return
     p, raw = own_file(P)
     if not raw or "status" not in raw:
@@ -489,7 +490,7 @@ def _weights(f):
     for x in f.get("files") or []:
         w = str(x.get("weight", "400")).split()
         lo, hi = int(w[0]), int(w[-1])
-        out |= set(range(lo, hi + 1, 100))
+        out |= ({lo} if len(w) == 1 else {k for k in range(100, 1000, 100) if lo <= k <= hi} | {lo, hi})
     return out
 
 
@@ -755,12 +756,23 @@ def show(P):
         print(f"  ! DESIGN_REQUEST {r}")
     print(f"  palette   {json.dumps(gf.get('palette', {}))}")
     print(f"  fonts     " + ", ".join(f"{k}={v.get('family')}" for k, v in gf.get("fonts", {}).items() if not v3 or k in ROLES))
+    verbose = getattr(P, "_style_verbose", False)
     for k, v in (C.get("notes") or {}).items():
-        print(f"  notes.{k}: {v}")
+        if k == "chapters" and isinstance(v, dict) and not verbose:
+            print(f"  notes.chapters: {len(v)} chapters ({', '.join(list(v)[:8])})  (-v to expand)")
+        else:
+            print(f"  notes.{k}: {v}")
 
 
 def run(P, args):
     sys.stdout.reconfigure(encoding="utf-8")
+    if args[:1] == ["sync"]:                             # doc.py <prj> style sync [--force]: write src/style.json + copy fonts
+        ok = write_gfx(P, strict="--force" not in args)
+        if ok:
+            print(f"style sync: {P.cfg.get('style') or '(none)'} -> 06_Graphics/remotion/src/style.json")
+        else:
+            print("style sync: nothing written (no style.js in project, or Art Direction still incomplete)")
+        return
     if args[:1] == ["lock"]:                             # doc.py <prj> style lock [gfx] [--note "why"]
         note = args[args.index("--note") + 1] if "--note" in args and args.index("--note") + 1 < len(args) else ""
         return lock(P, "gfx" if "gfx" in args[1:2] else "film", note)
@@ -779,8 +791,11 @@ def run(P, args):
         raw = json.load(open(cfg_p, encoding="utf-8"))
         raw["style"] = args[1]
         json.dump(raw, open(cfg_p, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        from .ctx import Project
+        write_gfx(Project(P.root), strict=False)
         print(f"film.json: style = {args[1]}  (film.json keys still override the style; then: build, gfx stills --all, premiere)")
         return
+    P._style_verbose = "-v" in args or "--notes" in args
     show(P)
 
 

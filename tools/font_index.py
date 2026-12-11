@@ -45,7 +45,7 @@ def info(path):
 
 
 def index(d):
-    rows = [info(p) for p in sorted(glob.glob(os.path.join(d, "*.[ot]tf")))]
+    rows = [info(p) for p in sorted(glob.glob(os.path.join(glob.escape(d), "*.[ot]tf")))]
     fams = {}
     for r in rows:
         x = fams.setdefault(r["family"], {"files": [], "vietnamese": True, "license": r["license"]})
@@ -73,7 +73,7 @@ def licence_file(d, rows):
     if i is None:
         print(f"! {p}: no OFL 1.1 text to keep; copy it from https://openfontlicense.org first")
         return
-    body = old[i - 1:]
+    body = old[max(0, i - 1):]
     fams, other = {}, []
     for r in rows:
         if r["license"] != "OFL-1.1":
@@ -94,7 +94,7 @@ def licence_file(d, rows):
 
 
 def check(fam, text, d):
-    rows = [r for r in (info(p) for p in glob.glob(os.path.join(d, "*.[ot]tf"))) if (r["family"] or "").lower() == fam.lower()]
+    rows = [r for r in (info(p) for p in glob.glob(os.path.join(glob.escape(d), "*.[ot]tf"))) if (r["family"] or "").lower() == fam.lower()]
     if not rows:
         sys.exit(f"{fam}: not in the library ({d})")
     for r in rows:
@@ -107,6 +107,8 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     a = sys.argv[1:]
     if a[:1] == ["check"]:
+        if len(a) < 2:
+            sys.exit(__doc__)
         check(a[1], a[2] if len(a) > 2 else VI, DEFAULT)
     else:
         index(a[0] if a else DEFAULT)

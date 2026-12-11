@@ -72,11 +72,14 @@ DEFAULT_GFX = {"chapter": "card", "title": "card", "map": "map", "stat": "whoosh
 
 
 def catalog(lib):
+    from .ctx import BGM_VAULT
     paths = {}
-    for root in ("BGM_NoCopyright", "SFX_Vault"):
-        for d, _, fs in os.walk(os.path.join(lib, root)):
-            for f in fs:
-                paths.setdefault(f, os.path.join(d, f))
+    roots = [os.path.join(lib, "BGM_NoCopyright"), os.path.join(lib, "SFX_Vault"), BGM_VAULT] if lib else [BGM_VAULT]
+    for rdir in roots:
+        if rdir and os.path.isdir(rdir):
+            for d, _, fs in os.walk(rdir):
+                for f in fs:
+                    paths.setdefault(f, os.path.join(d, f))
     return paths
 
 
@@ -96,8 +99,11 @@ def place(bus, x, t_in, t_out, off, fi, fo, gain, sr=48000):
     if fo > 0:
         k = min(n, int(fo * sr)); env[n - k:] *= np.linspace(1, 0, k)
     s = int(t_in * sr)
+    if s < 0:
+        cut = min(n, -s)
+        seg, env, n, s = seg[cut:], env[cut:], n - cut, 0
     e = min(len(bus), s + n)
-    if e > s:
+    if n > 0 and e > s:
         bus[s:e] += seg[:e - s] * env[:e - s, None] * 10 ** (gain / 20)
 
 
@@ -120,9 +126,13 @@ def run(P, args):
     for f, a, b, off, fi, fo, g, note in sfx:
         if f.startswith("fs:"):
             rel = f"freesound/{f[3:]}.mp3"
+            if not os.path.exists(os.path.join(OUT, rel)):
+                sys.exit(f"missing Freesound file 07_Audio/{rel} (run: doc.py <prj> freesound get {f[3:]} <id>)")
         else:
             rel = f"sfx/{f}"
             if not os.path.exists(os.path.join(OUT, rel)):
+                if f not in lib:
+                    sys.exit(f"missing SFX {f!r} in {A['library']}/SFX_Vault")
                 shutil.copy2(lib[f], os.path.join(OUT, rel))
         plan["sfx"].append(dict(file=rel, t_in=round(a, 2), t_out=None if b is None else round(b, 2), offset=off, fade_in=fi, fade_out=fo, level_db=g, note=note))
     json.dump(plan, open(os.path.join(OUT, "audio_plan.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
@@ -197,27 +207,30 @@ def mix(P, plan, sr=48000, final=False, stems=None):
     k = 1 / (np.sqrt(np.mean(voice[np.abs(voice[:, 0]) > 0.01] ** 2)) / 10 ** (A["voice_rms"] / 20))
     out = (voice + music + sfx) * k
     tmp = os.path.join(OUT, "_preview.f32")
-    out.astype(np.float32).tofile(tmp)
-    src = ["ffmpeg", "-nostdin", "-hide_banner", "-y", "-f", "f32le", "-ar", str(sr), "-ac", "2", "-i", tmp]
-    I = A["lufs"]
-    if stems:
-        log = subprocess.run(src + ["-af", "ebur128", "-f", "null", "-"], capture_output=True, text=True, encoding="utf-8", errors="replace").stderr
-        g = 10 ** ((I - float(re.findall(r"I:\s+(-?[\d.]+) LUFS", log)[-1])) / 20)
-        os.makedirs(stems, exist_ok=True)
-        for name, bus in (("voice", voice), ("music", music), ("sfx", sfx)):
-            bus = np.clip(bus * k * g, -0.98, 0.98).astype(np.float32)
-            bus.tofile(tmp)
-            subprocess.run(src + ["-c:a", "pcm_s24le", os.path.join(stems, f"{name}.wav")], check=True, capture_output=True)
-        os.remove(tmp)
-        print("-> stems", ", ".join(f"{n}.wav" for n in ("voice", "music", "sfx")), "in", stems)
-        return
-    log = subprocess.run(src + ["-af", f"alimiter=limit=0.7:attack=2:release=60:level=false,loudnorm=I={I}:TP=-1.5:LRA=20:print_format=json", "-f", "null", "-"],
-                         capture_output=True, text=True, encoding="utf-8", errors="replace").stderr
-    m = json.loads(log[log.rindex("{"):log.rindex("}") + 1])
-    ln = (f"loudnorm=I={I}:TP=-1.5:LRA=20:linear=true:measured_I={m['input_i']}:measured_TP={m['input_tp']}:"
-          f"measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}:offset={m['target_offset']}")
-    dst = ["-c:a", "pcm_s24le", os.path.join(OUT, "final_mix.wav")] if final else ["-c:a", "aac", "-b:a", "192k", os.path.join(OUT, "preview_mix.m4a")]
-    subprocess.run(src + ["-af", "alimiter=limit=0.7:attack=2:release=60:level=false," + ln + ",alimiter=limit=0.76:attack=1:release=50:level=false", "-ar", "48000"] + dst,
-                   check=True, capture_output=True)
-    os.remove(tmp)
+    try:
+        out.astype(np.float32).tofile(tmp)
+        src = ["ffmpeg", "-nostdin", "-hide_banner", "-y", "-f", "f32le", "-ar", str(sr), "-ac", "2", "-i", tmp]
+        I = A["lufs"]
+        if stems:
+            log = subprocess.run(src + ["-af", "ebur128", "-f", "null", "-"], capture_output=True, text=True, encoding="utf-8", errors="replace").stderr
+            ms = re.findall(r"I:\s+(-?[\d.]+) LUFS", log)
+            g = 10 ** ((I - float(ms[-1])) / 20) if ms else 1.0
+            os.makedirs(stems, exist_ok=True)
+            for name, bus in (("voice", voice), ("music", music), ("sfx", sfx)):
+                bus = np.clip(bus * k * g, -0.98, 0.98).astype(np.float32)
+                bus.tofile(tmp)
+                subprocess.run(src + ["-c:a", "pcm_s24le", os.path.join(stems, f"{name}.wav")], check=True, capture_output=True)
+            print("-> stems", ", ".join(f"{n}.wav" for n in ("voice", "music", "sfx")), "in", stems)
+            return
+        log = subprocess.run(src + ["-af", f"alimiter=limit=0.7:attack=2:release=60:level=false,loudnorm=I={I}:TP=-1.5:LRA=20:print_format=json", "-f", "null", "-"],
+                             capture_output=True, text=True, encoding="utf-8", errors="replace").stderr
+        m = json.loads(log[log.rindex("{"):log.rindex("}") + 1])
+        ln = (f"loudnorm=I={I}:TP=-1.5:LRA=20:linear=true:measured_I={m['input_i']}:measured_TP={m['input_tp']}:"
+              f"measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}:offset={m['target_offset']}")
+        dst = ["-c:a", "pcm_s24le", os.path.join(OUT, "final_mix.wav")] if final else ["-c:a", "aac", "-b:a", "192k", os.path.join(OUT, "preview_mix.m4a")]
+        subprocess.run(src + ["-af", "alimiter=limit=0.7:attack=2:release=60:level=false," + ln + ",alimiter=limit=0.76:attack=1:release=50:level=false", "-ar", "48000"] + dst,
+                       check=True, capture_output=True)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
     print("->", "07_Audio/final_mix.wav" if final else "07_Audio/preview_mix.m4a")

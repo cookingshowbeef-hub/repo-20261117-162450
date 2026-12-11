@@ -13,7 +13,7 @@ const useFonts = () => {
   const [ready, setReady] = useState(false);
   const [err, setErr] = useState(null);
   useEffect(() => {
-    Promise.allSettled(FONT_FILES.map((x) => new FontFace(x.family, `url(${staticFile(x.file)})`, {weight: x.weight || 'normal', style: x.style || 'normal'})
+    Promise.allSettled(FONT_FILES.map((x) => new FontFace(x.family, `url("${staticFile(x.file)}")`, {weight: String(x.weight || 'normal'), style: x.style || 'normal'})
       .load().then((f) => document.fonts.add(f)).catch((e) => { throw new Error(`${x.family} (${x.file}): ${e.message || e}`); })))
       .then((rs) => {
         const bad = rs.filter((r) => r.status === 'rejected').map((r) => r.reason.message);
@@ -38,6 +38,7 @@ const QaProbe = ({on}) => {
 // V3 Native: a V3 family (title, end, chapter, words, list, map, lower) when overlays.json routed the row to one, else the
 // film's own composition (src/custom). There is no legacy component: an unrouted kind draws a visible NEEDS_DESIGN frame.
 export const pick = (p) => {
+  if (!p.v3?.family && FILM_EXTRA[p.kind]) return FILM_EXTRA[p.kind];
   const fam = FAMILIES[p.v3?.family || p.kind];
   if (fam) {
     const C = fam.render(p);

@@ -90,7 +90,9 @@ def lang_of(v):
 def used_voices():
     """{voice id: {"speed", "language", "films": [folder names, newest first]}} from the projects' film.json."""
     out = {}
-    for f in sorted(glob.glob(os.path.join(PROJECTS, "*", "04_Scripts_Code", "film.json")), reverse=True):
+    if not PROJECTS or not os.path.isdir(PROJECTS):
+        return out
+    for f in sorted(glob.glob(os.path.join(glob.escape(PROJECTS), "*", "04_Scripts_Code", "film.json")), reverse=True):
         try:
             v = json.load(open(f, encoding="utf-8")).get("voice") or {}
         except (ValueError, OSError):
@@ -160,8 +162,15 @@ def read_text(path):
     if ext in (".md", ".txt"):
         return open(path, encoding="utf-8-sig").read()
     if ext == ".docx":
-        import docx
-        return "\n".join(p.text for p in docx.Document(path).paragraphs)
+        try:
+            import docx
+            return "\n".join(p.text for p in docx.Document(path).paragraphs)
+        except ImportError:
+            import zipfile, xml.etree.ElementTree as ET
+            with zipfile.ZipFile(path) as zf:
+                root = ET.fromstring(zf.read("word/document.xml"))
+            ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+            return "\n".join("".join(t.text or "" for t in p.iter(ns + "t")) for p in root.iter(ns + "p"))
     return None                                     # .pdf and others: Claude reads it
 
 
@@ -222,7 +231,7 @@ def folder_name(title, minutes, number=None):
     nice = " - ".join([parts[0].title()] + [p.capitalize() for p in parts[1:2]])
     mins = int(5 * round(sum(minutes) / 2 / 5)) if minutes else 0
     if number is None:
-        nums = [_film_no(d) for d in os.listdir(PROJECTS)]
+        nums = [_film_no(d) for d in (os.listdir(PROJECTS) if PROJECTS and os.path.isdir(PROJECTS) else [])]
         number = max(nums, default=0) + 1
     return f"{number}. {nice}" + (f" ({mins} Phút)" if mins else "") + f" - {slug(parts[0])}"
 
@@ -238,6 +247,7 @@ ANALYSIS = {"subject": "Chủ đề trung tâm", "angle": "Góc nhìn khai thác
 IDENTITY = {"title": "Title", "lower_third": "Lower third", "chapter": "Chapter", "motion": "Motion direction"}
 ROLES = ("display", "body", "editorial", "data")
 OPEN_LICENCES = ("OFL", "APACHE", "UFL", "CC0")
+OPEN_LICENCE_RE = re.compile(r"\b(open font license|ofl|apache|ubuntu font licen\w*|ufl|cc0|public domain)\b", re.I)
 HEX = re.compile(r"#[0-9a-fA-F]{6}")
 
 
@@ -444,7 +454,7 @@ def font_check(role, name, vi):
         wtxt = (f"{nums[0]}–{nums[-1]}" + (" (variable)" if variable else "")) if nums else "?"
     if vi and not has_vi:
         err.append(f"font {role} {name}: không có chữ Việt (phim tiếng Việt)")
-    if not any(lic.upper().startswith(o) for o in OPEN_LICENCES):
+    if not (any(lic.upper().startswith(o) for o in OPEN_LICENCES) or OPEN_LICENCE_RE.search(lic or "")):
         err.append(f"font {role} {name}: giấy phép {lic} chưa xác minh dùng thương mại; chọn font OFL / Apache")
     if role in ("body", "editorial") and len(nums) < 2 and not variable:
         warn.append(f"font {role} {name}: chỉ có weight {wtxt}, không có đậm/nhạt để phân cấp chữ")
@@ -546,20 +556,28 @@ def _fd_line(c):
 def run(args):
     sys.stdout.reconfigure(encoding="utf-8")
     if args[:1] == ["--check"]:
-        p = args[1] if len(args) > 1 and os.path.isfile(args[1]) else sys.exit("doc.py intake --check phieu.json")
+        show_md = "-v" in args or "--print" in args
+        rest_a = [a for a in args[1:] if a not in ("-v", "--print")]
+        p = rest_a[0] if rest_a and os.path.isfile(rest_a[0]) else sys.exit("doc.py intake --check phieu.json [-v|--print]")
         c = json.load(open(p, encoding="utf-8"))
         fe, fw, fmd = fd_check(c)
         err, warn, md = ad_check(c, (fe, fw))
-        if not md and fe:
-            print("\n".join(f"- LỖI: {e}" for e in fe))
         if md and fmd:                                   # Film Direction Preview first, then the Art Direction (one file to approve)
             head, rest = md.split("## 1. ", 1)
             md = head + "\n".join(fmd) + "\n## 1. " + rest
         out = os.path.splitext(p)[0] + "_art_direction.md"
         if md:
             open(out, "w", encoding="utf-8").write(md)
-            print(md)
-            print(f"preview: {out}")
+            if show_md:
+                print(md)
+            else:
+                for e in err:
+                    print(f"  LỖI: {e}")
+                for w in warn:
+                    print(f"  Cảnh báo: {w}")
+            print(f"preview: {out}" + ("" if show_md else "  (-v to print full markdown)"))
+        elif fe:
+            print("\n".join(f"  LỖI: {e}" for e in fe))
         print(f"{len(err)} lỗi, {len(warn)} cảnh báo" + (": sửa film_direction / art_direction trong phiếu rồi chạy lại" if err else ""))
         sys.exit(1 if err else 0)
     if not args or not os.path.isfile(args[0]):
@@ -567,7 +585,10 @@ def run(args):
     c, a, sug = card(args[0])
     show(c, a, sug)
     if "--save" in args:
-        out = args[args.index("--save") + 1]
+        idx_s = args.index("--save")
+        if idx_s + 1 >= len(args):
+            sys.exit("doc.py intake <script> --save phieu.json")
+        out = args[idx_s + 1]
         json.dump(c, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
         print(f"\nphiếu: {out} (Claude đọc kịch bản, viết film_direction + art_direction, chạy doc.py intake --check {os.path.basename(out)}; "
               f"sau khi người dùng duyệt: \"confirmed\": true, rồi doc.py new --intake {os.path.basename(out)})")
@@ -631,7 +652,8 @@ def write_gfx_skills(code, c):
              fonts={r: ad["fonts"][r] for r in ROLES if (ad.get("fonts") or {}).get(r)}, fonts_why=ad.get("fonts_why", ""),
              palette={k: v for k, v in (ad.get("palette") or {}).items() if v}, palette_why=ad.get("palette_why", ""),
              references=c.get("gfx_styles") or [], identity={k: ad.get(k, "") for k in ("title", "lower_third", "chapter")},
-             motion=ad.get("motion", ""), images=ad.get("images") or [], changes=[], per_graphic={})
+             motion=ad.get("motion", ""), images=ad.get("images") or [], changes=[], per_graphic={},
+             **({"design": ad["design"]} if isinstance(ad.get("design"), dict) else {"design": ad["tokens"]} if isinstance(ad.get("tokens"), dict) else {}))
     json.dump(g, open(gp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     return gp, True
 
@@ -640,12 +662,12 @@ def apply(root, c):
     """film.json voice/budget from the card; the art direction into gfx_skills.json; the card and its decisions into the project."""
     code = os.path.join(root, "04_Scripts_Code")
     fp = os.path.join(code, "film.json")
-    s = open(fp, encoding="utf-8").read()
+    cfg = json.load(open(fp, encoding="utf-8"))
     v = dict(id=c["voice"]["id"], speed=float(c["voice"].get("speed") or 0.95), language=c["language"], file_words=3)
-    s, n = re.subn(r'"voice":\s*\{[^}]*\}', '"voice": ' + json.dumps(v), s, count=1)
+    cfg["voice"] = v
     if c.get("music_budget"):
-        s = s.replace('"voice": ', f'"budget": {{"ai33_credits": {int(c["music_budget"])}}},\n "voice": ', 1)
-    open(fp, "w", encoding="utf-8").write(s)
+        cfg["budget"] = {"ai33_credits": int(c["music_budget"])}
+    json.dump(cfg, open(fp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     json.dump(dict(c, confirmed=True), open(os.path.join(code, "phieu_phim.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     ad = c.get("art_direction", "auto")
     if isinstance(ad, dict):

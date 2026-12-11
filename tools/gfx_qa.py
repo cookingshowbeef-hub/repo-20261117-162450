@@ -32,15 +32,38 @@ def imwrite(p, img, q=88):
     cv2.imencode(ext, img, [cv2.IMWRITE_JPEG_QUALITY, q] if ext == ".jpg" else [])[1].tofile(p)
 
 
+_BG_CACHE = {}
+
+
 def background(kind, w, h):
+    key = (kind, w, h)
+    if key in _BG_CACHE:
+        return _BG_CACHE[key].copy()
     if kind == "grey":
-        return np.full((h, w, 3), 96, np.uint8)
-    if kind in ("checker", None):
+        out = np.full((h, w, 3), 96, np.uint8)
+    elif kind in ("checker", None):
         y, x = np.mgrid[0:h, 0:w]
         c = (((x // 40) + (y // 40)) % 2).astype(np.uint8)
-        return np.dstack([70 + 30 * c] * 3).astype(np.uint8)
-    img = imread(kind, cv2.IMREAD_COLOR)
-    return cv2.resize(img, (w, h))
+        out = np.dstack([58 + 26 * c] * 3).astype(np.uint8)
+    else:
+        if not os.path.isfile(kind):
+            sys.exit(f"background file not found: {kind}")
+        ext = os.path.splitext(kind)[1].lower()
+        if ext in (".mp4", ".mov", ".mkv", ".webm", ".avi"):
+            cap = cv2.VideoCapture(kind)
+            ok, img = cap.read()
+            cap.release()
+            if not ok or img is None:
+                sys.exit(f"cannot read video frame from background: {kind}")
+        else:
+            img = imread(kind, cv2.IMREAD_COLOR)
+            if img is None:
+                sys.exit(f"cannot decode background image: {kind}")
+        out = cv2.resize(img, (w, h), interpolation=cv2.INTER_AREA)
+    if len(_BG_CACHE) > 16:
+        _BG_CACHE.clear()
+    _BG_CACHE[key] = out
+    return out.copy()
 
 
 def over(rgba, bg):
@@ -59,10 +82,13 @@ def groups(d):
     return out
 
 
-def label(img, text, scale=0.8):
-    cv2.putText(img, text, (12, 34), cv2.FONT_HERSHEY_SIMPLEX, scale, (0, 0, 0), 5, cv2.LINE_AA)
-    cv2.putText(img, text, (12, 34), cv2.FONT_HERSHEY_SIMPLEX, scale, (60, 230, 255), 2, cv2.LINE_AA)
-    return img
+def label(img, text, scale=0.52):
+    """Add a padded header strip ABOVE the tile so labels never cover top-left kickers or safe-area typography."""
+    bar_h = 26
+    bar = np.full((bar_h, img.shape[1], 3), (22, 24, 28), np.uint8)
+    cv2.putText(bar, text[:64], (10, 18), cv2.FONT_HERSHEY_SIMPLEX, scale, (60, 230, 255), 1, cv2.LINE_AA)
+    bar[-1:, :] = (48, 52, 58)
+    return np.vstack([bar, img])
 
 
 def tag_order(files):
@@ -92,9 +118,10 @@ def row(files, bg, tw=480, th=270, name="", stats=None, per=6):
             tile = cv2.resize(im, (tw, th), interpolation=cv2.INTER_AREA)
             st["tiles"] += 1
         tt = re.sub(r"^t(\d+)_(\d+)$", r"\1.\2 s", t)  # QA_TIMES tag t11_0 -> "11.0 s"
-        tiles.append(label(tile, f"{name} {tt}" if i == 0 else tt, 0.6))
+        tiles.append(label(tile, f"{name} | {tt}" if i == 0 else tt, 0.52))
+    pad_h = tiles[0].shape[0] if tiles else (th + 26)
     while len(tiles) % per:
-        tiles.append(np.full((th, tw, 3), 40, np.uint8))
+        tiles.append(np.full((pad_h, tw, 3), 40, np.uint8))
     if stats is not None:
         stats.update(st)
     return np.vstack([np.hstack(tiles[i:i + per]) for i in range(0, len(tiles), per)])
@@ -131,12 +158,22 @@ def diff(a, b, tol=2):
     fb = {os.path.basename(f): f for f in glob.glob(os.path.join(glob.escape(b), "*.png"))}
     same, changed, missing = 0, [], sorted(set(fa) ^ set(fb))
     for n in sorted(set(fa) & set(fb)):
-        x, y = imread(fa[n]).astype(np.int16), imread(fb[n]).astype(np.int16)
+        rx, ry = imread(fa[n]), imread(fb[n])
+        if rx is None or ry is None:
+            changed.append((n, "unreadable")); continue
+        x, y = rx.astype(np.int16), ry.astype(np.int16)
         if x.shape != y.shape:
             changed.append((n, "shape")); continue
-        m = int(np.abs(x - y).max())
+        if x.ndim == 3 and x.shape[2] == 4:
+            # Premultiply / zero RGB where both alphas are 0 so invisible transparent RGB garbage never triggers false diffs
+            both_zero = (x[..., 3] == 0) & (y[..., 3] == 0)
+            if both_zero.any():
+                x = x.copy(); y = y.copy()
+                x[both_zero, :3] = 0; y[both_zero, :3] = 0
+        d_arr = np.abs(x - y)
+        m = int(d_arr.max())
         if m > tol:
-            px = int((np.abs(x - y).max(axis=2) > tol).sum())
+            px = int(((d_arr.max(axis=2) if d_arr.ndim == 3 else d_arr) > tol).sum())
             changed.append((n, f"max {m}, {px} px"))
         else:
             same += 1
@@ -148,7 +185,7 @@ def diff(a, b, tol=2):
     return changed, missing
 
 
-BLOCK = ("TEXT_CLIPPED", "FIT_OVERFLOW", "FONT_MISSING", "MISSING_ASSET", "UNKNOWN_VARIANT")
+BLOCK = ("TEXT_CLIPPED", "FIT_OVERFLOW", "FONT_MISSING", "MISSING_ASSET", "IMAGE_LOAD_FAILED", "IMAGE_DECODE_FAILED", "UNKNOWN_VARIANT", "NEEDS_DESIGN")
 
 
 def check(d, safe=0.05, title_safe=0.10):
@@ -169,7 +206,7 @@ def check(d, safe=0.05, title_safe=0.10):
             if t not in files:
                 continue
             im = imread(files[t])
-            if im.shape[2] < 4 or (im[:, :, 3] > 250).mean() > 0.92:     # full-frame: maps/diagrams bleed on purpose
+            if im is None or im.ndim != 3 or im.shape[2] < 4 or (im[:, :, 3] > 250).mean() > 0.92:
                 continue
             comp = over(im, background("grey", im.shape[1], im.shape[0]))
             e = cv2.Canny(cv2.cvtColor(comp, cv2.COLOR_BGR2GRAY), 60, 160)
@@ -179,53 +216,77 @@ def check(d, safe=0.05, title_safe=0.10):
         report[name] = {"block": block, "warn": warn}
         s = "BLOCK " + "; ".join(block[:2]) if block else ("warn " + "; ".join(warn[:2]) if warn else "OK")
         print(f"{name:28s} {s}")
+    os.makedirs(d, exist_ok=True)
     json.dump(report, open(os.path.join(d, "qa_auto.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     return report
 
 
 def compare(out, dirs, ids, bg="checker"):
     rows = []
-    for gid in ids:
+    for gid in [x.strip() for x in ids if x.strip()]:
         for tag, d in zip("ABCDEFG", dirs):
             g = {k: v for k, v in groups(d).items() if k.split("_")[0] == gid}
             if not g:
                 continue
             name, files = next(iter(g.items()))
             rows.append(row(files, bg, name=f"{tag} {name}"))
+    if not rows:
+        sys.exit(f"compare: no matching frames found for ids={ids} in {dirs}")
     imwrite(out, np.vstack(rows))
     print(f"compare: {len(rows)} rows -> {out}")
+
+
+def _clip_duration(path):
+    try:
+        r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
+                           capture_output=True, text=True)
+        return float((r.stdout or "0").strip() or 0)
+    except Exception:
+        return 0.0
 
 
 def proxy(mov, out, bg="checker", at=0.0):
     """H.264 review proxy, 960x540, over a checker or the real footage (review only; never the film's final render)."""
     ff = "ffmpeg"
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    if bg not in ("checker", "none") and not os.path.isfile(bg):
+        sys.exit(f"proxy --bg: file not found: {bg}")
     if os.path.isfile(bg):                       # footage under the graphic: looped when shorter, cut at the graphic's length
-        src = ["-loop", "1", "-i", bg] if bg.lower().endswith((".jpg", ".jpeg", ".png", ".webp")) else ["-stream_loop", "-1", "-ss", str(at), "-i", bg]
+        if bg.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
+            src = ["-loop", "1", "-i", bg]
+        else:
+            dur = _clip_duration(bg)
+            safe_at = (max(0.0, float(at)) % max(0.1, dur - 0.1)) if dur > 0.2 else 0.0
+            src = ["-stream_loop", "-1", "-ss", f"{safe_at:.2f}", "-i", bg]
         flt = ("[1:v]scale=960:540:force_original_aspect_ratio=increase,crop=960:540,setsar=1,fps=30,format=rgb24[b];"
-               "[0:v]scale=960:540,setsar=1,fps=30,format=rgba[f];[b][f]overlay=shortest=1")
+               "[0:v]scale=960:540,setsar=1,fps=30,format=rgba[f];[b][f]overlay=shortest=1:format=rgb")
         subprocess.run([ff, "-y", "-v", "error", "-i", mov, *src, "-filter_complex", flt, "-an", "-c:v", "libx264", "-crf", "22", "-pix_fmt", "yuv420p", out], check=True)
         print("proxy over footage ->", out)
         return
-    flt = ("color=c=0x464646:s=960x540,format=rgb24[b];[0:v]scale=960:540,format=rgba[f];[b][f]overlay=shortest=1"
+    flt = ("color=c=0x3a3a3a:s=960x540,geq=r='if(mod(floor(X/24)+floor(Y/24),2),76,54)':g='if(mod(floor(X/24)+floor(Y/24),2),76,54)':b='if(mod(floor(X/24)+floor(Y/24),2),76,54)',format=rgb24[b];"
+           "[0:v]scale=960:540,format=rgba[f];[b][f]overlay=shortest=1:format=rgb"
            if bg == "checker" else "[0:v]scale=960:540")
-    subprocess.run([ff, "-y", "-v", "error", "-i", mov, "-filter_complex", flt, "-c:v", "libx264", "-crf", "24", "-pix_fmt", "yuv420p", out], check=True)
+    subprocess.run([ff, "-y", "-v", "error", "-i", mov, "-filter_complex", flt, "-an", "-c:v", "libx264", "-crf", "24", "-pix_fmt", "yuv420p", out], check=True)
     print("proxy ->", out)
 
 
 def main(a):
     sys.stdout.reconfigure(encoding="utf-8")
-    opt = lambda k, d=None: a[a.index(k) + 1] if k in a else d
+    opt = lambda k, d=None: a[a.index(k) + 1] if k in a and a.index(k) + 1 < len(a) else d
     if not a:
         sys.exit(__doc__)
     if a[0] == "sheet":
-        sys.exit(2 if sheet(a[1], opt("--bg", "checker")) else 0)
+        sys.exit(2 if sheet(a[1], opt("--bg", "checker"), int(opt("--cols", 6))) else 0)
     elif a[0] == "diff":
         ch, mi = diff(a[1], a[2], int(opt("--tol", 2)))
         sys.exit(1 if ch or mi else 0)
     elif a[0] == "check":
-        check(a[1], float(opt("--safe", 0.05)), float(opt("--title-safe", 0.10)))
+        rep = check(a[1], float(opt("--safe", 0.05)), float(opt("--title-safe", 0.10)))
+        sys.exit(1 if any(v.get("block") for v in rep.values()) else 0)
     elif a[0] == "compare":
-        compare(a[1], [x for x in a[2:] if not x.startswith("--") and x != opt("--ids")], opt("--ids", "").split(","), opt("--bg", "checker"))
+        skip_vals = {opt("--ids"), opt("--bg")}
+        dirs = [x for x in a[2:] if not x.startswith("--") and x not in skip_vals]
+        compare(a[1], dirs, (opt("--ids", "") or "").split(","), opt("--bg", "checker"))
     elif a[0] == "proxy":
         proxy(a[1], a[2], opt("--bg", "checker"), float(opt("--at", 0)))
     else:

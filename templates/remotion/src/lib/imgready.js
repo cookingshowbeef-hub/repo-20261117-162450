@@ -40,14 +40,16 @@ const loadOne = (src) => {
 };
 
 export const useImagesReady = (srcs, timeoutMs = 30000) => {
-  const listRef = useRef(null);
-  if (listRef.current === null) listRef.current = [...new Set((srcs || []).filter(Boolean))];
-  const list = listRef.current;
-  const [handle] = useState(() => (list.length ? delayRender('images', {timeoutInMilliseconds: timeoutMs}) : null));
-  const [ready, setReady] = useState(list.length === 0);
+  const list = [...new Set((srcs || []).filter(Boolean))];
+  const srcKey = list.join('\0');
+  const [readyKey, setReadyKey] = useState(() => (list.length === 0 ? srcKey : null));
 
   useEffect(() => {
-    if (handle === null) return;
+    if (!list.length) {
+      setReadyKey(srcKey);
+      return undefined;
+    }
+    const handle = delayRender(`images:${list.length}`, {timeoutInMilliseconds: timeoutMs});
     let active = true;
     let released = false;
     const release = () => {
@@ -58,8 +60,8 @@ export const useImagesReady = (srcs, timeoutMs = 30000) => {
     };
     Promise.all(list.map(loadOne))
       .then(() => {
-        if (!active) return;
-        setReady(true);
+        if (!active) return undefined;
+        setReadyKey(srcKey);
         return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       })
       .then(() => {
@@ -67,6 +69,7 @@ export const useImagesReady = (srcs, timeoutMs = 30000) => {
       })
       .catch((err) => {
         if (!active) return;
+        if (typeof console !== 'undefined') console.warn(err?.message || String(err));
         released = true;
         cancelRender(err);
       });
@@ -74,7 +77,7 @@ export const useImagesReady = (srcs, timeoutMs = 30000) => {
       active = false;
       release();
     };
-  }, [handle]);
+  }, [srcKey, timeoutMs]);
 
-  return ready;
+  return list.length === 0 || readyKey === srcKey;
 };

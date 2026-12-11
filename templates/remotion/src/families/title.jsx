@@ -33,7 +33,7 @@ const Cinematic = ({S, dur, at, title, subtitle, kicker, place}) => {
   );
 };
 
-const Geographic = ({S, dur, at, title, subtitle, kicker, place, coords = []}) => {
+const Geographic = ({S, dur, at, title, subtitle, kicker, place, coords = [], cardinals = ['B', 'N', 'Đ', 'T']}) => {
   const t = useT(), a = at[0] ?? 0;
   const [lon, lat] = coords;
   const cx = W * 0.74, cy = H * 0.5, R = 300;
@@ -57,7 +57,7 @@ const Geographic = ({S, dur, at, title, subtitle, kicker, place, coords = []}) =
         <Line S={S} at={a + 0.9} w={180} style={{margin: `${S.space.gap}px 0`}} />
         {subtitle && <Txt S={S} r="sub" at={a + 1.2} color={S.pal.dim} maxWidth={W * 0.46} maxLines={2}>{subtitle}</Txt>}
         {(lon != null || place) && <Txt S={S} r="caption" at={a + 1.6} color={S.pal.accent_text} style={{fontFamily: S.font.data, marginTop: S.space.gap * 1.4, letterSpacing: '0.08em'}}>
-          {[place, lat != null ? `${deg(lat, 'B', 'N')} · ${deg(lon, 'Đ', 'T')}` : null].filter(Boolean).join('   ')}</Txt>}
+          {[place, lat != null ? `${deg(lat, cardinals[0], cardinals[1])} · ${deg(lon, cardinals[2], cardinals[3])}` : null].filter(Boolean).join('   ')}</Txt>}
       </div>
     </Env>
   );
@@ -88,7 +88,9 @@ const DepthMasked = ({S, dur, at, title, subtitle, kicker, maskImage, titleY = 1
   const trackEm = 0.04 + 0.07 * k(t, a + 0.2, dur - 0.6, 0, 1, S.ease.out);
   const subIn = k(t, a + 1.5, a + 2.5, 0, 1, S.ease.out);
   const sh = `0 6px 34px ${rgba(S.pal.bg, 0.72)}, 0 2px 10px rgba(0,0,0,0.55)`;
-  const size = Math.min(S.px('title') * 1.68, 186);
+  const rawSize = Math.min(S.px('title') * 1.68, 186);
+  const charEst = Math.max(1, [...String(title || '')].length) * (0.62 + trackEm);
+  const size = Math.max(54, Math.min(rawSize, Math.floor((W - 2 * S.safe.x) / charEst)));
 
   return (
     <Env S={S} dur={dur}>

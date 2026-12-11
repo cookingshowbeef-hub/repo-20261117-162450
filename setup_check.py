@@ -24,12 +24,17 @@ row(os.path.isfile(os.path.join(ctx.BGM_VAULT, "bgm_vault_catalog.json")), f"BGM
 
 print("Python packages")
 for mod, pip in [("numpy", "numpy"), ("cv2", "opencv-python"), ("requests", "requests"), ("PIL", "pillow"), ("scipy", "scipy"),
-                 ("soundfile", "soundfile"), ("faster_whisper", "faster-whisper")]:
+                 ("soundfile", "soundfile"), ("faster_whisper", "faster-whisper"), ("fontTools", "fonttools")]:
     try:
         importlib.import_module(mod)
         row(True, pip)
     except Exception:
         row(False, pip, "pip install -r requirements.txt")
+try:
+    importlib.import_module("rasterio")
+    row(True, "rasterio (geo_assets)")
+except Exception:
+    print("  OPTIONAL rasterio (needed only for tools/geo_assets.py dem/s2: pip install rasterio)")
 row(sys.version_info >= (3, 10), f"Python {sys.version.split()[0]} (3.10+)", "install Python 3.11")
 
 print("Programs")
@@ -43,7 +48,7 @@ from docpipe.newproject import NODE_MODULES as nm  # noqa: E402  (same lookup th
 row(bool(nm) and os.path.isdir(os.path.join(nm, "remotion")), "Remotion node_modules", f'cd "{os.path.join(HERE, "templates", "remotion")}" && npm install')
 
 print("API keys (environment, else ~/.docpipe/keys.env; values never shown)")
-for k, use in [("AI33_API_KEY", "voice"), ("PEXELS_API_KEY", "b-roll"), ("PIXABAY_API_KEY", "b-roll"), ("FREESOUND_API_KEY", "sound effects")]:
+for k, use in [("AI33_API_KEY", "voice"), ("PEXELS_API_KEY", "b-roll"), ("PIXABAY_API_KEY", "b-roll"), ("FREESOUND_API_KEY", "sound effects"), ("HNMUSE_API_KEY", "Muse fallback b-roll — hnpaid.com")]:
     try:
         v = None
         try:
@@ -74,7 +79,7 @@ row(os.path.isdir(lut), "DaVinci Resolve installed (LUT folder)", "install DaVin
 mcp = ctx.setting("RESOLVE_MCP_DIR", os.path.join(os.path.expanduser("~"), "davinci-resolve-mcp"))
 row(os.path.isdir(mcp), "davinci-resolve-mcp (optional: push/pull)", "optional; see SETUP_CLAUDE.md step 6")
 try:
-    gpu = subprocess.run(["nvidia-smi", "-L"], capture_output=True, text=True, timeout=10).stdout.strip()
+    gpu = subprocess.run(["nvidia-smi", "-L"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10).stdout.strip()
 except Exception:
     gpu = ""
 row(bool(gpu), "NVIDIA GPU (" + (gpu.splitlines()[0][:50] if gpu else "none") + ")", "optional: word timings run on CPU, slower")

@@ -174,7 +174,7 @@ class Project:
 
 
 LINE_EXT = (".wav", ".mp3", ".words.json")              # the files of one voice line in 01_Voice/lines
-VO = re.compile(r"\{\{((?:[a-z]\d+_\d\d ?)+)\}\}")         # {{c0_01 c0_02}} = one V.O. block
+VO = re.compile(r"\{\{((?:[a-z]+\d*_\d{2,}\s*)+)\}\}")      # {{c0_01 c0_02}} = one V.O. block (supports >=100 lines & multi-letter tags)
 
 
 KEYS_FILE = os.environ.get("DOCPIPE_KEYS") or os.path.join(os.path.expanduser("~"), ".docpipe", "keys.env")
@@ -192,4 +192,4 @@ def key(name):
     sys.exit(f"no key for {name}: add {name}=... to {KEYS_FILE} (or set it as an environment variable)")
 
 
-tc = lambda t: "%d:%04.1f" % (t // 60, t % 60)
+tc = lambda t: (lambda d: "%d:%04.1f" % (d // 600, (d % 600) / 10))(round(float(t) * 10))

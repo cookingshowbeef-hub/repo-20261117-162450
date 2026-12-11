@@ -19,7 +19,7 @@ export const DISPLAY = ROLE.display;
 export const FAMILY = {display: F.display ? fam(F.display, SANS) : null, text: F.text || F.body ? fam(F.text || F.body, SANS) : null};   // V3 slots (Style Resolver)
 // one FontFace per file (roles and their alias slots share the same font: load it once)
 export const FONT_FILES = [...new Map(Object.values(F).flatMap((f) => (f.files || []).map((x) => ({family: f.family, ...x})))
-  .map((x) => [`${x.family}|${x.file}|${x.style || ''}`, x])).values()];
+  .map((x) => [`${x.family}|${x.file}|${x.weight || ''}|${x.style || ''}`, x])).values()];
 // every family the style names (files or installed in Windows): checked before rendering, no silent fallback (V3)
 export const FONT_FAMILIES = Object.entries(F).map(([slot, f]) => ({slot, family: f.family, files: (f.files || []).length}));
 const M = S.motion || {};

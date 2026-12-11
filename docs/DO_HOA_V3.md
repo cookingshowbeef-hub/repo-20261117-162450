@@ -8,8 +8,8 @@
 
 | Ai | Làm |
 |---|---|
-| Claude (Opus, chặng 3a) | Chốt Art Direction theo footage (`style lock gfx`); **đạo diễn đồ họa** (mục 2: footage trước, visual beat, cách trình bày, brief trong `overlay_spec.py`, hero spec mục 4); viết [LỆNH] bridge; tự kiểm file, khung hình và ảnh ghép trên máy; viết [REVIEW]; ghi `job <id> --design-qa` với tư cách người duyệt |
-| Antigravity | Code (`src/custom/`, biến thể trong family có sẵn), render, `qa_frames`, ảnh ghép trên footage thật, báo cáo kèm bằng chứng |
+| Claude (Opus, chặng 3a) | Chốt Art Direction theo footage (`style lock gfx`, tự đồng bộ `src/style.json`); **đạo diễn đồ họa** (mục 2: footage trước, visual beat, cách trình bày, brief trong `overlay_spec.py`, hero spec mục 4); dùng `doc.py <prj> gfxbrief` kiểm brief + cảnh B-roll V1 nằm dưới; viết [LỆNH] bridge (đọc bridge bằng `_bridge/scripts/read_bridge.ps1 -Last 2`); duyệt hình qua `doc.py <prj> reviewpack` (bảng `1568px` ghép sẵn trên B-roll thật + tiền kiểm DOM/số liệu); viết [REVIEW]; ghi gộp `job G01,G02,... --design-qa PASS --checks all=pass,...` với tư cách người duyệt |
+| Antigravity | Đọc brief gọn bằng `doc.py <prj> gfxbrief <id...>`; code (`src/custom/`, biến thể trong family có sẵn); lặp nhanh ~4s/lần bằng `doc.py <prj> checkgfx <id...> [--draft]` (bundle cache + 1 Chrome session + styleframe + ghép trên B-roll thật); chạy `doc.py <prj> reviewpack <id...>` trước khi trả lượt; khi design QA PASS thì batch `doc.py <prj> runjob <id...>` |
 | Người dùng | Duyệt bằng mắt vòng 1 (mẫu chính). Đây là điểm dừng duy nhất của chặng 3a trong chuỗi tự động |
 
 **Hai vòng:**
@@ -147,10 +147,10 @@ Thẻ chữ lặp lời dẫn (≥ 60% từ đã nói trong ±4 s): mặc địn
 ### 3.4 Engine xử lý footage dưới đồ họa đục (người dùng chốt 10/12/2026)
 
 Lỗi gốc ở phim 22: footage vẫn cắt clip dưới đồ họa đục, người xem thấy chuyển cảnh liên tục. Engine (`edit.py`, `resolve.overlay_coverage`) tự làm:
-- đọc alpha của file render mới nhất (4 khung/giây, cache `05_Renders/coverage.json`); đoạn ≥ 98% pixel đục là **cửa sổ đục**;
+- đọc alpha của file render mới nhất (4 khung/giây, cache `05_Renders/coverage.json` và cache dùng chung `%USERPROFILE%\.docpipe\cache\coverage_cache.json` để `lint` không phải quét lại từ đầu); đoạn ≥ 98% pixel đục là **cửa sổ đục**; file hỏng/không đọc được thì không cache và rơi về ước đoán;
 - bỏ footage dưới cửa sổ đó, thay bằng plate; clip trước giữ tới khi đồ họa vào, clip sau bắt đầu khi đồ họa tắt;
 - không cắt clip quanh lúc đồ họa vào hoặc ra (`edit.cut_guard` 0,6 s); không dời được thì báo `cut collides ... - review`;
-- chưa render thì ước đoán: `presentation_mode: "fullscreen"`, `plate: "baked"`, hoặc kind trong `full_kinds` khi dòng không khai cách trình bày khác.
+- chưa render thì ước đoán: `presentation_mode: "fullscreen"`, `plate: "baked"`, hoặc kind trong `full_kinds` khi dòng không khai cách trình bày khác (`overlay`, `footage-integrated`, `partial`, `inset`, `split`, `hybrid`); khi phim V3 đã có MOV đo được trong suốt hoàn toàn thì không chèn plate.
 
 **Alpha đục không đồng nghĩa mất footage.** MOV nhúng footage vẫn kể bằng hình thật: khai `plate: "baked"` để báo cáo tách riêng. Ngược lại, overlay trong suốt vẫn có thể che mất chủ thể: chỉ nhìn ảnh ghép mới biết.
 

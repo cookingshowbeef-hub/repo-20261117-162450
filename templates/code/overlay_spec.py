@@ -19,7 +19,7 @@ question or necessity, footage, presentation_mode, encoding or composition, scie
 OV = [
     (1, "title", ["^c0_02+0.5"], "+5.5", dict(title="FILM TITLE", subtitle="One line that says what the film is")),
     (2, "chapter", ["@a1_01-3.8"], "@a1_01-0.1", dict(part="PART ONE", title="Part title")),
-    (3, "lower", ["@a1_01+0.2"], "+5.2", dict(text="Place name", sub="Region, Country")),
+    (3, "lower", ["@a1_01+0.2"], "+5.2", dict(name="Place name", role="Region, Country")),
     # (4, "stat", ["a1_02:some phrase"], "^a1_02", dict(big="1937", sub="what the number means")),
     # (5, "map", ["@a1_03", "a1_03:phrase"], "^a1_03", dict(map="zoom", cam=[["@0", 960, 540, 0.9], ["@1", "Place", None, 1.2]],
     #                                                     pts=[dict(name="Place", at=1, big=True)], caption=dict(kicker="REGION", title="Place", at=1))),

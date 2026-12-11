@@ -120,23 +120,23 @@ python doc.py 12 freesound list "ice cracking" 2 30   /   freesound get ice_crac
 
 Đây là bước cuối của chặng 2. Chỉ làm khi đã tìm hết stock, Commons và kho footage mà một khối vẫn thiếu hình: ít hơn 1 hình cho mỗi 3,6 giây, hoặc không có hình nào khớp lời.
 
-Engine lo phần cơ học (`docpipe/muse.py`):
+Engine lo trọn phần gọi API và xử lý cơ học (`docpipe/muse.py`, dùng `HNMUSE_API_KEY` trong `~/.docpipe/keys.env` gọi tới `https://hnpaid.com`):
 ```
 python doc.py <prj> muse gaps [--handover]      # khối thiếu hình -> 02_B-Roll/muse/gaps.json (khối không có hình nào xếp đầu)
-python doc.py <prj> muse add <raw.mp4> <tên> --block K12 --prompt "cinematic documentary shot, 16:9 landscape, ..."
+python doc.py <prj> muse make <tên> --block K12 --prompt "cinematic documentary shot, 16:9 landscape, ..." [--image <ref.png>] [--no-wait]
+python doc.py <prj> muse get <tên> <job_id> --block K12    # lấy clip từ job đã gửi (--no-wait hoặc khi make hết thời gian chờ)
+python doc.py <prj> muse jobs [--limit 10]      # kiểm trạng thái các job video trên HN Muse API
+python doc.py <prj> muse add <raw.mp4> <tên> --block K12 --prompt "..."   # nạp file tải sẵn từ ngoài nếu có
 python doc.py <prj> muse keep <tên>   |   muse drop <tên> "lý do"
 python doc.py <prj> muse list                   # ngân sách 6 clip, clip chờ duyệt, cảnh Muse trên 4 s
 ```
 - `gaps` bỏ qua phần nằm dưới đồ họa toàn màn hình. Ngưỡng đổi bằng `edit.muse_gap` trong film.json.
-- `add` từ chối clip dọc, nâng 16:9 lên 1080p bỏ tiếng (lệnh ffmpeg bên dưới), trích 3 khung vào `muse/_check/`, ghi `muse.json` và `muse_log.md`, chặn khi đã đủ 6 clip.
+- `make` kiểm tra trần 6 clip và mã block **trước** khi gọi API (tránh tốn credit vô ích), gửi job ngang `16:9` lên HN Muse API (`HNMUSE_API_KEY`), chờ xong rồi tải ngay về `02_B-Roll/muse/_raw/`, nâng 16:9 lên 1080p bỏ tiếng, trích 3 khung vào `muse/_check/`, ghi `muse.json` và `muse_log.md`.
 - `drop` chuyển clip vào `muse/unused/`, không xóa. `edit` cảnh báo cảnh Muse dài hơn 4 s hoặc clip chưa `keep`.
-- Session vẫn tự viết prompt và gọi tool `muse_*`; các luật dưới đây giữ nguyên.
 
 - **Khi nào được dùng:**
-  - Session phải có tool `muse_*` (Muse-Chat-MCP, cài theo `tools/muse-mcp/README.md`).
-  - Chạy đêm tắt mọi MCP, nên đêm không dùng Muse: ghi các khối thiếu vào `## Chờ người dùng`.
-  - `muse_status` báo chưa đăng nhập: không tự đăng nhập. Ghi vào `## Chờ người dùng` rồi làm tiếp phần khác.
-  - Muse miễn phí, nên không cần hỏi chi phí.
+  - Cần có `HNMUSE_API_KEY` trong `%USERPROFILE%\.docpipe\keys.env` (chạy trực tiếp bằng REST API trong mọi session CLI và cả chạy đêm `overnight.py`).
+  - Thiếu `HNMUSE_API_KEY` hoặc hết credit trên HN Muse: chạy `muse gaps --handover` để ghi các khối thiếu vào `## Chờ người dùng` rồi làm tiếp phần khác.
 - **Chỉ tạo cảnh chung, không bao giờ làm "tư liệu":**
   - Được tạo: thiên nhiên, bầu trời, kết cấu, bóng người, đồ vật, không khí. Ví dụ: tuyết bay trong đêm, hơi thở đóng băng, đèn dầu trong căn phòng gỗ.
   - Không tạo: người thật, địa danh có tên, sự kiện thật, giấy tờ, bất cứ thứ gì trông như bằng chứng.
@@ -147,9 +147,7 @@ python doc.py <prj> muse list                   # ngân sách 6 clip, clip chờ
   - Màu và ánh sáng theo style của phim (ví dụ `netflix-cold`: tông lạnh, tương phản thấp).
   - Mỗi prompt một cảnh, máy quay chuyển động chậm.
 - **Tải về và nâng lên 1080p:**
-  - `muse_media { download: true, dir: "<dự án>/02_B-Roll/muse/_raw" }`. Lệnh này tải mọi media trong chat, nên chỉ giữ file có blob id ở tin nhắn cuối. File thừa chuyển vào `_raw/unused/`, không xóa.
-  - Clip dọc (9:16) thì bỏ, vì cắt sang 16:9 chỉ còn khoảng 704×396.
-  - Clip 16:9 (1280×720) nâng lên 1080p, bỏ tiếng:
+  - `doc.py <prj> muse make` (hoặc `muse get`) tự tải file gốc về `02_B-Roll/muse/_raw/<job_id>_<tên>.mp4` ngay khi job `done` (tránh file trên server hết hạn), tự từ chối clip dọc (9:16), và tự nâng clip 16:9 (1280×720) lên 1080p bỏ tiếng:
     ```
     ffmpeg -i _raw/<file>.mp4 -vf "scale=1920:1080:flags=lanczos,unsharp=5:5:0.4" -an -c:v libx264 -crf 16 -pix_fmt yuv420p 02_B-Roll/muse/<tên_không_dấu>.mp4
     ```

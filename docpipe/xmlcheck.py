@@ -18,6 +18,10 @@ def local_path(url):
     if not url:
         return None
     u = urllib.parse.unquote(url)
+    if os.name == "nt" and re.match(r"^file://(localhost)?//[^/]", u):
+        raw = re.sub(r"^file://(localhost)?//", "", u)
+        if not re.match(r"^[A-Za-z]:", raw):
+            return "\\\\" + raw.replace("/", "\\")
     u = re.sub(r"^file://(localhost)?/*", "", u)
     return u.replace("/", os.sep) if re.match(r"^[A-Za-z]:", u) else "/" + u
 
@@ -67,6 +71,7 @@ def check(path, plan=None):
     for m in missing:
         add("ERROR", f"missing media: {m}")
     counts = {}
+    seen_gfx = set()
     for kind in ("video", "audio"):
         for ti, tr in enumerate(seq.findall(f"media/{kind}/track"), 1):
             name = f"{'V' if kind == 'video' else 'A'}{ti}"
@@ -75,6 +80,10 @@ def check(path, plan=None):
             spans = []
             for c in items:
                 cn = c.findtext("name") or c.get("id")
+                if kind == "video" and name != "V1":
+                    mg = re.match(r"^(G\d+)\b", cn or "")
+                    if mg:
+                        seen_gfx.add(mg.group(1))
                 st, en = int(c.findtext("start") or -1), int(c.findtext("end") or -1)
                 i, o = int(c.findtext("in") or 0), int(c.findtext("out") or 0)
                 d = c.findtext("duration")
@@ -99,16 +108,28 @@ def check(path, plan=None):
                     add("ERROR", f"{name} {cn}: file id {fe.get('id')} is never defined with a pathurl")
                 elif fe is not None and kind == "video" and name != "V1":
                     p = files[fe.get("id")]["path"] or ""
-                    m = re.match(r"(.+_[A-Za-z0-9]+?)(?:\.v(\d+))?\.mov$", os.path.basename(p))
-                    if m and os.path.isdir(os.path.dirname(p)):
-                        vs = [int(x.group(1) or 1) for f in os.listdir(os.path.dirname(p)) for x in [re.match(re.escape(m.group(1)) + r"(?:\.v(\d+))?\.mov$", f)] if x]
-                        if vs and max(vs) > int(m.group(2) or 1):
-                            add("WARNING", f"{name} {cn}: uses {os.path.basename(p)}, a newer .v{max(vs)} exists")
+                    m = re.match(r"(G\d+_[\w-]+?)(?:\.v(\d+))?\.mov$", os.path.basename(p))
+                    if m and os.path.isdir(os.path.dirname(p)) and os.path.exists(p):
+                        p_mt = os.path.getmtime(p)
+                        newer_vs = [int(x.group(1)) for f in os.listdir(os.path.dirname(p))
+                                    for x in [re.match(re.escape(m.group(1)) + r"\.v(\d+)\.mov$", f)]
+                                    if x and int(x.group(1)) > int(m.group(2) or 1)
+                                    and os.path.getmtime(os.path.join(os.path.dirname(p), f)) > p_mt + 1]
+                        if newer_vs:
+                            add("WARNING", f"{name} {cn}: uses {os.path.basename(p)}, a newer .v{max(newer_vs)} exists")
                     gid = (re.match(r"(G\d+)_", os.path.basename(p)) or [None, None])[1]
                     want = ((plan or {}).get("selected") or {}).get(gid)
-                    if want and os.path.normcase(os.path.basename(p)) != os.path.normcase(os.path.basename(want[0])):
-                        add("WARNING", f"{name} {cn}: OUTPUT_VERSION uses {os.path.basename(p)}, the chosen output is "
-                                       f"{os.path.basename(want[0])} ({want[1]}): rebuild the timeline (doc.py <prj> premiere)")
+                    if want:
+                        same_f = False
+                        try:
+                            wpath = want[0] if os.path.isabs(want[0]) else os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(p))), want[0])
+                            if os.path.exists(p) and os.path.exists(wpath):
+                                same_f = os.path.samefile(p, wpath)
+                        except OSError:
+                            same_f = False
+                        if not same_f and os.path.normcase(os.path.basename(p)) != os.path.normcase(os.path.basename(want[0])):
+                            add("WARNING", f"{name} {cn}: OUTPUT_VERSION uses {os.path.basename(p)}, the chosen output is "
+                                           f"{os.path.basename(want[0])} ({want[1]}): rebuild the timeline (doc.py <prj> premiere)")
                 spans.append((st, en, cn))
             spans.sort()
             for (a0, a1, an), (b0, b1, bn) in zip(spans, spans[1:]):
@@ -124,6 +145,10 @@ def check(path, plan=None):
                 gaps = sum(1 for (a0, a1, _), (b0, _, _) in zip(spans, spans[1:]) if b0 > a1)
                 if gaps:
                     add("INFO", f"{name}: {gaps} gaps (graphics/text/audio tracks hold only what the cut needs)")
+    if (plan or {}).get("rows"):
+        for gid, row in plan["rows"].items():
+            if gid not in seen_gfx:
+                add("ERROR", f"missing graphic on timeline: {gid} ({row.get('kind', '')}) is in overlays.json but not on V4")
     rep["tracks"] = counts
     rep["media_files"] = len(files)
     add("INFO", f"{len(files)} media files, tracks " + ", ".join(f"{k}:{v}" for k, v in counts.items()))
@@ -161,7 +186,7 @@ def run(P, args):
     if args:
         path = args[0] if os.path.isabs(args[0]) else P.p(args[0]) if os.path.exists(P.p(args[0])) else args[0]
     else:
-        xs = glob.glob(os.path.join(P.renders, "premiere", "timeline*.xml"))
+        xs = glob.glob(os.path.join(glob.escape(P.renders), "premiere", "timeline*.xml"))
         num = lambda f: int((re.search(r"_v(\d+)\.xml$", f) or [0, 1])[1])
         path = max(xs, key=num) if xs else sys.exit("no 05_Renders/premiere/timeline*.xml: run doc.py <prj> premiere")
     plan = None

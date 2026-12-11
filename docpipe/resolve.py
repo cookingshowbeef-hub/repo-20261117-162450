@@ -82,11 +82,16 @@ def hud_clip(P, R, path):
         col = np.where(a[..., None] > 0, (b.astype(np.uint16) * 255 // np.maximum(a, 1)[..., None]).clip(0, 255), 0).astype(np.uint8)
         enc.stdin.write(np.dstack([col, a]).tobytes())
     enc.stdin.close(); enc.wait()
-    json.dump(dict(k=k, cx=x0 + ww / 2, cy=y0 + wh / 2), open(path + ".json", "w"))
+    json.dump(dict(k=k, cx=x0 + ww / 2, cy=y0 + wh / 2), open(path + ".json", "w", encoding="utf-8"))
 
 
 def srt(TL, path):
-    s = lambda t: "%02d:%02d:%02d,%03d" % (t // 3600, t % 3600 // 60, t % 60, round(t % 1 * 1000) % 1000)
+    def s(t):
+        ms = max(0, round(float(t) * 1000))
+        sec, ms = divmod(ms, 1000)
+        m, sec = divmod(sec, 60)
+        h, m = divmod(m, 60)
+        return "%02d:%02d:%02d,%03d" % (h, m, sec, ms)
     out = []
     for k, l in enumerate(TL["lines"], 1):
         out.append(f"{k}\n{s(l['start'])} --> {s(l['end'])}\n[{l['id']}] {l['text']}\n")
@@ -129,9 +134,14 @@ def photo_views(img_w, img_h, W, H, move, focus, k):
 
 
 def drop_frame_tc(path):
-    o = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream_tags=timecode:format_tags=timecode", "-of", "default=nw=1:nk=1", path],
-                       capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
-    return ";" in o
+    if path in _SRC and "drop_frame" in _SRC[path]:
+        return _SRC[path]["drop_frame"]
+    try:
+        return src_info(path)["drop_frame"]
+    except Exception:
+        o = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream_tags=timecode:format_tags=timecode", "-of", "default=nw=1:nk=1", path],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
+        return ";" in o
 
 
 def safe_name(path, D):
@@ -140,10 +150,15 @@ def safe_name(path, D):
     hard link (same disk, no copy; a copy if linking fails) in review/links, and the timeline points there."""
     import hashlib, shutil, unicodedata
     name = os.path.basename(path)
-    if path.lower().endswith((".mp4", ".mov", ".m4v")) and drop_frame_tc(path):
+    base, ext = os.path.splitext(name)
+    st_src = os.stat(path) if os.path.exists(path) else None
+    sig = f"{path}|{st_src.st_size if st_src else 0}|{int(st_src.st_mtime) if st_src else 0}"
+    h8 = hashlib.md5(sig.encode("utf-8")).hexdigest()[:8]
+    if path.lower().endswith((".mp4", ".mov", ".m4v")) and os.path.exists(path) and drop_frame_tc(path):
         # Resolve and FCPXML disagree on drop-frame timecode, so the clip is "not found" or offline: a lossless remux
-        # without the timecode track (starts at 0) sidesteps it
-        dst = os.path.join(D, "links", re.sub(r"[^A-Za-z0-9_-]+", "_", os.path.splitext(name)[0])[:40] + "_notc.mp4")
+        # without the timecode track (starts at 0) sidesteps it (preserve container ext so ProRes/PCM .mov works)
+        out_ext = ext.lower() if ext.lower() in (".mp4", ".mov", ".m4v") else ".mp4"
+        dst = os.path.join(D, "links", re.sub(r"[^A-Za-z0-9_-]+", "_", base)[:36] + f"_notc_{h8}{out_ext}")
         if not os.path.exists(dst):
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", path, "-map", "0:v:0", "-map", "0:a?", "-c", "copy",
@@ -151,12 +166,24 @@ def safe_name(path, D):
         return dst
     if name.isascii() and len(path.encode("utf-8")) < 240:
         return path
-    base, ext = os.path.splitext(name)
     ascii_ = unicodedata.normalize("NFKD", base).encode("ascii", "ignore").decode() or "media"
     ascii_ = re.sub(r"[^A-Za-z0-9_-]+", "_", ascii_)[:40].strip("_") or "media"
     dst = os.path.join(D, "links", f"{ascii_}_{hashlib.md5(path.encode('utf-8')).hexdigest()[:8]}{ext.lower()}")
-    if not os.path.exists(dst):
+    need_update = not os.path.exists(dst)
+    if not need_update and st_src is not None:
+        try:
+            if not os.path.samefile(path, dst):
+                st_dst = os.stat(dst)
+                need_update = (st_dst.st_size != st_src.st_size) or (st_src.st_mtime > st_dst.st_mtime + 1)
+        except OSError:
+            need_update = True
+    if need_update and os.path.exists(path):
         os.makedirs(os.path.dirname(dst), exist_ok=True)
+        if os.path.exists(dst):
+            try:
+                os.remove(dst)
+            except OSError:
+                dst = os.path.join(D, "links", f"{ascii_}_{h8}{ext.lower()}")
         try:
             os.link(path, dst)
         except OSError:
@@ -177,34 +204,33 @@ def src_info(path):
     st, fm = j["streams"][0], j.get("format", {})
     num, den = map(int, st["r_frame_rate"].split("/"))
     dur = float(st.get("duration") or fm.get("duration") or 0)
-    frames = int(st["nb_frames"]) if str(st.get("nb_frames", "")).isdigit() else int(dur * num / den)
-    tc = (st.get("tags") or {}).get("timecode") or (fm.get("tags") or {}).get("timecode")
+    frames = int(st["nb_frames"]) if str(st.get("nb_frames", "")).isdigit() and int(st["nb_frames"]) > 0 else max(1, int(dur * num / (den or 1)))
+    raw_tc = (st.get("tags") or {}).get("timecode") or (fm.get("tags") or {}).get("timecode")
+    has_df = bool(raw_tc and ";" in raw_tc)
+    tc = None if has_df else raw_tc                              # drop-frame: the timeline uses a remux without timecode (safe_name)
     tcf = 0
-    if tc and ";" in tc:
-        tc = None                                                    # drop-frame: the timeline uses a remux without timecode (safe_name)
     if tc:
         h, m, s_, f = map(int, re.split(r"[:;.]", tc))
         nominal = round(num / den)
         tcf = ((h * 60 + m) * 60 + s_) * nominal + f
-        if ";" in tc or "," in tc:                                   # drop-frame: 2 (or 4 at 59.94) labels skipped each minute but every 10th
+        if ";" in tc or "," in tc:                               # drop-frame: 2 (or 4 at 59.94) labels skipped each minute but every 10th
             drop = round(nominal / 15)
             mins = h * 60 + m
             tcf -= drop * (mins - mins // 10)
-    _SRC[path] = dict(num=num, den=den, w=int(st["width"]), h=int(st["height"]), frames=frames, tc=tcf)
+    _SRC[path] = dict(num=num, den=den, w=int(st["width"]), h=int(st["height"]), frames=frames, tc=tcf, drop_frame=has_df, dur=dur)
     return _SRC[path]
 
 
 def clip_timing(path, n, FPS, uses):
     """the renderer's in-point and speed for a stock clip (render.Renderer.video): (in seconds, speed, clip seconds)."""
-    cap = cv2.VideoCapture(path)
-    fps = cap.get(cv2.CAP_PROP_FPS) or 30
-    nf = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-    cap.release()
-    cdur, dur = nf / fps, n / FPS
+    si = src_info(path)
+    fps = (si["num"] / si["den"]) if si.get("den") else 30.0
+    cdur = (si["frames"] / fps) if si.get("frames") else (si.get("dur") or 0.0)
+    dur = n / FPS
     k = uses.get(path, 0); uses[path] = k + 1
     room = max(0.0, cdur - 0.3 - dur)
     a = min(0.4, room) + room * [0.0, 0.5, 0.85][k % 3] * (0.9 if room > 0.4 else 0)
-    span = min(dur, cdur - a - 0.05)
+    span = max(0.0, min(dur, cdur - a - 0.05))
     speed = max(min(1.0, span / dur) if dur > 0 else 1.0, 0.5)
     return a, speed, cdur
 
@@ -247,7 +273,8 @@ def grade_lut(P, path, n=33):
     curve = dict(zip("bgr", style_curve(g)))
     v = np.linspace(0, 255, n)
     f = lambda c, t: np.interp(t, np.arange(256), curve[c]) / 255.0
-    lines = [f'TITLE "{P.cfg["title"]} grade"', f"LUT_3D_SIZE {n}", "DOMAIN_MIN 0 0 0", "DOMAIN_MAX 1 1 1"]
+    safe_t = str(P.cfg["title"]).replace('"', "'").replace("\n", " ")
+    lines = [f'TITLE "{safe_t} grade"', f"LUT_3D_SIZE {n}", "DOMAIN_MIN 0 0 0", "DOMAIN_MAX 1 1 1"]
     for bi in v:                               # .cube: red changes fastest
         for gi in v:
             for ri in v:
@@ -255,7 +282,7 @@ def grade_lut(P, path, n=33):
                 y = 0.299 * r + 0.587 * g_ + 0.114 * b_
                 s_ = g["saturation"]
                 lines.append("%.6f %.6f %.6f" % tuple(np.clip(s_ * c + (1 - s_) * y, 0, 1) for c in (r, g_, b_)))
-    open(path, "w").write("\n".join(lines) + "\n")
+    open(path, "w", encoding="utf-8").write("\n".join(lines) + "\n")
 
 
 def vignette_png(P, path, W, H):
@@ -275,16 +302,17 @@ def ov_file(ovd, o):
 
 
 def opaque_spans(path, fps=4, alpha=250, frac=0.98, w=192, h=108):
-    """intervals [[s, e], ...] (seconds inside the clip) where >= frac of pixels have alpha >= alpha."""
+    """intervals [[s, e], ...] (seconds inside the clip) where >= frac of pixels have alpha >= alpha.
+    Returns None when ffmpeg fails or reads 0 frames (corrupt / incomplete file), [] when valid with no opaque frames."""
     cmd = ["ffmpeg", "-nostdin", "-v", "error", "-threads", "2", "-flags2", "fast", "-i", path,
            "-vf", f"fps={fps},scale={w}:{h}:flags=fast_bilinear,format=rgba,alphaextract",
            "-f", "rawvideo", "-pix_fmt", "gray", "-"]
     p = subprocess.run(cmd, capture_output=True)
     if p.returncode != 0 or not p.stdout:
-        return []
+        return None
     n = len(p.stdout) // (w * h)
     if n <= 0:
-        return []
+        return None
     arr = np.frombuffer(p.stdout[:n * w * h], dtype=np.uint8).reshape(n, w * h)
     op = (arr >= alpha).mean(axis=1) >= frac
     spans, start, dt = [], None, 1.0 / fps
@@ -299,16 +327,43 @@ def opaque_spans(path, fps=4, alpha=250, frac=0.98, w=192, h=108):
     return spans
 
 
+def _shared_cache_path():
+    return os.path.join(os.path.expanduser("~"), ".docpipe", "cache", "coverage_cache.json")
+
+
+def _load_shared_cache(path=None):
+    p = path or _shared_cache_path()
+    try:
+        d = json.load(open(p, encoding="utf-8")) if os.path.exists(p) else {}
+        return dict(d.get("files", {})) if isinstance(d, dict) and isinstance(d.get("files"), dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_shared_cache(files, path=None):
+    p = path or _shared_cache_path()
+    try:
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        tmp = f"{p}.{os.getpid()}.tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump({"files": files}, fh, ensure_ascii=False, indent=1)
+        os.replace(tmp, p)
+    except OSError:
+        pass
+
+
 def overlay_coverage(P, overlays, fps=4, alpha=250, frac=0.98, workers=4):
-    """opaque intervals per overlay id from the newest rendered MOV (resolve.ov_file), cached in coverage.json by path, mtime & size.
-    Returns (by_id, cache_dict, n_missing) where by_id[id] is [[s, e], ...] or None when no render exists yet."""
+    """opaque intervals per overlay id from the newest rendered MOV (resolve.ov_file), cached in coverage.json
+    and shared user cache (~/.docpipe/cache/coverage_cache.json) by path, mtime, size & probe params.
+    Returns (by_id, cache_dict, n_missing) where by_id[id] is [[s, e], ...] or None when unrendered or unreadable."""
     from concurrent.futures import ThreadPoolExecutor
     cpath = P.out("coverage.json")
     try:
         cache = json.load(open(cpath, encoding="utf-8")) if os.path.exists(cpath) else {}
     except Exception:
         cache = {}
-    files = dict(cache.get("files", {}))
+    files = dict(cache.get("files", {})) if isinstance(cache, dict) and isinstance(cache.get("files"), dict) else {}
+    shared = _load_shared_cache()
     ovd = P.p("06_Graphics", "render", "ov")
     by_id, todo, n_missing = {}, [], 0
     for o in overlays:
@@ -320,10 +375,13 @@ def overlay_coverage(P, overlays, fps=4, alpha=250, frac=0.98, workers=4):
         key = os.path.abspath(f)
         st = os.stat(f)
         mt, sz = round(st.st_mtime, 3), st.st_size
-        hit = files.get(key)
-        if (hit and hit.get("mtime") == mt and hit.get("size") == sz
-                and hit.get("fps") == fps and hit.get("alpha") == alpha and hit.get("frac") == frac):
+        _ok = lambda h: (isinstance(h, dict) and h.get("mtime") == mt and h.get("size") == sz
+                         and h.get("fps") == fps and h.get("alpha") == alpha and h.get("frac") == frac
+                         and isinstance(h.get("spans"), list))
+        hit = next((h for h in (files.get(key), shared.get(key)) if _ok(h)), None)
+        if hit is not None:
             by_id[o["id"]] = hit["spans"]
+            files[key] = hit
         else:
             todo.append((o["id"], key, mt, sz))
     if todo:
@@ -335,9 +393,21 @@ def overlay_coverage(P, overlays, fps=4, alpha=250, frac=0.98, workers=4):
         else:
             with ThreadPoolExecutor(max_workers=min(workers, len(todo))) as ex:
                 results = list(ex.map(_probe, todo))
+        shared_dirty = False
         for oid, key, mt, sz, spans in results:
-            by_id[oid] = spans
-            files[key] = dict(mtime=mt, size=sz, fps=fps, alpha=alpha, frac=frac, spans=spans)
+            if spans is None:
+                print(f"warning: opaque_spans failed on {os.path.basename(key)} (corrupt or unreadable MOV) - using estimate")
+                by_id[oid] = None
+                files.pop(key, None)
+                n_missing += 1
+            else:
+                entry = dict(mtime=mt, size=sz, fps=fps, alpha=alpha, frac=frac, spans=spans)
+                by_id[oid] = spans
+                files[key] = entry
+                shared[key] = entry
+                shared_dirty = True
+        if shared_dirty:
+            _save_shared_cache(shared)
     return by_id, {"files": files}, n_missing
 
 
@@ -372,7 +442,10 @@ def bake_audio(P, R, D, A):
     import hashlib
     from .audio import load
     FPS, SR, RATE = R.FPS, 48000, 1000
-    plan = json.load(open(P.p("07_Audio", "audio_plan.json"), encoding="utf-8"))
+    ap = P.p("07_Audio", "audio_plan.json")
+    if not os.path.exists(ap):
+        sys.exit(f"missing 07_Audio/audio_plan.json: run `python doc.py \"{os.path.basename(P.root)}\" audio final` first")
+    plan = json.load(open(ap, encoding="utf-8"))
     out = os.path.join(D, "audio")
     os.makedirs(out, exist_ok=True)
     act = voice_activity(P, R, RATE)
@@ -417,11 +490,17 @@ def bake_audio(P, R, D, A):
     for m in plan["music"]:
         p = P.p("07_Audio", m["file"])
         L = duration_s(p)
-        off = m["offset"] if m["offset"] is not None else max(0, L - (m["t_out"] - m["t_in"]))
-        d = min(m["t_out"] - m["t_in"], L - off)
-        a, n = fr(m["t_in"], FPS), fr(d, FPS)
+        t_in, t_out = m["t_in"], m["t_out"]
+        off = m["offset"] if m["offset"] is not None else max(0, L - (t_out - t_in))
+        if t_in < 0:
+            off += -t_in
+            t_in = 0.0
+        d = min(t_out - t_in, L - off)
+        if d <= 0:
+            continue
+        a, n = fr(t_in, FPS), max(1, fr(d, FPS))
         tr = ml.take(a, a + n)
-        items.append(dict(path=job(p, m["t_in"], off, d, m["gain_db"], m["fade_in"], m["fade_out"], A["duck_db"], m["cue"]), frame=a, frames=n,
+        items.append(dict(path=job(p, t_in, off, d, m["gain_db"], m["fade_in"], m["fade_out"], A["duck_db"], m["cue"]), frame=a, frames=n,
                           track=tr, lane=-tr, name=m["cue"], role="music"))
     sl = Lanes(ml.first + len(ml.ends), 1)
     rmsc = {}
@@ -430,19 +509,35 @@ def bake_audio(P, R, D, A):
         if p not in rmsc:
             rmsc[p] = rms_db(p)
         r_db, L = rmsc[p]
-        t_out = x["t_out"] if x["t_out"] is not None else x["t_in"] + (L - x["offset"])
+        if L <= 0:
+            continue
         t, off, first = x["t_in"], x["offset"], True
+        if t < 0:
+            off += -t
+            t = 0.0
+        if x["t_out"] is None:
+            d = L - off
+            if d > 0:
+                a, n = fr(t, FPS), max(1, fr(d, FPS))
+                tr = sl.take(a, a + n)
+                items.append(dict(path=job(p, t, off, d, x["level_db"] - r_db, x["fade_in"], x["fade_out"],
+                                           A["sfx_duck_db"], os.path.basename(p)[:-4]), frame=a, frames=n, track=tr, lane=-tr, name=x["note"][:60], role="effects"))
+            continue
+        t_out = x["t_out"]
         while t < t_out - 0.05:
             d = min(t_out - t, L - off)
             if d <= 0.05:
-                off = 0
-                continue
+                if off > 0 and L > 0.05:
+                    off = 0
+                    continue
+                if d <= 0 or L <= 0:
+                    break
             last = t + d >= t_out - 0.05
             a, n = fr(t, FPS), max(1, fr(d, FPS))
             tr = sl.take(a, a + n)
             items.append(dict(path=job(p, t, off, d, x["level_db"] - r_db, x["fade_in"] if first else 0, x["fade_out"] if last else 0,
                                        A["sfx_duck_db"], os.path.basename(p)[:-4]), frame=a, frames=n, track=tr, lane=-tr, name=x["note"][:60], role="effects"))
-            t, off, first = t + d, 0, False
+            t, off, first = t + max(d, 1.0 / FPS), 0, False
     for j in jobs:
         if not os.path.exists(j[0]) and j[1] not in cache and sum(1 for q in jobs if q[1] == j[1]) > 1:
             cache[j[1]] = load(j[1])
@@ -456,21 +551,31 @@ def level_to_target(P, R, items, lufs):
     """sum the baked files as Resolve will, measure the loudness, and scale every file so the film lands at `lufs`
     (the engine's mix does this with loudnorm; Resolve has no master gain we can set). Idempotent: a second run finds ~0 dB.
     Reports the peak, since Resolve's mix has no limiter unless one is put on its bus."""
+    if not items:
+        return
     from .audio import load
     SR = 48000
     bus = np.zeros((int((R.TL["end"] + 2) * SR), 2), np.float32)
     for x in items:
         y = load(x["path"])
-        s0 = int(x["frame"] / R.FPS * SR)
+        s0 = max(0, int(x["frame"] / R.FPS * SR))
         e = min(len(bus), s0 + len(y))
-        bus[s0:e] += y[:e - s0]
+        if e > s0:
+            bus[s0:e] += y[:e - s0]
     tmp = os.path.join(os.path.dirname(items[0]["path"]) if items else ".", "_bus.f32")
-    bus.tofile(tmp)
-    log = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", tmp, "-af", "ebur128=peak=true",
-                          "-f", "null", "-"], capture_output=True, text=True, encoding="utf-8", errors="replace").stderr
-    os.remove(tmp)
-    I = float(re.findall(r"I:\s+(-?[\d.]+) LUFS", log)[-1])
-    tp = float(re.findall(r"Peak:\s+(-?[\d.]+) dBFS", log)[-1])
+    try:
+        bus.tofile(tmp)
+        log = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", tmp, "-af", "ebur128=peak=true",
+                              "-f", "null", "-"], capture_output=True, text=True, encoding="utf-8", errors="replace").stderr
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+    im = re.findall(r"I:\s+(-?[\d.]+) LUFS", log)
+    pm = re.findall(r"Peak:\s+(-?[\d.]+) dBFS", log)
+    if not im:
+        return
+    I = float(im[-1])
+    tp = float(pm[-1]) if pm else -1.0
     g = lufs - I
     if abs(g) > 0.2:
         for path in sorted({x["path"] for x in items}):
@@ -589,7 +694,11 @@ def review(P, args):
             elif kind == "lk":
                 path = P.local(ref)
             else:
-                path = glob.glob(P.p("02_B-Roll", {"px": "pexels", "pb": "pixabay"}[kind], f"{ref}_*.mp4"))[0]
+                bdir = P.p("02_B-Roll", {"px": "pexels", "pb": "pixabay"}[kind])
+                hits = glob.glob(os.path.join(glob.escape(bdir), f"{ref}_*.mp4"))
+                if not hits:
+                    sys.exit(f"missing footage {s['src']} (shot {s['id']}): run `python doc.py \"{os.path.basename(P.root)}\" fetch`")
+                path = hits[0]
             if path.lower().endswith((".mp4", ".mov", ".webm", ".mkv")):
                 t0, speed, cdur = clip_timing(path, n, FPS, uses)
                 si = src_info(path)
@@ -626,16 +735,21 @@ def review(P, args):
     if not rendered:                                                 # (the rendered picture already carries the grade and vignette)
         clips.append(f'   <asset-clip ref="{asset(vig, still=True)}" lane="2" offset="0s" start="0s" duration="{rt(end, FPS)}" name="vignette"/>')
 
-    for o in R.OVS:
+    ov_ready = []
+    for o in sorted(R.OVS, key=lambda x: x["start"]):
         f = ov_file(R.OVD, o)
         if not os.path.exists(f):
             print("  ! missing graphic", f); continue
+        ov_ready.append((o, f))
+    for idx_o, (o, f) in enumerate(ov_ready):
         a, n = fr(o["start"], FPS), fr(o["p"]["dur"], FPS)
+        if idx_o + 1 < len(ov_ready) and ov_ready[idx_o + 1][0]["start"] >= o["end"]:
+            n = max(1, min(n, fr(ov_ready[idx_o + 1][0]["start"], FPS) - a))
         label = o["p"].get("text") or o["p"].get("title") or o["p"].get("big") or o["p"].get("head") or ""
         clips.append(f'   <asset-clip ref="{asset(f, seconds=n / FPS)}" lane="3" offset="{rt(a, FPS)}" start="0s" duration="{rt(n, FPS)}" '
                      f'name="{escape(o["id"] + " " + o["kind"] + (" · " + str(label) if label else ""))}"/>')
     if os.path.exists(hudp) and P.cfg.get("hud") and not no_hud:
-        hp = json.load(open(hudp + ".json")) if os.path.exists(hudp + ".json") else dict(k=1, cx=W / 2, cy=H / 2)
+        hp = json.load(open(hudp + ".json", encoding="utf-8")) if os.path.exists(hudp + ".json") else dict(k=1, cx=W / 2, cy=H / 2)
         tf = (f'<adjust-transform position="{(hp["cx"] - W / 2) / H * 100:.3f} {(H / 2 - hp["cy"]) / H * 100:.3f}" '
               f'scale="{1 / hp["k"]:.5f} {1 / hp["k"]:.5f}"/>')                # Resolve fits the small clip to the frame: undo, then place
         clips.append(f'   <asset-clip ref="{asset(hudp, seconds=end / FPS)}" lane="4" offset="0s" start="0s" duration="{rt(end, FPS)}" name="HUD">{tf}</asset-clip>')
@@ -703,7 +817,7 @@ def review(P, args):
     json.dump([dict(id=x["id"], src=x["src"], frame=fr(x["start"], FPS)) for x in R.SHOTS if fr(x["end"], FPS) > fr(x["start"], FPS)],
               open(os.path.join(D, "shots.json"), "w", encoding="utf-8"), ensure_ascii=False)
     json.dump({"made": os.path.getmtime(P.out("edit.json")), "frames": end, "mode": "rendered" if rendered else "components"},
-              open(os.path.join(D, "review.json"), "w"))
+              open(os.path.join(D, "review.json"), "w", encoding="utf-8"))
     if rendered:
         print(f"-> {tl}: rendered picture, {len(R.OVS)} graphics, 3 stems, {len(blocks)} block markers")
     else:
@@ -832,7 +946,7 @@ def push(P, args):
     proj.SetCurrentTimeline(tl)
     if not (tl.GetItemListInTrack("video", 1) or []) and tl.GetTrackCount("video") > 1:
         tl.DeleteTrack("video", 1)                                   # the import leaves V1 empty (the gap the clips hang on)
-    end = int(json.load(open(os.path.join(D, "review.json")))["frames"])
+    end = int(json.load(open(os.path.join(D, "review.json"), encoding="utf-8"))["frames"])
     folder = mp.AddSubFolder(mp.GetRootFolder(), f"push {time.strftime('%m-%d %H.%M.%S')}")   # this push's media (a path already
     if folder:                                                       # in the folder it is imported to comes back empty)
         mp.SetCurrentFolder(folder)
@@ -840,7 +954,7 @@ def push(P, args):
     vig_ok = False
     if tl.GetItemListInTrack("video", 2) and any("vignette" in (it.GetName() or "") for it in tl.GetItemListInTrack("video", 2)[:1]):
         vig_ok = True                                                # it came with the timeline file
-    elif os.path.exists(vig_p) and json.load(open(os.path.join(D, "review.json"))).get("mode") == "components":
+    elif os.path.exists(vig_p) and json.load(open(os.path.join(D, "review.json"), encoding="utf-8")).get("mode") == "components":
         tl.AddTrack("video", {"index": 2})                          # vignette between the shots and the graphics
         v = mp.ImportMedia([vig_p])
         if v:                                                        # a still placed by the API lasts Resolve's still duration

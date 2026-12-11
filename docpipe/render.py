@@ -85,29 +85,40 @@ class Renderer:
             yield cv2.warpAffine(big, M, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
 
     def video(self, path, n):
+        from .resolve import src_info
         cap = cv2.VideoCapture(path)
         fps = cap.get(cv2.CAP_PROP_FPS) or 30
         nf = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+        if nf <= 0:
+            si = src_info(path)
+            fps = (si["num"] / si["den"]) if si.get("den") else fps
+            nf = max(1, si["frames"])
         cdur, dur = nf / fps, n / self.FPS
         k = self.USES.get(path, 0); self.USES[path] = k + 1          # a re-used clip starts further in
         room = max(0.0, cdur - 0.3 - dur)
         a = min(0.4, room) + room * [0.0, 0.5, 0.85][k % 3] * (0.9 if room > 0.4 else 0)
-        span = min(dur, cdur - a - 0.05)
+        span = max(0.0, min(dur, cdur - a - 0.05))
         speed = max(min(1.0, span / dur) if dur > 0 else 1.0, 0.5)   # short clip: slow it down to fit
         idx, frame = -1, None
-        for i in range(n):
-            want = min(int(min(a + i / self.FPS * speed, cdur - 0.05) * fps), nf - 1)
-            if frame is None or want - idx > 90:
-                cap.set(cv2.CAP_PROP_POS_FRAMES, max(0, want)); idx = want - 1
-            while idx < want:
-                ok, f = cap.read()
-                if not ok:
-                    break
-                frame, idx = f, idx + 1
-            f = frame
-            if f.shape[1] != self.W or f.shape[0] != self.H:
-                f = self.center_crop(self.cover(f))
-            yield f
+        try:
+            for i in range(n):
+                want = max(0, min(int(min(a + i / self.FPS * speed, max(0.0, cdur - 0.05)) * fps), nf - 1))
+                if frame is None or want - idx > 90:
+                    cap.set(cv2.CAP_PROP_POS_FRAMES, max(0, want)); idx = want - 1
+                while idx < want:
+                    ok, f = cap.read()
+                    if not ok:
+                        break
+                    frame, idx = f, idx + 1
+                if frame is None:
+                    ok, f = cap.read()
+                    frame = f if ok and f is not None else np.zeros((self.H, self.W, 3), np.uint8)
+                f = frame
+                if f.shape[1] != self.W or f.shape[0] != self.H:
+                    f = self.center_crop(self.cover(f))
+                yield f
+        finally:
+            cap.release()
 
     def source(self, s, n, k):
         kind, ref = s["src"].split(":", 1)
@@ -124,8 +135,11 @@ class Renderer:
             if path.lower().endswith((".mp4", ".mov", ".webm", ".mkv")):
                 return self.video(path, n)
             return self.photo(imread(path), n, k, s["treatment"] or "in")
-        folder = {"px": "pexels", "pb": "pixabay"}[kind]
-        return self.video(glob.glob(self.P.p("02_B-Roll", folder, f"{ref}_*.mp4"))[0], n)
+        folder = self.P.p("02_B-Roll", {"px": "pexels", "pb": "pixabay"}[kind])
+        hits = glob.glob(os.path.join(glob.escape(folder), f"{ref}_*.mp4"))
+        if not hits:
+            sys.exit(f"missing footage {s['src']} (shot {s['id']}): run `doc.py <prj> fetch`")
+        return self.video(hits[0], n)
 
     def hud(self):
         spec = self.P.cfg.get("hud")
@@ -142,6 +156,8 @@ class Renderer:
         F0, F1 = round(a * FPS), round(b * FPS)
         mix = self.P.p("07_Audio", "final_mix.wav")
         mix = mix if os.path.exists(mix) else self.P.p("07_Audio", "voice_only.wav")
+        if not picture_only and not os.path.exists(mix):
+            sys.exit("missing 07_Audio/final_mix.wav (and voice_only.wav): run `doc.py <prj> audio final` or `voicetrack` first")
         vin = ["-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-"]
         venc = ["-c:v", "libx264", "-preset", "medium", "-crf", str(self.P.cfg["render"]["crf"]), "-pix_fmt", "yuv420p", "-profile:v", "high"]
         if picture_only:
@@ -194,7 +210,7 @@ class Overlay:
         self.a, self.n = round(o["start"] * R.FPS), round(o["p"]["dur"] * R.FPS)
         skip = max(0, f0 - self.a)
         self.p = subprocess.Popen(["ffmpeg", "-v", "error", "-ss", f"{skip / R.FPS:.4f}", "-i", ov_file(R.OVD, o),
-                                   "-f", "rawvideo", "-pix_fmt", "bgra", "-"], stdout=subprocess.PIPE)
+                                   "-s", f"{self.W}x{self.H}", "-f", "rawvideo", "-pix_fmt", "bgra", "-"], stdout=subprocess.PIPE)
 
     def blend(self, frame):
         W, H = self.W, self.H
@@ -212,7 +228,7 @@ class Overlay:
         return frame
 
     def close(self):
-        self.p.stdout.close(); self.p.kill()
+        self.p.stdout.close(); self.p.kill(); self.p.wait()
 
 
 def run(P, args):

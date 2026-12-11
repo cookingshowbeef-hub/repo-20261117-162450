@@ -33,11 +33,30 @@ const opacityChain = (el) => {
     const cs = getComputedStyle(e);
     o *= parseFloat(cs.opacity || '1');
     if (cs.visibility === 'hidden' || cs.display === 'none') return 0;
+    if (e.namespaceURI === 'http://www.w3.org/2000/svg') {
+      const fill = cs.fill || e.getAttribute('fill') || '';
+      const fo = parseFloat(cs.fillOpacity || e.getAttribute('fill-opacity') || '1');
+      if ((fill === 'none' || fill === 'transparent' || fo < 0.05) && (!cs.stroke || cs.stroke === 'none')) return 0;
+    }
     if (o < 0.05) return o;
   }
   return o;
 };
 
+const clippedByAncestor = (el, b) => {
+  for (let p = el.parentElement; p && p !== document.body && p.nodeType === 1; p = p.parentElement) {
+    const cs = getComputedStyle(p);
+    if (/(hidden|clip)/.test(`${cs.overflow} ${cs.overflowX} ${cs.overflowY}`)) {
+      const pr = p.getBoundingClientRect();
+      if (pr.width > 0 && pr.height > 0 && (b.left < pr.left - 2 || b.right > pr.right + 2 || b.top < pr.top - 2 || b.bottom > pr.bottom + 2)) {
+        return pr;
+      }
+    }
+  }
+  return null;
+};
+
+const ZERO_WIDTH_OR_MARK = /^[\u00AD\u0300-\u036F\u200B-\u200D\uFEFF]$/;
 const GENERIC = new Set(['serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui']);
 export const probe = (safe = 0.05) => {
   const seen = new Set();
@@ -54,13 +73,15 @@ export const probe = (safe = 0.05) => {
     r.selectNodeContents(n);
     for (const b of r.getClientRects()) {
       if (b.width < 1) continue;
+      const anc = clippedByAncestor(el, b);
       if (b.left < -1 || b.right > W + 1 || b.top < -1 || b.bottom > H + 1) say(`TEXT_CLIPPED "${txt.slice(0, 40)}" box ${Math.round(b.left)}..${Math.round(b.right)} x ${Math.round(b.top)}..${Math.round(b.bottom)}`);
+      else if (anc) say(`TEXT_CLIPPED "${txt.slice(0, 40)}" clipped by overflow container ${Math.round(anc.left)}..${Math.round(anc.right)}`);
       else if (b.left < W * safe || b.right > W * (1 - safe) || b.top < H * safe || b.bottom > H * (1 - safe)) say(`SAFE_AREA "${txt.slice(0, 40)}"`);
     }
     const first = getComputedStyle(el).fontFamily.split(',')[0].trim().replace(/^["']|["']$/g, '');
     if (first && !GENERIC.has(first)) {
       if (!fams.has(first)) fams.set(first, new Set());
-      for (const ch of txt) if (ch.charCodeAt(0) > 127 && !/\s/.test(ch)) fams.get(first).add(ch);
+      for (const ch of txt) if (ch.charCodeAt(0) > 127 && !/\s/.test(ch) && !ZERO_WIDTH_OR_MARK.test(ch)) fams.get(first).add(ch);
     }
   }
   for (const [f, chars] of fams) {

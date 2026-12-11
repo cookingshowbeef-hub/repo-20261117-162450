@@ -193,7 +193,22 @@ class Edit:
 
     def focus(self, ref, z=1.65):
         """busiest window of the photo for a detail move (fine-detail energy), as (cx, cy) in 0..1 of the cover-fitted frame."""
-        img = cv2.imdecode(np.fromfile(self.photo_path(ref), np.uint8), cv2.IMREAD_COLOR)
+        p = os.path.abspath(self.photo_path(ref))
+        if not os.path.isfile(p):
+            return [0.5, 0.5]
+        st = os.stat(p)
+        ckey = f"{p}|{round(st.st_mtime, 3)}|{st.st_size}|{z}"
+        cfile = os.path.join(os.path.expanduser("~"), ".docpipe", "cache", "focus_cache.json")
+        if not hasattr(self, "_focus_mem"):
+            try:
+                self._focus_mem = json.load(open(cfile, encoding="utf-8")) if os.path.exists(cfile) else {}
+            except Exception:
+                self._focus_mem = {}
+        if ckey in self._focus_mem:
+            return list(self._focus_mem[ckey])
+        img = cv2.imdecode(np.fromfile(p, np.uint8), cv2.IMREAD_COLOR)
+        if img is None or img.shape[0] <= 0 or img.shape[1] <= 0:
+            return [0.5, 0.5]
         s = max(1920 / img.shape[1], 1080 / img.shape[0])
         img = cv2.resize(img, (round(img.shape[1] * s), round(img.shape[0] * s)), interpolation=cv2.INTER_AREA)
         oy, ox = (img.shape[0] - 1080) // 2, (img.shape[1] - 1920) // 2
@@ -206,7 +221,16 @@ class Edit:
                 v = e[cy - wh // 2:cy + wh // 2, cx - ww // 2:cx + ww // 2].mean()
                 if v > best:
                     best, bc = v, (cx / 1920, cy / 1080)
-        return [round(bc[0], 3), round(bc[1], 3)]
+        res = [round(bc[0], 3), round(bc[1], 3)]
+        self._focus_mem[ckey] = res
+        try:
+            os.makedirs(os.path.dirname(cfile), exist_ok=True)
+            tmp = f"{cfile}.{os.getpid()}.tmp"
+            json.dump(self._focus_mem, open(tmp, "w", encoding="utf-8"))
+            os.replace(tmp, cfile)
+        except OSError:
+            pass
+        return res
 
     # ------------------------------------------------------------ cuts
     def cut_near(self, prev, left, hi):
@@ -220,9 +244,11 @@ class Edit:
 
     def full_windows(self):
         from .resolve import overlay_coverage
+        from .gfxplan import routing_mode
         O = self.P.load_out("overlays.json")
         self.OVS = O
         E = self.E
+        v3 = routing_mode(self.P) == "v3"
         by_id, cov_cache, n_missing = overlay_coverage(
             self.P, O,
             fps=E.get("opaque_fps", 4),
@@ -237,8 +263,9 @@ class Edit:
             meta = dict((o.get("p") or {}).get("v3") or {}, **(o.get("meta") or {}))
             pm, baked = meta.get("presentation_mode"), meta.get("plate") == "baked"
             # a full_kinds graphic (map...) declared as living in the shot keeps its footage: only its alpha decides
-            in_shot = pm in ("overlay", "footage-integrated", "partial", "hybrid") and not baked
-            if o["kind"] in E["full_kinds"] and not in_shot:
+            in_shot = pm in ("overlay", "footage-integrated", "partial", "inset", "split", "hybrid") and not baked
+            is_full = o["kind"] in E["full_kinds"] and not in_shot
+            if is_full and not (v3 and spans == []):
                 raw.append([o["start"], o["end"]])
                 self.OPAQUE[o["id"]] = o["end"] - o["start"]
             if spans is not None:

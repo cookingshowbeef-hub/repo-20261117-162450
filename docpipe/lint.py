@@ -13,7 +13,7 @@ from . import timeline, overlays, edit
 from .ctx import BGM_VAULT, tc
 from .gfxplan import routing_mode
 
-KEEP = re.compile(r"ERROR|warning|^\s*!|unfilled|not in the transcript|missing|overlaps", re.I)
+KEEP = re.compile(r"ERROR|warning|^\s*!|unfilled|not in the transcript|missing|overlaps|NEEDS_DESIGN", re.I)
 VAULT = BGM_VAULT                                     # DOCPIPE_BGM in ~/.docpipe/settings.env
 
 
@@ -50,7 +50,8 @@ def media(P):
     for s in sorted(codes):
         kind, ref = s.split(":", 1)
         if kind in ("px", "pb"):
-            if not glob.glob(P.p("02_B-Roll", {"px": "pexels", "pb": "pixabay"}[kind], f"{ref}_*.mp4")):
+            bdir = P.p("02_B-Roll", {"px": "pexels", "pb": "pixabay"}[kind])
+            if not glob.glob(os.path.join(glob.escape(bdir), f"{ref}_*.mp4")):
                 errs.append(f"{s} not downloaded (doc.py <prj> fetch)")
         elif kind == "lk":
             try:
@@ -69,10 +70,20 @@ def media(P):
     except Exception as e:
         return errs + [f"audio_spec.py: {type(e).__name__}: {e}"]
     if spec is not None:
-        have = {f for _, _, fs in os.walk(VAULT) for f in fs} | set(os.listdir(P.p("07_Audio", "music")) if os.path.isdir(P.p("07_Audio", "music")) else [])
+        from .audio import catalog
+        lib_have = set(catalog(P.cfg.get("audio", {}).get("library")))
+        have = lib_have | ({f for _, _, fs in os.walk(VAULT) for f in fs} if os.path.isdir(VAULT) else set()) | set(os.listdir(P.p("07_Audio", "music")) if os.path.isdir(P.p("07_Audio", "music")) else [])
         for m in getattr(spec, "MUSIC", []):
             if m[1] not in have:
                 errs.append(f"music {m[0]}: {m[1]} is neither in 07_Audio/music nor in the BGM library")
+        sfx_have = lib_have | set(os.listdir(P.p("07_Audio", "sfx")) if os.path.isdir(P.p("07_Audio", "sfx")) else [])
+        for x in getattr(spec, "SFX", []):
+            f = x[0]
+            if str(f).startswith("fs:"):
+                if not os.path.exists(P.p("07_Audio", "freesound", f"{f[3:]}.mp3")):
+                    errs.append(f"sfx {f}: 07_Audio/freesound/{f[3:]}.mp3 missing")
+            elif sfx_have and f not in sfx_have:
+                errs.append(f"sfx {f}: neither in 07_Audio/sfx nor in SFX_Vault")
     return errs
 
 
@@ -128,7 +139,7 @@ def run(P, args):
     n_err = n_warn = n_rev = 0
     v3 = routing_mode(P) == "v3"
     try:
-        for name, fn in (("timeline", timeline.run), ("overlays", overlays.run), ("edit", edit.run)):
+        for name, fn in (("timeline", timeline.run), ("overlays", lambda P, a: overlays.run(P, a, save_on_error=True)), ("edit", edit.run)):
             need = {"overlays": "timeline.json", "edit": "overlays.json"}.get(name)
             if need and not os.path.exists(os.path.join(tmp, need)):
                 print(f"{name:9} skipped (no {need})"); continue

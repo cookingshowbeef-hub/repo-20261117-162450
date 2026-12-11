@@ -13,7 +13,7 @@ Permissions are not widened: reads and edits only inside the project folder and 
 acceptEdits), Bash only for this job's doc.py job/runjob; anything else is denied (no prompt in -p).
 input-eq = input + cache write x1.25 + cache read x0.1 + output x5 (as in docs/system/SYSTEM_STATUS.md).
 """
-import argparse, json, os, re, subprocess, sys, time
+import argparse, json, os, re, shutil, subprocess, sys, time
 
 ENGINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ENGINE)
@@ -92,7 +92,8 @@ def brief(P, gid, job, task, rounds):
               "## Quality contract (manifest \"quality\"; the gate is the engine's)", quality_lines(job.get("quality") or {}), "",
               "## Motion techniques for this graphic", json.dumps(techniques(eng), ensure_ascii=False, indent=0), "",
               "## How to run",
-              f"- render + verify + QA + sheet: `python \"{os.path.join(ENGINE, 'doc.py')}\" \"{P.root}\" runjob {gid}`"
+              f"- fast design & QA check (~4s, cached bundle + real B-roll composite + styleframe): `python \"{os.path.join(ENGINE, 'doc.py')}\" \"{P.root}\" checkgfx {gid}`",
+              f"- full render + verify + QA + sheet: `python \"{os.path.join(ENGINE, 'doc.py')}\" \"{P.root}\" runjob {gid}`"
               " (blocks until done; never poll; it skips what is already done for the same inputs and writes .vN on change)",
               f"- if you change creative decisions, edit 06_Graphics/jobs/{gid}.creative.json, then "
               f"`python \"{os.path.join(ENGINE, 'doc.py')}\" \"{P.root}\" job {gid}` (locked cues stay)",
@@ -144,7 +145,8 @@ def main(argv=None):
     a.add_argument("--profile", choices=("lean", "full"), default="lean")
     a.add_argument("--resume"); a.add_argument("--dry", action="store_true")
     o = a.parse_args(argv)
-    P = ctx.Project(o.prj)
+    from doc import find as find_prj
+    P = ctx.Project(find_prj(o.prj))
     task = open(o.task_file, encoding="utf-8").read() if o.task_file else o.task
     if not task and not o.resume:
         sys.exit("--task or --task-file needed")
@@ -157,12 +159,17 @@ def main(argv=None):
     prompt = (f"Continue the graphics job {o.gid}; the brief is {bp}." if o.resume else
               f"Do the graphics job described in {bp}. Read the brief first.")
     doc = os.path.join(ENGINE, "doc.py")
-    cmd = ["claude", "-p", prompt, "--model", o.model, "--output-format", "stream-json", "--verbose",
+    claude_bin = shutil.which("claude") or "claude"
+    cmd = [claude_bin, "-p", prompt, "--model", o.model, "--output-format", "stream-json", "--verbose",
            "--max-budget-usd", str(o.budget), "--permission-mode", "acceptEdits",
            "--add-dir", os.path.dirname(skill_file(job["engine"]["skill"]["primary"]) or SKILLS),
-           "--allowedTools", f'Bash(python "{doc}" "{P.root}" runjob {o.gid}*)',
+           "--allowedTools", f'Bash(python "{doc}" "{P.root}" checkgfx {o.gid}*)',
+           f'Bash(python "{doc}" "{P.root}" runjob {o.gid}*)',
            f'Bash(python "{doc}" "{P.root}" job {o.gid}*)']
     if o.profile == "lean":
+        if not os.path.isfile(MCP_EMPTY):
+            os.makedirs(os.path.dirname(MCP_EMPTY), exist_ok=True)
+            json.dump({"mcpServers": {}}, open(MCP_EMPTY, "w", encoding="utf-8"))
         cmd += ["--strict-mcp-config", "--mcp-config", MCP_EMPTY, "--tools", LEAN_TOOLS, "--disable-slash-commands"]
     if o.resume:
         cmd += ["--resume", o.resume]
@@ -189,11 +196,18 @@ def main(argv=None):
 
 def worker_json(text):
     """the worker's final JSON (whole, never cut); None when it answered something else"""
-    m = re.search(r"\{.*\}", text or "", re.S)
-    try:
-        return json.loads(m.group(0)) if m else None
-    except ValueError:
+    if not text:
         return None
+    dec = json.JSONDecoder()
+    last = None
+    for m in re.finditer(r"\{", text):
+        try:
+            obj, _ = dec.raw_decode(text[m.start():])
+            if isinstance(obj, dict):
+                last = obj
+        except ValueError:
+            continue
+    return last
 
 
 def director_result(P, gid, s, log_json):

@@ -25,6 +25,12 @@ def run(P, args):
     gl, gb = T["gap_line"], T["gap_block"]
     t, lines, blocks, acts, prev = 0.0, [], [], [], None
     G = groups(P)
+    if not G or any(act is None for act, _ in G):
+        if not any(act is not None for act, _ in G):
+            sys.exit(f"no '## ' heading in {P.cfg['template']} matched acts_regex {P.cfg['acts_regex']!r}")
+    unknown = sorted({i for _, ids in G for i in ids if i not in NARR})
+    if unknown:
+        sys.exit(f"unknown voice line id(s) in {P.cfg['template']} (not in narration.json): {unknown[:15]}")
     for k, (act, ids) in enumerate(G):
         if act != prev:
             if prev is not None:
@@ -43,7 +49,8 @@ def run(P, args):
             t += d + T["hold_after"].get(i, 0) + gl
         blocks.append(dict(id=f"K{k:02d}", act=act, start=round(b0, 3), end=round(t - gl, 3), lines=ids))
     t += T["end_text"]
-    acts[-1]["end"] = round(t, 3)
+    if acts:
+        acts[-1]["end"] = round(t, 3)
     used = [i for _, ids in G for i in ids]
     missing, dup = [i for i in NARR if i not in used], sorted({i for i in used if used.count(i) > 1})
     if missing or dup:
@@ -60,7 +67,11 @@ def script(P, args):
     NARR = P.load("01_Voice", "narration.json")
     L = {p["id"]: p for p in NARR}
     TL = P.timeline()
-    s = open(os.path.join(P.code, P.cfg["template"]), encoding="utf-8").read()
+    raw = open(os.path.join(P.code, P.cfg["template"]), encoding="utf-8").read()
+    s = re.sub(r"<!--.*?-->", "", raw.split("## PRODUCTION NOTES")[0], flags=re.S)
+    unknown = [i for m in VO.finditer(s) for i in m.group(1).split() if i not in L]
+    if unknown:
+        sys.exit(f"unknown voice line id(s) in {P.cfg['template']}: {unknown[:15]}")
     s = VO.sub(lambda m: "**V.O.:**\n" + "\n>\n".join(f"> {L[i]['text']}  `[{i}]`" for i in m.group(1).split()), s)
     span = {}
     for l in TL["lines"]:

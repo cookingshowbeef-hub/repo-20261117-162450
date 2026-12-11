@@ -6,7 +6,7 @@ Appends {label, seconds, peak_rss_mb, peak_procs, exit, cmd} to log.jsonl and pr
 (the sum of RSS over the tree), so very short spikes can be missed: it is a comparison between engines, not an exact figure.
 Needs psutil.
 """
-import json, subprocess, sys, time
+import json, shutil, subprocess, sys, time
 
 import psutil
 
@@ -29,7 +29,10 @@ def main(a):
     sys.stdout.reconfigure(encoding="utf-8")
     if "--" not in a or len(a) < 4:
         sys.exit(__doc__)
-    label, log, cmd = a[0], a[1], a[a.index("--") + 1:]
+    label, log, cmd = a[0], a[1], list(a[a.index("--") + 1:])
+    if not cmd:
+        sys.exit(__doc__)
+    cmd[0] = shutil.which(cmd[0]) or cmd[0]
     t0 = time.time()
     proc = subprocess.Popen(cmd)
     ps = psutil.Process(proc.pid)

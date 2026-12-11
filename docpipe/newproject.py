@@ -106,9 +106,11 @@ def create(active, *args):
             script_note = f"script {os.path.basename(script)} -> 04_Scripts_Code/SCRIPT_SOURCE{ext}: Claude turns it into Narration.md"
     slug = name.rsplit(" - ", 1)[-1] if " - " in name else re.sub(r"\W+", "_", title.lower())
     cfg_p = os.path.join(code, "film.json")
-    s = (open(cfg_p, encoding="utf-8").read().replace('"FILM TITLE"', json.dumps(title)).replace('"film_1080p.mp4"', json.dumps(f"{slug}_1080p.mp4"))
-         .replace('"style": "netflix-cold"', json.dumps({"style": style_val})[1:-1]))
-    open(cfg_p, "w", encoding="utf-8").write(s)
+    cfg_d = json.load(open(cfg_p, encoding="utf-8"))
+    cfg_d["title"] = title
+    cfg_d["output"] = f"{slug}_1080p.mp4"
+    cfg_d["style"] = style_val
+    json.dump(cfg_d, open(cfg_p, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     for f in ("script_template.md", "overlay_spec.py") + (() if script else ("Narration.md",)):
         p = os.path.join(code, f)
         s = open(p, encoding="utf-8").read()
@@ -122,6 +124,10 @@ def create(active, *args):
         print("  ! no Remotion node_modules: run  npm install  in templates/remotion  (or set DOC_NODE_MODULES), then make this project again")
     else:
         subprocess.run(["cmd", "/c", "mklink", "/J", os.path.join(rem, "node_modules"), NODE_MODULES], check=True, capture_output=True)
+    # neutral placeholder so a new film without Art Direction never inherits netflix-cold palette; write_gfx replaces it once ready
+    json.dump({"palette": {}, "fonts": {}, "design": {}, "motion": {}, "status": "pending_art_direction",
+               "_note": "written by doc.py gfx once Art Direction (gfx_skills.json) or a preset style is ready"},
+              open(os.path.join(rem, "src", "style.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     if card:                                   # voice, budget, PHIEU_PHIM.md, the first HANDOVER.md
         from .intake import apply
         apply(root, card)

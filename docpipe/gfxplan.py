@@ -76,6 +76,14 @@ def check_meta(P, gfx, kind, meta):
             bad.append(f"GFX{gfx} {kind}: asset {a} missing in 06_Graphics/remotion/public (tools/geo_assets.py use ...)")
     if meta.get("design_level") in (3, 4) and not os.path.exists(os.path.join(P.code, "heroes", f"G{gfx:02d}.md")):
         bad.append(f"GFX{gfx} {kind}: design_level {meta['design_level']} needs its spec 04_Scripts_Code/heroes/G{gfx:02d}.md before code")
+    if "animation_beats" in meta:
+        ab = meta["animation_beats"]
+        if not isinstance(ab, dict):
+            bad.append(f"GFX{gfx} {kind}: animation_beats must be a dict {{name: 'line_id:phrase'}}, got {type(ab).__name__}")
+        else:
+            for bk, bv in ab.items():
+                if not isinstance(bk, str) or not isinstance(bv, str) or (":" not in bv and not bv.startswith(("@", "^"))):
+                    bad.append(f"GFX{gfx} {kind}: animation_beats[{bk!r}]={bv!r} must be a beat string ('line_id:phrase', '@line_id', or '^line_id')")
     return bad
 
 
@@ -237,25 +245,44 @@ def routing_mode(P):
 
 def custom_kinds(P):
     """kinds the film's own src/custom components draw (FILM_EXTRA)."""
+    import glob as _glob
     out = set()
-    for f in sorted(__import__("glob").glob(P.p("06_Graphics", "remotion", "src", "custom", "*.js*"))):
-        if ".bak" in f:
+    cdir = P.p("06_Graphics", "remotion", "src", "custom")
+    for f in sorted(_glob.glob(os.path.join(_glob.escape(cdir), "*.js*"))):
+        bn = os.path.basename(f)
+        if bn.endswith(".bak") or ".bak_" in bn or ".orig" in bn:
             continue
         for m in re.finditer(r"export const \w+\s*=\s*\{([^}]*)\}", open(f, encoding="utf-8").read()):
-            out |= {k for k in re.findall(r"(\w+)\s*:", m.group(1))}
+            out |= {hit.group(1) for hit in re.finditer(r"['\"]?([\w-]+)['\"]?\s*:\s*(?:[A-Z]\w*|(?:\([^)]*\)|[A-Za-z_]\w*)\s*=>|function\b)", m.group(1))}
     return out
 
 
 def level_of(P, gfx, kind, meta, p):
-    """(L1-L4, why) from the graphic's content role. The meta's design_level wins; else purpose, kind, screen use."""
+    """(L1-L4, why) from the graphic's content role. The meta's design_level wins; else purpose, kind, screen use.
+    In V3 films, design_level / per_graphic.level cannot lower below the floor (heroes/Gxx.md level, or L3 for SCIENTIFIC / full_kinds)."""
     meta = meta or {}
+    v3 = routing_mode(P) == "v3"
+    hero = P.p("04_Scripts_Code", "heroes", f"G{gfx:02d}.md")
+    floor_lvl, floor_why = 0, None
+    if v3:
+        if os.path.exists(hero):
+            txt = open(hero, encoding="utf-8").read().lower()
+            floor_lvl = 4 if re.search(r"\b(level|cấp)\s*:?\s*(4|l4)\b|\bhero\b.*\bl4\b", txt) else 3
+            floor_why = "hero spec heroes/" + os.path.basename(hero)
+        elif kind in SCIENTIFIC or kind in (P.cfg.get("edit", {}).get("full_kinds") or []):
+            floor_lvl, floor_why = 3, f"explanatory kind {kind}"
     if meta.get("design_level") in (1, 2, 3, 4):
-        return meta["design_level"], "meta design_level"
+        lvl = meta["design_level"]
+        if v3 and lvl < floor_lvl:
+            return floor_lvl, f"{floor_why} (meta design_level={lvl} cannot lower below L{floor_lvl})"
+        return lvl, "meta design_level"
     skills = _read_json(P.p("04_Scripts_Code", "gfx_skills.json"))
     per = ((skills or {}).get("per_graphic") or {}).get(f"G{gfx:02d}", {})
     if per.get("level") in (1, 2, 3, 4):
-        return per["level"], "gfx_skills.json per_graphic level"
-    hero = P.p("04_Scripts_Code", "heroes", f"G{gfx:02d}.md")
+        lvl = per["level"]
+        if v3 and lvl < floor_lvl:
+            return floor_lvl, f"{floor_why} (gfx_skills per_graphic level={lvl} cannot lower below L{floor_lvl})"
+        return lvl, "gfx_skills.json per_graphic level"
     if os.path.exists(hero):
         txt = open(hero, encoding="utf-8").read().lower()
         return (4 if re.search(r"\b(level|cấp)\s*:?\s*(4|l4)\b|\bhero\b.*\bl4\b", txt) else 3), "hero spec heroes/" + os.path.basename(hero)
@@ -389,8 +416,9 @@ def role_of(o):
 
 def beats_of(o):
     """(sorted beat times inside the graphic, longest stretch without a new beat) in seconds."""
-    dur = o["end"] - o["start"]
-    named = [t for t in ((o.get("meta") or {}).get("animation_beats") or {}).values() if isinstance(t, (int, float))]
+    dur = max(0.0, o["end"] - o["start"])
+    ab = (o.get("meta") or {}).get("animation_beats")
+    named = [t for t in (ab.values() if isinstance(ab, dict) else ()) if isinstance(t, (int, float))]
     ts = sorted({round(t, 2) for t in list((o.get("p") or {}).get("at") or []) + named if -0.01 <= t < dur})
     edge = [0.0] + ts + [dur]
     return ts, round(max(b - a for a, b in zip(edge, edge[1:])), 1)
@@ -443,6 +471,25 @@ def _look(o):
     return f"{r['family']}/{r['layout_variant']}" if r.get("engine") == "family" else o["kind"]
 
 
+def _union_s(spans, lo=0.0, hi=None):
+    clipped = []
+    for a, b in spans:
+        s = max(lo, a)
+        e = min(hi, b) if hi is not None else b
+        if e > s:
+            clipped.append((s, e))
+    if not clipped:
+        return 0.0
+    clipped.sort()
+    merged = [list(clipped[0])]
+    for s, e in clipped[1:]:
+        if s <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], e)
+        else:
+            merged.append([s, e])
+    return sum(e - s for s, e in merged)
+
+
 def film_review(P, overlays, cov=None):
     """(summary line, [points]) of the whole film's graphics for the director. cov = coverage.json "summary" of the edit.
     Counts and times only: whether two compositions look alike or a subject is hidden is judged on the pictures."""
@@ -451,29 +498,39 @@ def film_review(P, overlays, cov=None):
         return "no graphics: the footage tells it", []
     film = P.timeline()["end"] or 1.0
     cov = cov or {}
+    old_cov = bool(cov) and "opaque_s" not in cov and bool(cov.get("total_s") or cov.get("long_windows"))
     opq = cov.get("opaque_s") or {}
-    dur = lambda o: o["end"] - o["start"]
-    total = sum(map(dur, overlays))
-    opaque = sum(min(opq.get(o["id"], 0.0), dur(o)) for o in overlays)
-    baked = sum(min(opq.get(o["id"], 0.0), dur(o)) for o in overlays if (o.get("meta") or {}).get("plate") == "baked")
+    dur = lambda o: max(0.0, o["end"] - o["start"])
+    total = _union_s([(o["start"], o["end"]) for o in overlays], 0.0, film)
+    opq_spans = [(o["start"], min(o["end"], o["start"] + opq[o["id"]])) for o in overlays if opq.get(o["id"], 0.0) > 0]
+    baked_spans = [(o["start"], min(o["end"], o["start"] + opq[o["id"]])) for o in overlays
+                   if opq.get(o["id"], 0.0) > 0 and (o.get("meta") or {}).get("plate") == "baked"]
+    opaque = min(total, _union_s(opq_spans, 0.0, film))
+    baked = min(opaque, _union_s(baked_spans, 0.0, film))
     content = [o for o in overlays if o["kind"] not in IDENTITY]
     modes = {}
     for o in content:
         k = MODE_NAME.get((o.get("meta") or {}).get("presentation_mode"), "mode not stated")
         modes[k] = modes.get(k, 0) + 1
     m1 = lambda s: f"{s / 60:.1f} min ({100 * s / film:.0f}%)"
-    line = (f"graphics {m1(total)}: see-through {m1(total - opaque)}, opaque {m1(opaque)}"
-            + (f" of which footage baked in {m1(baked)}" if baked else "") + f"; no graphic {m1(max(0.0, film - total))}; "
-            + ", ".join(f"{v} {k}" for k, v in sorted(modes.items(), key=lambda x: -x[1])))
+    mode_str = ", ".join(f"{v} {k}" for k, v in sorted(modes.items(), key=lambda x: -x[1]))
+    if old_cov:
+        line = (f"graphics {m1(total)} (opacity not measured per graphic, run build); no graphic {m1(max(0.0, film - total))}"
+                + (f"; {mode_str}" if mode_str else ""))
+    else:
+        line = (f"graphics {m1(total)}: see-through {m1(max(0.0, total - opaque))}, opaque {m1(opaque)}"
+                + (f" of which footage baked in {m1(baked)}" if baked else "") + f"; no graphic {m1(max(0.0, film - total))}"
+                + (f"; {mode_str}" if mode_str else ""))
     if cov.get("estimated"):
         line += f" (opacity estimated for {cov['estimated']} without a render)"
     pts = []
     by = {o["id"]: o for o in overlays}
     win = []
     for ws, we, d in cov.get("long_windows") or []:
-        inside = [o for o in overlays if o["end"] > ws and o["start"] < we and o["id"] in opq]
+        inside = [o for o in overlays if o["end"] > ws and o["start"] < we and (old_cov or o["id"] in opq)]
         bk = [o["id"] for o in inside if (o.get("meta") or {}).get("plate") == "baked"]
-        win.append(f"{tc(ws)} {d:.0f} s ({', '.join(o['id'] for o in inside)}" + (f"; footage baked in: {', '.join(bk)}" if bk else "") + ")")
+        ids_str = ", ".join(o["id"] for o in inside) if inside else "opacity not measured per graphic, run build"
+        win.append(f"{tc(ws)} {d:.0f} s ({ids_str}" + (f"; footage baked in: {', '.join(bk)}" if bk else "") + ")")
     if win:
         pts.append(f"{len(win)} opaque stretches over {LONG:.0f} s - can the footage come back in between? " + "; ".join(win[:10])
                    + (f"; +{len(win) - 10}" if len(win) > 10 else ""))

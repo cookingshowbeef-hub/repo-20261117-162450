@@ -7,7 +7,9 @@ import {AbsoluteFill, interpolate, useCurrentFrame} from 'remotion';
 import {PAL, OUT, INOUT, RISE, em, SH, GRAIN_K, SCRIM, SANS} from '../style';
 
 export const FPS = 30;
-export const k = (t, a, b, from = 0, to = 1, e = OUT) => interpolate(t, [a, b], [from, to], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: e});
+export const k = (t, a, b, from = 0, to = 1, e = OUT) => (
+  b <= a ? (t >= b ? to : from) : interpolate(t, [a, b], [from, to], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: e})
+);
 export const useT = () => useCurrentFrame() / FPS;
 export const fadeOut = (t, dur, len = 0.6) => 1 - k(t, dur - len, dur, 0, 1, INOUT);
 

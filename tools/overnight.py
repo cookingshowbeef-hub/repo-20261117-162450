@@ -277,14 +277,18 @@ def claude(film, project, stage, prompt, sid, resume, logfile):
             subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True)
             raise
     raw = open(logfile, encoding="utf-8", errors="replace").read()
-    try:
-        j = json.loads(raw[raw.index("{"):])
-        text = str(j.get("result") or j.get("error") or j.get("subtype") or "")
-        if j.get("is_error") and not text:
-            text = "error " + str(j.get("subtype"))
-        return code, text
-    except ValueError:
-        return code, raw[-2000:]
+    dec = json.JSONDecoder()
+    for m in reversed(list(re.finditer(r"\{", raw))):
+        try:
+            j, _ = dec.raw_decode(raw[m.start():])
+            if isinstance(j, dict) and any(k in j for k in ("result", "error", "subtype", "is_error")):
+                text = str(j.get("result") or j.get("error") or j.get("subtype") or "")
+                if j.get("is_error") and not text:
+                    text = "error " + str(j.get("subtype"))
+                return code, text
+        except ValueError:
+            continue
+    return code, raw[-2000:]
 
 
 def run_stage(film, project, stage, st, queue_dir):
@@ -418,11 +422,12 @@ def create_project(film, queue_dir):
 def lock(queue_dir):
     p = os.path.join(queue_dir, ".running")
     if os.path.exists(p):
-        pid = open(p).read().strip()
-        alive = pid and pid in subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True).stdout
+        pid = open(p, encoding="utf-8").read().strip()
+        out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"], capture_output=True, text=True).stdout if pid.isdigit() else ""
+        alive = bool(pid and f',"{pid}",' in out)
         if alive:
             sys.exit(f"overnight đang chạy (PID {pid}); xóa {p} nếu chắc là không")
-    open(p, "w").write(str(os.getpid()))
+    open(p, "w", encoding="utf-8").write(str(os.getpid()))
     return p
 
 

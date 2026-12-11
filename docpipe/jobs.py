@@ -23,7 +23,8 @@ tools/gfx_qa.py check) -> sheet (gfx_qa.py sheet) -> preview (gfx_qa.py proxy, o
 a changed input (composition source and its local imports, assets, fonts, style, word cues, duration, props, render settings,
 engine version) renders a new .vN (the old files stay). Logs go to 06_Graphics/jobs/logs/, never to the console.
 """
-import fnmatch, glob, hashlib, json, os, re, subprocess, sys, time
+import fnmatch, glob, hashlib, json, os, re, shutil, subprocess, sys, tempfile, time
+from concurrent.futures import ThreadPoolExecutor
 
 from .ctx import DOC_ROOT, setting
 from . import gfx_engines
@@ -93,9 +94,17 @@ norm = lambda s: re.sub(r"[^\w']+", " ", s.lower()).split()
 def find(words, phrase, nth=1):
     """index range (i, j) of the nth occurrence of `phrase` in the narration words, or None."""
     want = norm(phrase)
+    if not want:
+        return None
     toks = [norm(w)[0] if norm(w) else "" for w, _, _ in words]
-    hits = [i for i in range(len(toks) - len(want) + 1) if want and toks[i:i + len(want)] == want]
-    return (hits[nth - 1], hits[nth - 1] + len(want) - 1) if len(hits) >= nth else None
+    hits = [i for i in range(len(toks) - len(want) + 1) if toks[i:i + len(want)] == want]
+    if len(hits) >= nth:
+        return (hits[nth - 1], hits[nth - 1] + len(want) - 1)
+    # Fallback for hyphenated / decimal / comma-joined Whisper words ("cross-section", "3.5", "1,200")
+    flat = [(t, idx) for idx, (w, _, _) in enumerate(words) for t in norm(w)]
+    ftoks = [t for t, _ in flat]
+    fhits = [i for i in range(len(ftoks) - len(want) + 1) if ftoks[i:i + len(want)] == want]
+    return (flat[fhits[nth - 1]][1], flat[fhits[nth - 1] + len(want) - 1][1]) if len(fhits) >= nth else None
 
 
 def cue(words, phrase):
@@ -122,7 +131,10 @@ def resolve_cue(words, c):
         if anchor == "end":
             t = words[j][2]
         elif anchor == "word":
-            k = next((k for k in range(i, j + 1) if norm(words[k][0])[:1] == norm(c.get("word", ""))[:1]), None)
+            want_w = norm(c.get("word", ""))
+            k = next((k for k in range(i, j + 1) if norm(words[k][0])[:1] == want_w[:1]), None)
+            if k is None and want_w:
+                k = next((k for k in range(i, j + 1) if any(t in norm(words[k][0]) for t in want_w)), None)
             t = words[k][1] if k is not None else None
             if k is None:
                 det["error"] = f"word {c.get('word')!r} is not in the phrase"
@@ -138,27 +150,31 @@ def resolve_cue(words, c):
     return label, t, det
 
 
-def component(rem, kind):
+def component(rem, kind, family=None):
     """(level, entry source file) of the component that draws `kind`: the film's src/custom first (they win), then the
-    V3 families registry (directly or through gfxplan.KIND_FAMILY), then, for old films only, the legacy Film.jsx map."""
+    V3 families registry (directly or through gfxplan.KIND_FAMILY / route family), then, for old films only, Film.jsx."""
     src = os.path.join(rem, "src")
-    for f in sorted(glob.glob(os.path.join(src, "custom", "*.js*"))):
+    for f in sorted(glob.glob(os.path.join(glob.escape(src), "custom", "*.js*"))):
         if f.endswith(".bak") or ".bak_" in f:
             continue
         s = open(f, encoding="utf-8").read()
-        m = re.search(rf"\b{re.escape(kind)}\s*:\s*(\w+)", s)
+        exports = ",".join(re.findall(r"export const \w+\s*=\s*\{([^}]*)\}", s))
+        comp_pat = rf"['\"]?{re.escape(kind)}['\"]?\s*:\s*(?:([A-Z]\w*)|(?:\([^)]*\)|[A-Za-z_]\w*)\s*=>|(function)\b)"
+        m = re.search(comp_pat, exports) or re.search(rf"\b{re.escape(kind)}\s*:\s*(?:([A-Z]\w*)|(?:\([^)]*\)|[A-Za-z_]\w*)\s*=>|(function)\b)", s)
         if m:
             name = m.group(1)
-            imp = re.search(rf"import\s*\{{[^}}]*\b{name}\b[^}}]*\}}\s*from\s*'(\.[^']+)'|import\s+{name}\s+from\s*'(\.[^']+)'", s)
-            if imp:
-                return 3, resolve_import(os.path.dirname(f), imp.group(1) or imp.group(2))
+            if name:
+                imp = re.search(rf"import\s*\{{[^}}]*\b{name}\b[^}}]*\}}\s*from\s*['\"](\.[^'\"]+)['\"]|import\s+{name}\s+from\s*['\"](\.[^'\"]+)['\"]", s)
+                if imp:
+                    return 3, resolve_import(os.path.dirname(f), imp.group(1) or imp.group(2))
             return 3, f
     reg = _read(os.path.join(src, "families", "registry.json"), {})
+    fams = reg.get("families") or {}
     from .gfxplan import KIND_FAMILY                   # an old kind drawn by a family (stat -> words, end_text -> end ...)
-    fam = kind if kind in (reg.get("families") or {}) else KIND_FAMILY.get(kind, (None,))[0]
-    if fam in (reg.get("families") or {}):
+    fam = kind if kind in fams else (KIND_FAMILY.get(kind, (None,))[0] or (family if family in fams else None))
+    if fam in fams:
         f = os.path.join(src, "families", f"{fam}.jsx")
-        return reg["families"][fam].get("level", 2), f if os.path.exists(f) else os.path.join(src, "families", "index.js")
+        return fams[fam].get("level", 2), f if os.path.exists(f) else os.path.join(src, "families", "index.js")
     film = os.path.join(src, "Film.jsx")               # films made before V3 Native (compat) only: the V3 template has none
     if os.path.exists(film) and re.search(rf"\b{re.escape(kind)}\s*:", open(film, encoding="utf-8").read()):
         return 1, film
@@ -200,15 +216,17 @@ def assets(rem, entry, gid):
             missing.append(d + "/")
             continue
         found |= {f"{d}/{f}" for f in os.listdir(full) if os.path.isfile(os.path.join(full, f))}
-        # names written as plain strings next to the dynamic folder must exist there
-        for n in set(re.findall(r"""['"]([\w.\-]+\.(?:png|jpe?g|webp|svg))['"]""", s)):
+        # names written as plain strings next to the dynamic folder must exist there (exclude explicit staticFile literals)
+        lit_names = {os.path.basename(l) for l in lits}
+        for n in set(re.findall(r"""['"]([\w.\-]+\.(?:png|jpe?g|webp|svg))['"]""", s)) - lit_names:
             if not os.path.isfile(os.path.join(full, n)) and not any(os.path.isfile(os.path.join(pub, *x.split("/"), n)) for x in dirs):
                 missing.append(f"{d}/{n}")
     for l in lits:
         (found.add(l) if os.path.isfile(os.path.join(pub, *l.split("/"))) else missing.append(l))
     if not dirs and not lits and os.path.isdir(os.path.join(pub, "assets", gid.lower())):
         d = f"assets/{gid.lower()}"
-        found |= {f"{d}/{f}" for f in os.listdir(os.path.join(pub, *d.split("/")))}
+        full_g = os.path.join(pub, *d.split("/"))
+        found |= {f"{d}/{f}" for f in os.listdir(full_g) if os.path.isfile(os.path.join(full_g, f))}
     return sorted(found), sorted(set(missing))
 
 
@@ -254,7 +272,8 @@ def build(P, gid):
     else:
         lines, words = narration(P, row["start"], row["end"])
     rem = P.p("06_Graphics", "remotion")
-    level, entry = component(rem, kind)
+    fam_hint = (row.get("route") or {}).get("family") or (row.get("meta") or {}).get("style_family") or (p.get("v3") or {}).get("family")
+    level, entry = component(rem, kind, family=fam_hint)
     if not entry:
         probs.append(f"no component draws kind {kind!r} (src/custom, families/registry.json): a design task (NEEDS_DESIGN)")
     deps = local_deps(entry) if entry else []
@@ -371,7 +390,8 @@ def design_fp(P, gid, row, kind=None):
     kind = kind or row["kind"]
     rem = P.p("06_Graphics", "remotion")
     sha = lambda b: hashlib.sha256(b if isinstance(b, bytes) else str(b).encode()).hexdigest()[:16]
-    _, entry = component(rem, kind)
+    fam_hint = (row.get("route") or {}).get("family") or (row.get("meta") or {}).get("style_family") or ((row.get("p") or {}).get("v3") or {}).get("family")
+    _, entry = component(rem, kind, family=fam_hint)
     comp = b""
     if entry and os.path.isfile(entry):
         comp = _component_source(entry, kind).encode()
@@ -382,6 +402,10 @@ def design_fp(P, gid, row, kind=None):
              "component": sha(comp)}
     p = {k: v for k, v in (row.get("p") or {}).items() if k not in TIMING_PROPS and k not in ("kind", "v3", "qa")}
     parts["props"] = sha(json.dumps(p, sort_keys=True, ensure_ascii=False))
+    v3 = (row.get("p") or {}).get("v3") or {}
+    dm = {k: v3[k] for k in ("tokens", "style_family", "reference_id", "presentation_mode", "visual_depth", "composition")
+          if k in v3 and v3[k] is not None}
+    parts["design_meta"] = sha(json.dumps(dm, sort_keys=True, ensure_ascii=False))
     sj = _read(os.path.join(rem, "src", "style.json"), {}) or {}
     parts["style"] = sha(json.dumps({k: sj.get(k) for k in ("palette", "design", "fonts", "text_shadow", "grain", "scrim")}, sort_keys=True))
     fonts = b""
@@ -407,6 +431,8 @@ def qa_stale(P, gid, row, dq):
     if old.get("kind_name") != row["kind"]:
         out.append(f"kind: the QA judged composition {old.get('kind_name')!r}, the row draws {row['kind']!r}")
     out += [k for k in ("component", "props", "style", "fonts", "assets", "style_frame") if old.get(k) != now.get(k)]
+    if "design_meta" in old and old.get("design_meta") != now.get("design_meta"):
+        out.append("design_meta")
     if old.get("kind_name") == row["kind"] and old.get("kind") != now.get("kind"):
         out.append("route (family / layout variant)")
     return out
@@ -422,8 +448,10 @@ def style_frames(P, gid, cre=None):
         if os.path.isfile(p):
             out.append(p)
     d = P.p("06_Graphics", "styleframes")
-    out += sorted(glob.glob(os.path.join(d, f"{gid}*.png")) + glob.glob(os.path.join(d, f"{gid}*.jpg"))
-                  + glob.glob(os.path.join(d, gid, "*.png")) + glob.glob(os.path.join(d, gid, "*.jpg")))
+    if os.path.isdir(d):
+        pat = re.compile(rf"^{re.escape(gid)}(?:[_.-].*)?\.(?:png|jpg)$", re.I)
+        out += sorted(os.path.join(d, fn) for fn in os.listdir(d) if pat.match(fn))
+    out += sorted(glob.glob(os.path.join(glob.escape(d), gid, "*.png")) + glob.glob(os.path.join(glob.escape(d), gid, "*.jpg")))
     return list(dict.fromkeys(out))
 
 
@@ -475,20 +503,35 @@ def quality(P, gid, row, cre=None):
     return contract, block, warn
 
 
+def _opt_val(args, flag):
+    if flag not in args:
+        return None
+    i = args.index(flag)
+    if i + 1 >= len(args):
+        sys.exit(f"{flag} requires a value")
+    return args[i + 1]
+
+
 def design_qa(P, gid, args):
-    """record Claude's design QA of the style frame: --design-qa PASS|FAIL --checks k=pass|fail|na,... [--note "..."]"""
-    st = args[args.index("--design-qa") + 1].upper() if args.index("--design-qa") + 1 < len(args) else ""
+    """record Claude's design QA of the style frame: --design-qa PASS|FAIL --checks all=pass|k=pass|fail|na,... [--note "..."]"""
+    st = (_opt_val(args, "--design-qa") or "").upper()
     if st not in ("PASS", "FAIL"):
         sys.exit("--design-qa PASS|FAIL")
     checks = {}
-    if "--checks" in args:
-        for kv in args[args.index("--checks") + 1].split(","):
+    raw_checks = _opt_val(args, "--checks")
+    if raw_checks:
+        for kv in raw_checks.split(","):
             k, _, v = kv.partition("=")
-            checks[k.strip()] = v.strip().lower()
-    note = args[args.index("--note") + 1] if "--note" in args else ""
+            k, v = k.strip(), v.strip().lower()
+            if k in ("all", "*"):
+                for dc in DESIGN_CHECKS:
+                    checks[dc] = v
+            elif k:
+                checks[k] = v
+    note = _opt_val(args, "--note") or ""
     unknown = sorted(set(checks) - set(DESIGN_CHECKS))
     if unknown:
-        sys.exit(f"--checks: unknown {unknown} (have {', '.join(DESIGN_CHECKS)})")
+        sys.exit(f"--checks: unknown {unknown} (have {', '.join(DESIGN_CHECKS)}, or all=pass)")
     if st == "PASS":
         miss = [c for c in DESIGN_CHECKS if checks.get(c) not in ("pass", "na")]
         if miss:
@@ -502,7 +545,7 @@ def design_qa(P, gid, args):
         gaps = brief_gaps(P, row)
         if gaps:
             sys.exit(f"{gid}: design QA PASS needs the director's brief first (overlay_spec row, 6th element): {', '.join(gaps)}")
-    kind = args[args.index("--kind") + 1] if "--kind" in args else (row or {}).get("kind")
+    kind = _opt_val(args, "--kind") or (row or {}).get("kind")
     fpr = design_fp(P, gid, row, kind) if row else {}
     rec = {"graphic_id": gid, "status": st, "checks": checks, "note": note, "frames": [os.path.relpath(f, P.root) for f in frames],
            "composition": kind, "fingerprint": fpr,
@@ -518,7 +561,7 @@ def animation_only(P, gid, args):
     assets and style frame are unchanged (only the component source moved); the note says what changed."""
     dq = _read(jdir(P, f"{gid}.design_qa.json"))
     row, _ = overlay_row(P, gid)
-    note = args[args.index("--animation-only") + 1] if args.index("--animation-only") + 1 < len(args) else ""
+    note = _opt_val(args, "--animation-only") or ""
     if not dq or dq.get("status") != "PASS" or not row or not note:
         sys.exit(f"--animation-only \"what changed\" needs a PASS design QA of {gid} and its overlay row")
     stale = [x for x in qa_stale(P, gid, row, dq) if x != "component"]
@@ -530,34 +573,67 @@ def animation_only(P, gid, args):
     print(f"design QA {gid}: still PASS, re-bound after an animation-only edit ({note})")
 
 
+def _expand_job_ids(P, args):
+    """Collect graphic IDs from positional args before flags: supports G01,G02,G03, multiple IDs, or --all."""
+    gids = []
+    skip_next = False
+    for a in args:
+        if skip_next:
+            skip_next = False
+            continue
+        if a in ("--design-qa", "--checks", "--note", "--kind", "--animation-only"):
+            skip_next = True
+            continue
+        if a == "--all":
+            gids += [o["id"] for o in (_read(P.out("overlays.json")) or []) if o.get("id")]
+            continue
+        if a.startswith("--"):
+            continue
+        for part in a.split(","):
+            part = part.strip()
+            if part:
+                gids.append(part)
+    return list(dict.fromkeys(gids))
+
+
 def make(P, args):
     if not args:
-        sys.exit("usage: doc.py <prj> job <id>")
-    gid = args[0]
+        sys.exit("usage: doc.py <prj> job <id[,id2...]> [--design-qa PASS|FAIL --checks all=pass,... --note \"...\"]")
+    gids = _expand_job_ids(P, args)
+    if not gids:
+        sys.exit("usage: doc.py <prj> job <id[,id2...]>")
     if "--design-qa" in args:
-        return design_qa(P, gid, args)
+        for gid in gids:
+            design_qa(P, gid, args)
+        return
     if "--animation-only" in args:
-        return animation_only(P, gid, args)
-    job, probs = build(P, gid)
-    os.makedirs(jdir(P), exist_ok=True)
-    dst = jdir(P, f"JOB_{gid}.json")
-    json.dump(job, open(dst, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    e = job["engine"]
-    print(f"job {gid} ({job['kind']}, level {e['level']}): {e['duration_s']} s, {len(e['words'])} words, {len(e['cues_s'])} cues, "
-          f"{len(e['sources'])} source files, {len(e['assets'])} assets -> {os.path.relpath(dst, P.root)}")
-    q = job.get("quality") or {}
-    print(f"  quality: L{q.get('level')} {q.get('level_name')} ({q.get('why')}), route {q.get('route', {}).get('state')}, gate {q.get('gate')}")
-    for x in (e.get("directing") or {}).get("to_decide") or []:
-        print("  DIRECTOR TO DECIDE (design QA PASS waits for it):", x)
-    for x in q.get("warnings") or []:
-        print("  WARNING:", x)
-    for x in q.get("blocking") or []:
-        print("  DESIGN GATE (blocks the MOV render only):", x)
-    if q.get("design_task"):
-        print("  design task:", q["design_task"])
-    for x in probs:
-        print("  MISSING:", x)
-    if probs:
+        for gid in gids:
+            animation_only(P, gid, args)
+        return
+    any_probs = False
+    for gid in gids:
+        job, probs = build(P, gid)
+        os.makedirs(jdir(P), exist_ok=True)
+        dst = jdir(P, f"JOB_{gid}.json")
+        json.dump(job, open(dst, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        e = job["engine"]
+        print(f"job {gid} ({job['kind']}, level {e['level']}): {e['duration_s']} s, {len(e['words'])} words, {len(e['cues_s'])} cues, "
+              f"{len(e['sources'])} source files, {len(e['assets'])} assets -> {os.path.relpath(dst, P.root)}")
+        q = job.get("quality") or {}
+        print(f"  quality: L{q.get('level')} {q.get('level_name')} ({q.get('why')}), route {q.get('route', {}).get('state')}, gate {q.get('gate')}")
+        for x in (e.get("directing") or {}).get("to_decide") or []:
+            print("  DIRECTOR TO DECIDE (design QA PASS waits for it):", x)
+        for x in q.get("warnings") or []:
+            print("  WARNING:", x)
+        for x in q.get("blocking") or []:
+            print("  DESIGN GATE (blocks the MOV render only):", x)
+        if q.get("design_task"):
+            print("  design task:", q["design_task"])
+        for x in probs:
+            print("  MISSING:", x)
+        if probs:
+            any_probs = True
+    if any_probs:
         sys.exit(1)
 
 
@@ -600,14 +676,74 @@ def _tail_errors(log, n=6):
     return (bad or lines)[-n:]
 
 
-def run(P, args):
-    """doc.py <prj> runjob <id> [--dry-run] [--force] [--preview] [--no-sheet] [--from STEP]"""
-    if not args:
-        sys.exit(run.__doc__)
-    gid, opts = args[0], set(args[1:])
-    frm = next((args[i + 1] for i, a in enumerate(args) if a == "--from" and i + 1 < len(args)), None)
-    if frm and frm not in STEPS:
-        sys.exit(f"--from: one of {', '.join(STEPS)}")
+DEFAULT_BATCH_WORKERS = 1
+
+
+def _parse_run_args(args):
+    gids, opts, frm, workers = [], set(), None, None
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "--from":
+            if i + 1 >= len(args):
+                sys.exit(f"--from: one of {', '.join(STEPS)}")
+            frm = args[i + 1]
+            i += 2
+        elif a == "--workers":
+            if i + 1 >= len(args):
+                sys.exit("--workers needs an integer >= 1")
+            workers = max(1, int(args[i + 1]))
+            i += 2
+        elif a.startswith("--"):
+            opts.add(a)
+            i += 1
+        else:
+            for part in a.split(","):
+                if part.strip():
+                    gids.append(part.strip())
+            i += 1
+    return list(dict.fromkeys(gids)), opts, frm, workers
+
+
+def _run_draft_one(P, gid, serve_url=None, quiet=False):
+    t0 = time.time()
+    try:
+        job, probs = build(P, gid)
+    except SystemExit as ex:
+        res = {"id": gid, "status": "FAILED", "step": "validate", "why": [str(ex)], "seconds": round(time.time() - t0, 1)}
+        if not quiet:
+            print(json.dumps(res, ensure_ascii=False, indent=1))
+        return res
+    if probs:
+        res = {"id": gid, "status": "FAILED", "step": "validate", "why": probs, "seconds": round(time.time() - t0, 1)}
+        if not quiet:
+            print(json.dumps(res, ensure_ascii=False, indent=1))
+        return res
+    e = job["engine"]
+    rem = P.p("06_Graphics", "remotion")
+    os.makedirs(jdir(P), exist_ok=True)
+    dst = jdir(P, f"{gid}_draft.mp4")
+    gj = {"id": gid, "kind": job["kind"], "engine": e["render"]["engine"], "dur": e["duration_s"], "fps": e["render"]["fps"],
+          "width": e["render"]["width"], "height": e["render"]["height"], "alpha": False, "p": e["props"],
+          "route": (job.get("quality") or {}).get("route"), "remotion_dir": rem}
+    r = gfx_engines.render_draft(gj, dst, serve_url=serve_url)
+    sec = round(time.time() - t0, 1)
+    ok = r.get("status") == "DRAFT" and os.path.isfile(dst)
+    res = {"id": gid, "status": "DRAFT" if ok else "FAILED",
+           "output": os.path.relpath(dst, P.root) if ok else None,
+           "size_mb": round(os.path.getsize(dst) / 1e6, 2) if ok else None,
+           "seconds": sec,
+           "note": "draft preview only (960x540 MP4): no .vN, no state.json, not counted as passed"}
+    if not ok:
+        res["why"] = r.get("stderr") or f"draft exit {r.get('rc')}"
+    if not quiet:
+        print(json.dumps({k: v for k, v in res.items() if v is not None}, ensure_ascii=False, indent=1))
+    return res
+
+
+def _run_one(P, gid, opts, frm, serve_url=None, batch=False):
+    from .gfxplan import routing_mode
+    t_job = time.time()
     os.makedirs(jdir(P, "logs"), exist_ok=True)
     job, probs = build(P, gid)
     json.dump(job, open(jdir(P, f"JOB_{gid}.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
@@ -616,31 +752,35 @@ def run(P, args):
     res = {"id": gid, "status": None, "steps": {}}
     gate = (job.get("quality") or {}).get("blocking") or []
     if probs or gate:
-        res.update(status="FAILED", step="validate", why=probs + [f"DESIGN GATE: {g}" for g in gate])
+        res.update(status="FAILED", step="validate", why=probs + [f"DESIGN GATE: {g}" for g in gate],
+                   seconds=round(time.time() - t_job, 1))
         if gate and not probs:
             res["next"] = (job.get("quality") or {}).get("design_task")
-        return _finish(P, sp, st, res, opts)
+        return _finish(P, sp, st, res, opts, exit_on_fail=not batch, quiet=batch)
     fp = fingerprint(P, job)
     e = job["engine"]
     rem = P.p("06_Graphics", "remotion")
     out_dir = P.p(e["output"]["dir"])
+    is_v3 = routing_mode(P) == "v3"
     same = st.get("fingerprint") == fp and "--force" not in opts
-    done = (st.get("steps") or {}) if same else {}
+    done = dict(st.get("steps") or {}) if same else {}
     mov = done.get("render", {}).get("file")
     if same and mov and not os.path.exists(P.p(mov)):
         done = {}                                    # the output went away: render again
-    version = st.get("version") if same and done.get("render") else e["output"]["next_version"]
     wanted = [s for s in STEPS if not (s == "preview" and "--preview" not in opts) and not (s == "sheet" and "--no-sheet" in opts)]
-    if frm:                                          # redo from this step on (the earlier ones must be done for this fingerprint)
+    if frm:                                          # redo from this step on (must run BEFORE version selection so --from render picks next_version)
         for s in STEPS[STEPS.index(frm):]:
             done.pop(s, None)
+    version = st.get("version") if same and done.get("render") else e["output"]["next_version"]
     plan = [(s, "skip (done, same inputs)" if done.get(s, {}).get("ok") else "run") for s in wanted]
     res.update(fingerprint=fp, previous=st.get("fingerprint"), version=version,
                cache="forced" if "--force" in opts else "hit" if all(done.get(s, {}).get("ok") and not (s == "sheet" and "usable" not in done[s]) for s in wanted) else
                ("miss (inputs changed)" if st.get("fingerprint") and not same else "partial" if done else "miss"))
     if "--dry-run" in opts:
-        res.update(status="DRY_RUN", plan=plan, output=f"{e['output']['dir']}/{gid}_{job['kind']}.v{version}.mov")
-        print(json.dumps(res, ensure_ascii=False, indent=1))
+        res.update(status="DRY_RUN", plan=plan, output=f"{e['output']['dir']}/{gid}_{job['kind']}.v{version}.mov",
+                   seconds=round(time.time() - t_job, 1))
+        if not batch:
+            print(json.dumps(res, ensure_ascii=False, indent=1))
         return res
     log = jdir(P, "logs", f"{gid}_v{version}.log")
     rel = lambda x: os.path.relpath(x, P.root)
@@ -658,23 +798,39 @@ def run(P, args):
             else:
                 gj = {"id": gid, "kind": job["kind"], "engine": e["render"]["engine"], "dur": e["duration_s"], "fps": e["render"]["fps"],
                       "width": e["render"]["width"], "height": e["render"]["height"], "alpha": True, "p": e["props"],
+                      "route": (job.get("quality") or {}).get("route"), "mode": "v3" if is_v3 else "compat",
                       "remotion_dir": rem, "out_dir": out_dir, "version": version}
+                if e["render"]["engine"] == "hyperframes":
+                    gj["project"] = P.p(e["props"].get("project") or (e.get("meta") or {}).get("project") or os.path.join("06_Graphics", "hyperframes", gid))
+                if serve_url:
+                    gj["serve_url"] = serve_url
                 jp = jdir(P, f"{gid}.gfxjob.json")
                 json.dump(gj, open(jp, "w", encoding="utf-8"), ensure_ascii=False)
-                rc = _run([sys.executable, "-m", "docpipe.gfx_engines", "render", jp], log, cwd=ENGINE,
-                          env=dict(os.environ, PYTHONIOENCODING="utf-8"))
+                env = gfx_engines.remotion_env(serve_url=serve_url)
+                env.update(PYTHONIOENCODING="utf-8", DOC_GATE="1")
+                rc = _run([sys.executable, "-m", "docpipe.gfx_engines", "render", jp], log, cwd=ENGINE, env=env)
                 done["render"] = {"ok": rc == 0 and os.path.exists(dst), "file": rel(dst), "rc": rc}
         elif s == "verify":
             v = gfx_engines.verify(dst, e["duration_s"], e["render"]["fps"], (e["render"]["width"], e["render"]["height"]), True)
             done["verify"] = {"ok": v["status"] == "OK", "checks": v.get("checks"), "frames": v.get("frames"), "want": v.get("want_frames")}
         elif s == "qa":
             os.makedirs(qa_dir, exist_ok=True)
-            # qa_frames.mjs reads $DOC_OUT/overlays.json: give it a folder holding just this row
-            qd = jdir(P, f"{gid}_ovdir")
-            os.makedirs(qd, exist_ok=True)
-            json.dump([row], open(os.path.join(qd, "overlays.json"), "w", encoding="utf-8"), ensure_ascii=False)
-            env = dict(os.environ, DOC_OUT=qd, QA_TIMES=",".join(str(t) for t in e["qa"]["qa_times"]))
-            rc = _run(["node", "qa_frames.mjs", qa_dir, gid], log, cwd=rem, env=env)
+            if e["render"]["engine"] == "hyperframes":
+                try:
+                    gfx_engines.frames(dst, qa_dir, gid, job["kind"])
+                    rc = 0
+                except Exception as ex:
+                    open(log, "a", encoding="utf-8").write(f"\nhyperframes qa frames failed: {ex}\n")
+                    rc = 1
+            else:
+                # qa_frames.mjs reads $DOC_OUT/overlays.json: give it a folder holding just this row
+                qd = jdir(P, f"{gid}_ovdir")
+                os.makedirs(qd, exist_ok=True)
+                json.dump([row], open(os.path.join(qd, "overlays.json"), "w", encoding="utf-8"), ensure_ascii=False)
+                env = gfx_engines.remotion_env(remotion_dir=rem if is_v3 else None, serve_url=serve_url)
+                env.update(DOC_OUT=qd, QA_TIMES=",".join(str(t) for t in e["qa"]["qa_times"]))
+                qa_script = os.path.join(gfx_engines.ENGINE_REM, "qa_frames.mjs") if is_v3 else "qa_frames.mjs"
+                rc = _run([gfx_engines.node_bin(), qa_script, qa_dir, gid], log, cwd=rem, env=env)
             chk = subprocess.run([sys.executable, os.path.join(ENGINE, "tools", "gfx_qa.py"), "check", qa_dir], capture_output=True, text=True, encoding="utf-8")
             open(log, "a", encoding="utf-8").write(chk.stdout + chk.stderr)
             # gfx_qa.py check prints "<name> BLOCK ..." / "warn ..." / "OK" per graphic; its own BLOCK list decides
@@ -683,7 +839,7 @@ def run(P, args):
             done["qa"] = {"ok": rc == 0 and chk.returncode == 0 and not block, "frames_dir": rel(qa_dir), "blockers": block, "warnings": warn[:4], "rc": [rc, chk.returncode]}
         elif s == "sheet":
             rc = _run([sys.executable, os.path.join(ENGINE, "tools", "gfx_qa.py"), "sheet", qa_dir], log)
-            sheets = sorted(glob.glob(os.path.join(qa_dir, "sheets", "*.jpg")))
+            sheets = sorted(glob.glob(os.path.join(glob.escape(qa_dir), "sheets", "*.jpg")))
             sj = os.path.join(qa_dir, "sheets", "sheet.json")
             rep = json.load(open(sj, encoding="utf-8")) if os.path.exists(sj) else {}
             g = (rep.get("graphics") or {}).get(f"{gid}_{job['kind']}") or next(iter((rep.get("graphics") or {}).values()), {})
@@ -693,7 +849,15 @@ def run(P, args):
                              "why": None if usable else "contact sheet not usable (no readable QA frame, or frames missing): the render is not affected"}
         elif s == "preview":
             pv = jdir(P, f"{gid}_v{version}_preview.mp4")
-            rc = _run([sys.executable, os.path.join(ENGINE, "tools", "gfx_qa.py"), "proxy", dst, pv], log)
+            pv_cmd = [sys.executable, os.path.join(ENGINE, "tools", "gfx_qa.py"), "proxy", dst, pv]
+            try:
+                from .gfxtools import primary_shot
+                sh = primary_shot(P, e.get("start"), e.get("end"))
+                if sh and sh.get("file") and os.path.isfile(sh["file"]):
+                    pv_cmd += ["--bg", sh["file"], "--at", str(round(sh.get("in_s", 0.0), 2))]
+            except Exception:
+                pass
+            rc = _run(pv_cmd, log)
             done["preview"] = {"ok": rc == 0 and os.path.exists(pv), "file": rel(pv)}
         done[s]["seconds"] = round(time.time() - t0, 1)
         res["steps"][s] = "OK" if done[s]["ok"] else "FAILED"
@@ -708,10 +872,97 @@ def run(P, args):
                         "TECHNICAL_FAIL" if any(x in done and not done[x].get("ok") for x in ("render", "verify", "qa")) else "INCOMPLETE")
     st["technical"] = res["technical"]
     res.update(output=done.get("render", {}).get("file"), log=rel(log), visual_approval="PENDING (person only)",
-               qa=done.get("qa", {}).get("blockers"), sheet=done.get("sheet", {}).get("files"))
+               qa=done.get("qa", {}).get("blockers"), sheet=done.get("sheet", {}).get("files"),
+               seconds=round(time.time() - t_job, 1))
     st.update(fingerprint=fp, version=version, steps=done)
     res["result"] = result_json(P, gid, version, done, res, wanted)
-    return _finish(P, sp, st, res, opts)
+    return _finish(P, sp, st, res, opts, exit_on_fail=not batch, quiet=batch)
+
+
+def run(P, args):
+    """doc.py <prj> runjob <id...> [--dry-run] [--force] [--preview] [--no-sheet] [--draft] [--workers N] [--from STEP]"""
+    if not args:
+        sys.exit(run.__doc__)
+    gids, opts, frm, workers = _parse_run_args(args)
+    if not gids:
+        sys.exit(run.__doc__)
+    if frm and frm not in STEPS:
+        sys.exit(f"--from: one of {', '.join(STEPS)}")
+    rem = P.p("06_Graphics", "remotion")
+    if "--dry-run" not in opts:
+        try:
+            from .style import write_gfx
+            write_gfx(P, strict=False)
+        except Exception:
+            pass
+
+    if "--draft" in opts:
+        bundle_dir = None
+        if os.path.isdir(os.path.join(rem, "src")):
+            try:
+                bundle_dir = gfx_engines.ensure_bundle(rem)
+            except Exception:
+                bundle_dir = None
+        if len(gids) == 1:
+            res = _run_draft_one(P, gids[0], serve_url=bundle_dir, quiet=False)
+            if res["status"] == "FAILED":
+                sys.exit(1)
+            return res
+        results = [_run_draft_one(P, g, serve_url=bundle_dir, quiet=True) for g in gids]
+        print(f"{'ID':<8} {'STATUS':<10} {'SEC':>6}  OUTPUT / WHY")
+        for r in results:
+            note = r.get("output") or ("; ".join(r["why"]) if isinstance(r.get("why"), list) else str(r.get("why") or ""))
+            print(f"{r['id']:<8} {r['status']:<10} {r.get('seconds', 0):>6.1f}  {note}")
+        if any(r["status"] == "FAILED" for r in results):
+            sys.exit(1)
+        return results
+
+    bundle_dir = None
+    if "--dry-run" not in opts and os.path.isdir(os.path.join(rem, "src")):
+        try:
+            bundle_dir = gfx_engines.ensure_bundle(rem)
+        except Exception as ex:
+            if len(gids) > 1:
+                print(f"warning: shared bundle failed ({ex}), each graphic will bundle on its own")
+            bundle_dir = None
+
+    if len(gids) == 1:
+        return _run_one(P, gids[0], opts, frm, serve_url=bundle_dir, batch=False)
+
+    # Batch mode: share the persistent Remotion bundle; one failure never stops the other graphics
+    t_all = time.time()
+    nw = workers or DEFAULT_BATCH_WORKERS
+
+    def _safe_one(g):
+        t0 = time.time()
+        try:
+            return _run_one(P, g, opts, frm, serve_url=bundle_dir, batch=True)
+        except BaseException as ex:
+            return {"id": g, "status": "FAILED", "step": "error", "why": str(ex), "seconds": round(time.time() - t0, 1)}
+
+    if nw > 1 and "--dry-run" not in opts:
+        with ThreadPoolExecutor(max_workers=min(nw, len(gids))) as ex:
+            results = list(ex.map(_safe_one, gids))
+    else:
+        results = [_safe_one(g) for g in gids]
+
+    total_s = round(time.time() - t_all, 1)
+    print(f"{'ID':<8} {'STATUS':<10} {'SEC':>6}  DETAIL")
+    for r in results:
+        st_lbl = r.get("status") or "FAILED"
+        if st_lbl == "DONE":
+            detail = f"{r.get('technical', '')} {r.get('output', '')} ({r.get('cache', '')})".strip()
+        elif st_lbl == "DRY_RUN":
+            detail = f"{r.get('cache', '')} -> {r.get('output', '')}".strip()
+        else:
+            w = r.get("why")
+            detail = f"{r.get('step', '')}: {'; '.join(map(str, w)) if isinstance(w, list) else w}"
+        print(f"{r['id']:<8} {st_lbl:<10} {r.get('seconds', 0):>6.1f}  {detail}")
+    ok_n = sum(1 for r in results if r.get("status") in ("DONE", "DRY_RUN"))
+    print(f"batch: {ok_n}/{len(results)} ok in {total_s:.1f}s (workers={workers or DEFAULT_BATCH_WORKERS})")
+    if any(r.get("status") == "FAILED" for r in results):
+        sys.exit(1)
+    return results
 
 
 def result_json(P, gid, version, done, res, wanted):
@@ -739,11 +990,13 @@ def result_json(P, gid, version, done, res, wanted):
     return out
 
 
-def _finish(P, sp, st, res, opts):
+def _finish(P, sp, st, res, opts, exit_on_fail=True, quiet=False):
     st["last"] = {k: res.get(k) for k in ("status", "step", "why", "cache")}
     st["updated"] = time.strftime("%Y-%m-%d %H:%M:%S")
     json.dump(st, open(sp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    print(json.dumps({k: v for k, v in res.items() if v not in (None, [], {})}, ensure_ascii=False, indent=1))
-    if res["status"] == "FAILED":
+    if not quiet:
+        shown = {k: v for k, v in res.items() if v not in (None, [], {}) and (k != "result" or "--json" in opts)}
+        print(json.dumps(shown, ensure_ascii=False, indent=1))
+    if res["status"] == "FAILED" and exit_on_fail:
         sys.exit(1)
     return res

@@ -15,7 +15,7 @@
   "hold_after": {"c0_10": 7.9}
  },
  "edit": {"mode": "timed", "clip_cap": 2, "photo_cap": 3, "clip_gap": 60,
-          "full_kinds": ["map"], "plate": "111418", "nasa_sequences": []},
+          "full_kinds": ["map"], "nasa_sequences": []},
  "render": {"width": 1920, "height": 1080, "fps": 30},
  "hud": null,
  "credits": {"extra": ["## Sources for on-screen figures", "- See FACT_CHECK.md in the project."]}

@@ -4,7 +4,7 @@
 **Runtime:** {{RUNTIME}} ({{SPEECH}} of narration)
 **Format:** Narrated documentary (AI voice-over), no on-camera interviews
 **Narration:** {{WORDS}} words in {{LINES}} voice lines, fact-checked (see `FACT_CHECK.md`).
-**Graphics:** {{GFXCOUNT}} ({{GFXRATE}} per minute — aim for about 45 in a 20-minute film)
+**Graphics:** {{GFXCOUNT}} ({{GFXRATE}} per minute)
 **Score:** Near-continuous, about 15 dB under the narration. Silence only where marked as a deliberate beat.
 
 <!-- HOW THIS FILE DRIVES THE FILM
