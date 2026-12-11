@@ -151,11 +151,14 @@ def resolve_cue(words, c):
 
 
 def component(rem, kind, family=None):
-    """(level, entry source file) of the component that draws `kind`: the film's src/custom first (they win), then the
-    V3 families registry (directly or through gfxplan.KIND_FAMILY / route family), then, for old films only, Film.jsx."""
+    """(level, entry source file) of the component that draws `kind`: the film's src/custom first (sibling files before index.js),
+    then the V3 families registry (directly or through gfxplan.KIND_FAMILY / route family), then, for old films only, Film.jsx."""
     src = os.path.join(rem, "src")
-    for f in sorted(glob.glob(os.path.join(glob.escape(src), "custom", "*.js*"))):
-        if f.endswith(".bak") or ".bak_" in f:
+    cfiles = sorted(glob.glob(os.path.join(glob.escape(src), "custom", "*.js*")),
+                    key=lambda p: (os.path.basename(p).lower().startswith("index."), p))
+    for f in cfiles:
+        bn = os.path.basename(f)
+        if bn.endswith(".bak") or ".bak_" in bn or bn.startswith("_"):
             continue
         s = open(f, encoding="utf-8").read()
         exports = ",".join(re.findall(r"export const \w+\s*=\s*\{([^}]*)\}", s))
@@ -457,7 +460,7 @@ def style_frames(P, gid, cre=None):
 
 def quality(P, gid, row, cre=None):
     """(quality contract for the manifest, blocking problems, warnings) of one graphic."""
-    from .gfxplan import route, routing_mode
+    from .gfxplan import route, routing_mode, custom_kinds
     r = row.get("route") or {k: v for k, v in route(P, row.get("gfx", 0), row["kind"], row.get("meta"), row.get("p", {})).items() if k != "props"}
     lvl, mode = r["level"], routing_mode(P)
     frames = style_frames(P, gid, cre)
@@ -465,7 +468,12 @@ def quality(P, gid, row, cre=None):
     block, warn = [], []
     if mode == "v3" and r.get("engine") == "legacy":     # overlays.json written before V3 Native: the stored route is out of date
         r = {k: v for k, v in route(P, row.get("gfx", 0), row["kind"], row.get("meta"), {k: v for k, v in row.get("p", {}).items() if k != "v3"}).items() if k != "props"}
+        lvl = r["level"]
         warn.append(f"overlays.json route is from before V3 Native (old component); now: {r.get('state')} {r.get('family') or ''}/{r.get('layout_variant') or ''} - run doc.py <prj> overlays")
+    elif r.get("state") == "NEEDS_DESIGN" and row["kind"] in custom_kinds(P):
+        # Component was just written in src/custom/<GID>_<kind>.jsx after overlays.json was generated
+        r = {k: v for k, v in route(P, row.get("gfx", 0), row["kind"], row.get("meta"), {k: v for k, v in row.get("p", {}).items() if k != "v3"}).items() if k != "props"}
+        lvl = r["level"]
     if r.get("state") == "NEEDS_DESIGN":
         block.append(f"NEEDS_DESIGN: {r.get('note')}")
     if lvl >= 3 and r.get("engine") == "legacy" and r.get("state") != "LEGACY_ALLOWED":
@@ -599,6 +607,11 @@ def _expand_job_ids(P, args):
 def make(P, args):
     if not args:
         sys.exit("usage: doc.py <prj> job <id[,id2...]> [--design-qa PASS|FAIL --checks all=pass,... --note \"...\"]")
+    try:
+        from .gfxtools import sync_custom_index
+        sync_custom_index(P.p("06_Graphics", "remotion"))
+    except Exception:
+        pass
     gids = _expand_job_ids(P, args)
     if not gids:
         sys.exit("usage: doc.py <prj> job <id[,id2...]>")
@@ -890,6 +903,11 @@ def run(P, args):
         sys.exit(f"--from: one of {', '.join(STEPS)}")
     rem = P.p("06_Graphics", "remotion")
     if "--dry-run" not in opts:
+        try:
+            from .gfxtools import sync_custom_index
+            sync_custom_index(rem)
+        except Exception:
+            pass
         try:
             from .style import write_gfx
             write_gfx(P, strict=False)

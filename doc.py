@@ -35,7 +35,8 @@ Steps, in order (see docs/QUY_TRINH.md):
   job <id[,id2...]>  graphics job manifest JOB_<id>.json, or --design-qa PASS|FAIL --checks all=pass,... [--note "..."]
   runjob <id...> [--dry-run|--force|--preview|--draft|--workers N|--from STEP]  validate, render, verify, QA, sheet
   gfxbrief [ids...] [--blocked|--stale|--l3|--json]  compact low-token directing/worker packet (Art Direction + V1 shots + inline word cues)
-  checkgfx <id...> [--draft] [--bg <file>]           fast ~4s design loop: cached bundle + 1-Chrome QA + styleframe + real B-roll composite
+  gfxpack [ids...] [--blocked|--stale|--l3] [--workers 4] [--sync]  partition graphics into conflict-free parallel subagent shards + auto-sync src/custom/index.js
+  checkgfx <id...> [--draft] [--bg <file>]           fast ~3s design loop: cached bundle + 1-Chrome QA + styleframe + real B-roll composite
   reviewpack [ids...] [--pending] [--out <dir>]      1568px Claude-Vision review boards (4 cols over real V1 B-roll) + pre-audit table
   xmlcheck [file]    check the Premiere XML (paths, in/out, tracks, overlaps, gaps, rate); never edits it
   lint               check timeline + overlays + edit + media in a scratch folder, print only the problems (before build)
@@ -121,6 +122,11 @@ def gfx(P, args):
     from docpipe.style import write_gfx
     from docpipe.gfxplan import routing_mode
     from docpipe.gfx_engines import ENGINE_REM, remotion_env, node_bin, ensure_bundle
+    try:
+        from docpipe.gfxtools import sync_custom_index
+        sync_custom_index(rem)
+    except Exception:
+        pass
     node = node_bin()
     if write_gfx(P, strict=True):                  # the film's style -> src/style.json (palette, fonts, motion); new films: Art Direction tokens or stop
         print(f"gfx: style {P.cfg.get('style') or '(none)'} -> 06_Graphics/remotion/src/style.json")
@@ -206,9 +212,9 @@ def main():
     if step in ("status", "job", "runjob", "xmlcheck"):
         from docpipe import status as st, jobs, xmlcheck
         return {"status": st.run, "job": jobs.make, "runjob": jobs.run, "xmlcheck": xmlcheck.run}[step](P, args)
-    if step in ("gfxbrief", "checkgfx", "reviewpack"):
+    if step in ("gfxbrief", "gfxpack", "checkgfx", "reviewpack"):
         from docpipe import gfxtools
-        return {"gfxbrief": gfxtools.gfxbrief, "checkgfx": gfxtools.checkgfx, "reviewpack": gfxtools.reviewpack}[step](P, args)
+        return {"gfxbrief": gfxtools.gfxbrief, "gfxpack": gfxtools.gfxpack, "checkgfx": gfxtools.checkgfx, "reviewpack": gfxtools.reviewpack}[step](P, args)
     if step == "lint":
         from docpipe import lint
         return lint.run(P, args)

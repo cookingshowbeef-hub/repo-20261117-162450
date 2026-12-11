@@ -9,7 +9,7 @@
 | Ai | Làm |
 |---|---|
 | Claude (Opus, chặng 3a) | Chốt Art Direction theo footage (`style lock gfx`, tự đồng bộ `src/style.json`); **đạo diễn đồ họa** (mục 2: footage trước, visual beat, cách trình bày, brief trong `overlay_spec.py`, hero spec mục 4); dùng `doc.py <prj> gfxbrief` kiểm brief + cảnh B-roll V1 nằm dưới; viết [LỆNH] bridge (đọc bridge bằng `_bridge/scripts/read_bridge.ps1 -Last 2`); duyệt hình qua `doc.py <prj> reviewpack` (bảng `1568px` ghép sẵn trên B-roll thật + tiền kiểm DOM/số liệu); viết [REVIEW]; ghi gộp `job G01,G02,... --design-qa PASS --checks all=pass,...` với tư cách người duyệt |
-| Antigravity | Đọc brief gọn bằng `doc.py <prj> gfxbrief <id...>`; code (`src/custom/`, biến thể trong family có sẵn); lặp nhanh ~4s/lần bằng `doc.py <prj> checkgfx <id...> [--draft]` (bundle cache + 1 Chrome session + styleframe + ghép trên B-roll thật); chạy `doc.py <prj> reviewpack <id...>` trước khi trả lượt; khi design QA PASS thì batch `doc.py <prj> runjob <id...>` |
+| Antigravity | Khi làm ≥ 3 graphic: chạy `doc.py <prj> gfxpack <id...> [--workers 4]` chia thành các file độc lập `src/custom/<GID>_<kind>.jsx` (`export const EXTRA = {...}`) và mở 3–4 subagent code JSX song song (subagent không sửa `src/custom/index.js` và không gọi Chrome/Webpack); gom kiểm cả lô trong **1 lệnh** `doc.py <prj> checkgfx <id1,id2,...>` (tự đồng bộ `custom/index.js` + bundle cache + 1 Chrome session + styleframe + ghép trên B-roll thật); xuất `doc.py <prj> reviewpack <id...>` trước khi trả lượt; khi design QA PASS thì batch `doc.py <prj> runjob <id...>` |
 | Người dùng | Duyệt bằng mắt vòng 1 (mẫu chính). Đây là điểm dừng duy nhất của chặng 3a trong chuỗi tự động |
 
 **Hai vòng:**
@@ -39,7 +39,7 @@ FAIL thì [REVIEW] ghi rõ việc cần sửa cho từng graphic. Tối giản c
 |---|---|---|---|
 | A. Identity (tái dùng) | 1 | title, chapter, lower third, end text: giữ nhận diện của phim | `families/chapter.jsx`, `lower.jsx`, Title trong `Film.jsx` |
 | B. Adaptive content | 2 | words, list, map: bố cục chọn theo nội dung, token theo style | `families/words.jsx`, `list.jsx`, `map.jsx` (`registry.json`) |
-| C. Custom Hero | 3 | đồ họa khoa học/điểm nhấn riêng của phim (cutaway, cơ chế, InSAR...) | `src/custom/<Phim>.jsx`, **sau** khi có `04_Scripts_Code/heroes/Gnn.md` |
+| C. Custom Hero | 3 | đồ họa khoa học/điểm nhấn riêng của phim (cutaway, cơ chế, InSAR...) | Mỗi graphic 1 file `src/custom/<GID>_<kind>.jsx` (`custom/index.js` tự gom), **sau** khi có `04_Scripts_Code/heroes/Gnn.md` |
 
 Không đổi tên một bố cục cũ thành "biến thể mới". Không thay bộ template cố định này bằng bộ cố định khác. Bố cục mới thì soạn mới (mức 3), hoặc thêm biến thể thật vào family (cấu trúc khác, không chỉ màu/chữ).
 

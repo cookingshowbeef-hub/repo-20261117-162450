@@ -250,7 +250,7 @@ def custom_kinds(P):
     cdir = P.p("06_Graphics", "remotion", "src", "custom")
     for f in sorted(_glob.glob(os.path.join(_glob.escape(cdir), "*.js*"))):
         bn = os.path.basename(f)
-        if bn.endswith(".bak") or ".bak_" in bn or ".orig" in bn:
+        if bn.endswith(".bak") or ".bak_" in bn or ".orig" in bn or bn.startswith("_"):
             continue
         for m in re.finditer(r"export const \w+\s*=\s*\{([^}]*)\}", open(f, encoding="utf-8").read()):
             out |= {hit.group(1) for hit in re.finditer(r"['\"]?([\w-]+)['\"]?\s*:\s*(?:[A-Z]\w*|(?:\([^)]*\)|[A-Za-z_]\w*)\s*=>|function\b)", m.group(1))}

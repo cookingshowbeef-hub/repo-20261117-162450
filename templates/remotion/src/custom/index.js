@@ -1,3 +1,5 @@
-// This film's own components (Hero graphics and one-offs). Add `export const FILM_EXTRA = {kind: Component, ...}` entries here,
-// or import them from sibling files (e.g. ./Jakarta). They win over the shared library for the same kind name.
+// @docpipe-auto-custom
+// Film-specific compositions (L3/L4 heroes & custom kinds).
+// For parallel coding without file conflicts: create one sibling file per graphic/group (e.g. `src/custom/G12_lock.jsx`)
+// with `export const EXTRA = { lock_kind: LockComponent };` — `doc.py` auto-syncs imports into this `index.js`!
 export const FILM_EXTRA = {};

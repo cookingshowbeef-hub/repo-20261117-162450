@@ -14,6 +14,10 @@ Commands (via doc.py <prj> ...):
       Builds 1568px-wide Claude-Vision-optimal review boards (6 graphics/board, 4 columns:
       [Raw V1 B-roll | 25% | Peak | 100%] with padded top header bars that never cover kickers)
       plus a compact pre-review audit table (~85-90% fewer vision & text tokens).
+  gfxpack [ids...] [--blocked|--stale|--l3] [--workers 4] [--sync]
+      Splits graphics coding work into conflict-free parallel subagent shards (1 isolated
+      `src/custom/<GID>_<kind>.jsx` per graphic + self-contained `shard_NN.md` brief with Art
+      Direction, Kit API, V1 B-roll, and inline word timings) and auto-syncs `src/custom/index.js`.
 """
 import glob, json, os, re, shutil, subprocess, sys, time
 import cv2, numpy as np
@@ -420,6 +424,7 @@ def gfxbrief(P, args):
     ad = art_direction(P) or {}
     skills = _read(os.path.join(P.code, "gfx_skills.json"), {}) or {}
     rem = P.p("06_Graphics", "remotion")
+    sync_custom_index(rem)
     fact_txt = _fact_text(P)
 
     header = {
@@ -597,6 +602,7 @@ def checkgfx(P, args):
         pass
 
     rem = P.p("06_Graphics", "remotion")
+    sync_custom_index(rem)
     t_b0 = time.time()
     serve_url = gfx_engines.ensure_bundle(rem)
     t_bundle = round(time.time() - t_b0, 2)
@@ -769,6 +775,7 @@ def reviewpack(P, args):
             pass
 
     rem = P.p("06_Graphics", "remotion")
+    sync_custom_index(rem)
     fact_txt = _fact_text(P)
     selected = []
     need_render = []
@@ -882,3 +889,284 @@ def reviewpack(P, args):
             notes.append(a["dom"])
         print(f"{a['id']:<6} L{a['level']:<3} {a['kind'][:24]:<24} {a['gate']:<8} {a['design_qa']:<7} {a['see_through_pct']:>4.0f}%  "
               f"{('OK' if a['dom'] == 'OK' else 'BLOCK'):<6}  {' | '.join(notes)}")
+
+
+# ==============================================================================
+# 4. sync_custom_index & gfxpack — Conflict-free parallel subagent graphics coding
+# ==============================================================================
+_AUTO_CUSTOM_TAG = "// @docpipe-auto-custom"
+_COMP_DICT_RE = re.compile(r"export\s+const\s+(\w+)\s*=\s*\{([^}]*)\}", re.S)
+_COMP_ENTRY_RE = re.compile(r"['\"]?([\w-]+)['\"]?\s*:\s*(?:[A-Z]\w*(?!\s*\.)|(?:\([^)]*\)|[A-Za-z_]\w*)\s*=>|function\b)")
+
+
+def _strip_js_comments(s):
+    s = re.sub(r"/\*.*?\*/", "", s, flags=re.S)
+    return re.sub(r"//[^\n]*", "", s)
+
+
+def _discover_custom_modules(rem):
+    """Return [(stem, full_path, [export_names], [kinds])] for sibling modules in src/custom/ exporting component maps."""
+    cdir = os.path.join(rem, "src", "custom")
+    if not os.path.isdir(cdir):
+        return []
+    mods = []
+    for f in sorted(glob.glob(os.path.join(glob.escape(cdir), "*.js*"))):
+        bn = os.path.basename(f)
+        if bn.lower() in ("index.js", "index.jsx") or bn.startswith("_") or bn.endswith(".bak") or ".bak_" in bn or ".orig" in bn:
+            continue
+        s = _strip_js_comments(open(f, encoding="utf-8", errors="ignore").read())
+        exp_names, kinds = [], []
+        for ename, blk in _COMP_DICT_RE.findall(s):
+            kh = [m.group(1) for m in _COMP_ENTRY_RE.finditer(blk)]
+            if kh:
+                exp_names.append(ename)
+                kinds.extend(kh)
+        if not exp_names:
+            continue
+        stem = os.path.splitext(bn)[0]
+        mods.append((stem, f, exp_names, kinds))
+    return mods
+
+
+def sync_custom_index(rem):
+    """Auto-wire sibling src/custom/*.jsx modules into src/custom/index.js so parallel subagents never edit index.js.
+    Leaves existing projects untouched when all sibling component modules are already imported in index.js."""
+    cdir = os.path.join(rem, "src", "custom")
+    idx_p = os.path.join(cdir, "index.js")
+    if not os.path.isdir(cdir):
+        return False
+    mods = _discover_custom_modules(rem)
+    if not mods:
+        return False
+    cur = open(idx_p, encoding="utf-8", errors="ignore").read() if os.path.isfile(idx_p) else ""
+    cur_nc = _strip_js_comments(cur)
+    is_auto = _AUTO_CUSTOM_TAG in cur
+    all_imported = all(re.search(rf"""['"]\./{re.escape(stem)}(?:\.jsx?)?['"]""", cur_nc) for stem, _, _, _ in mods)
+    if all_imported and not is_auto:
+        return False
+    if cur_nc and not is_auto and any(_COMP_ENTRY_RE.search(blk) for _, blk in _COMP_DICT_RE.findall(cur_nc)):
+        print("  ! custom/index.js has inline components; move them to a sibling file to enable auto-sync")
+        return False
+    existing_order = {re.sub(r"\.jsx?$", "", m.group(1)): idx
+                      for idx, m in enumerate(re.finditer(r"""from\s+['"]\./([^'"]+?)['"]""", cur_nc))}
+    ordered_mods = sorted(mods, key=lambda x: (0, existing_order[x[0]]) if x[0] in existing_order else (1, x[0]))
+    lines = [
+        f"{_AUTO_CUSTOM_TAG} — auto-synced by doc.py; parallel subagents write sibling files (e.g. G12_kind.jsx), never edit this file by hand.",
+    ]
+    for i, (stem, _, _, _) in enumerate(ordered_mods):
+        lines.append(f"import * as _c{i} from './{stem}';")
+    lines.append("")
+    lines.append("export const FILM_EXTRA = {")
+    for i, (_, _, exp_names, _) in enumerate(ordered_mods):
+        for en in exp_names:
+            lines.append(f"  ...(_c{i}.{en} || {{}}),")
+    lines.append("};")
+    new_txt = "\n".join(lines) + "\n"
+    if new_txt != cur:
+        open(idx_p, "w", encoding="utf-8", newline="\n").write(new_txt)
+        return True
+    return False
+
+
+_KIT_CHEATSHEET = """## Shared Remotion V3 Imports & Rules (do NOT cat `src/lib/*.jsx`)
+- From `'remotion'`: `AbsoluteFill, Img, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig`
+- From `'../style'`: `PAL, ROLE, DISPLAY, SANS, SERIF, MONO, OUT, INOUT, SH, SCRIM` (ALWAYS use `ROLE.display` / `ROLE.body` / `ROLE.editorial` / `ROLE.data` — NEVER hardcode font family names or override locked palette!)
+- From `'../lib/core'`: `FPS, useT, k(t, a, b, from, to, ease), Env, Rise, Kicker, Grain`
+- From `'../lib/FitText'`: `FitLines, useFit, useFitTitle, TITLE_W` (prevents `TEXT_CLIPPED` / `FIT_OVERFLOW`)
+- From `'../lib/imgready'`: `useImagesReady([url1, url2])` (REQUIRED for any SVG `<image>` / `<pattern>` or HTML `<img>` so multi-tab render captures decoded pixels!)
+- From `'../lib/gkit'`: `G, Kicker, Headline, Label, Leader, Badge, CalloutText, DataNumber, Note`
+- From `'../lib/tkit'`: `cl, eio, eo, ei, lin, win(t, a, b, fi, fo), camAt(t, keys), w2s, svgT, cssT, Spotlight, IgniteLine, Dimension, ScanFront, TDefs, clampLabel`
+- From `'../lib/texkit'`: `CinematicDefs, PaperDefs` | From `'../lib/mkit'`: `FlowPath, Beads, WaterTable, Strata, StudyGrid, ColorKey`
+- Safe area: keep all non-bleed text strictly inside `[96..1824] x [54..1026]` (title-safe `[192..1728]`). Decorative oversized background numerals must have `data-bleed` attribute.
+- Export contract at bottom of your file: `export const EXTRA = { '<kind>': YourComponent };`"""
+
+
+def gfxpack(P, args):
+    """doc.py <prj> gfxpack [ids...] [--blocked|--stale|--l3] [--workers 4] [--sync]"""
+    from .style import gfx as style_gfx, art_direction, is_direction
+    rem = P.p("06_Graphics", "remotion")
+    synced = sync_custom_index(rem)
+    if "--sync" in args:
+        mods = _discover_custom_modules(rem)
+        print(f"custom/index.js {'updated' if synced else 'up-to-date'}: {len(mods)} module(s)")
+        for stem, fp, exp_names, kinds in mods:
+            print(f"  {stem:<28} [{','.join(exp_names)}] -> {', '.join(kinds) or '(no kinds)'}  ({_rel(fp, P.root)})")
+        return
+
+    max_w = 4
+    clean = []
+    i = 0
+    while i < len(args):
+        if args[i] == "--workers":
+            if i + 1 >= len(args):
+                sys.exit("--workers needs an integer >= 1")
+            max_w = max(1, int(args[i + 1]))
+            i += 2
+        else:
+            clean.append(args[i])
+            i += 1
+    opts = {a for a in clean if a.startswith("--")}
+    raw_ids = [a for a in clean if not a.startswith("--")]
+    gids = _expand_ids(P, raw_ids)
+
+    new_film = is_direction(P) or art_direction(P) is not None
+    g, _ = style_gfx(P, roles=new_film, report=True)
+    fact_txt = _fact_text(P)
+
+    items = []
+    for gid in gids:
+        job, probs = jobs.build(P, gid)
+        e = job["engine"]
+        q = job.get("quality") or {}
+        rt = q.get("route") or {}
+        lvl = q.get("level") or e.get("level") or 1
+        st = _read(jobs.jdir(P, f"{gid}.state.json"), {}) or {}
+        fp = jobs.fingerprint(P, job) if not probs else None
+        same_render = bool(fp and st.get("fingerprint") == fp and st.get("technical") == "TECHNICAL_PASS")
+        gaps = (e.get("directing") or {}).get("to_decide") or []
+
+        if "--l3" in opts and lvl < 3:
+            continue
+        if "--blocked" in opts and not (probs or q.get("gate") == "BLOCKED" or gaps or st.get("technical") == "TECHNICAL_FAIL"):
+            continue
+        if "--stale" in opts and same_render and q.get("gate") == "OPEN":
+            continue
+        if not raw_ids and not (opts & {"--l3", "--blocked", "--stale"}):
+            is_family_ready = rt.get("family") and rt.get("state") != "NEEDS_DESIGN" and lvl < 3
+            if is_family_ready or (same_render and q.get("gate") == "OPEN"):
+                continue
+
+        _, entry = jobs.component(rem, job["kind"], family=rt.get("family"))
+        is_shared_family = bool(entry and os.path.basename(os.path.dirname(entry)) == "families")
+        if entry and not is_shared_family:
+            target_file = entry
+        else:
+            safe_k = re.sub(r"[^A-Za-z0-9_]+", "_", job["kind"]).strip("_")
+            target_file = os.path.join(rem, "src", "custom", f"{gid}_{safe_k}.jsx")
+
+        items.append({
+            "id": gid,
+            "kind": job["kind"],
+            "level": lvl,
+            "weight": 3 if lvl >= 4 else (2 if lvl == 3 else 1),
+            "target_file": target_file,
+            "rel_target": _rel(target_file, P.root).replace("\\", "/"),
+            "exists": os.path.isfile(target_file) and not is_shared_family,
+            "job": job,
+            "probs": probs,
+            "shots": under_shots(P, e.get("start"), e.get("end"))[:3],
+            "unverified": audit_numbers(P, job, fact_txt),
+        })
+
+    if not items:
+        print("gfxpack: 0 graphics need parallel coding for the given filter")
+        return
+
+    by_file = {}
+    for it in items:
+        by_file.setdefault(os.path.normcase(it["target_file"]), []).append(it)
+    units = sorted(by_file.values(), key=lambda u: (-sum(x["weight"] for x in u), u[0]["id"]))
+
+    n_shards = min(max_w, len(units))
+    shards = [[] for _ in range(n_shards)]
+    loads = [0] * n_shards
+    for u in units:
+        idx_min = min(range(n_shards), key=lambda k: (loads[k], len(shards[k])))
+        shards[idx_min].extend(u)
+        loads[idx_min] += sum(x["weight"] for x in u)
+
+    for sh in shards:
+        sh.sort(key=lambda x: x["id"])
+
+    pack_dir = jobs.jdir(P, "_packs")
+    os.makedirs(pack_dir, exist_ok=True)
+    for old_f in glob.glob(os.path.join(glob.escape(pack_dir), "shard_*.md")):
+        try:
+            os.remove(old_f)
+        except OSError:
+            pass
+
+    pal = g.get("palette") or {}
+    des = g.get("design") or {}
+    fnts = {k: v.get("family") for k, v in (g.get("fonts") or {}).items() if k in ("display", "body", "editorial", "data")}
+
+    manifest_shards = []
+    for si, sh in enumerate(shards, 1):
+        s_ids = [x["id"] for x in sh]
+        s_files = list(dict.fromkeys(x["rel_target"] for x in sh))
+        fn = f"shard_{si:02d}_{'_'.join(s_ids[:4])}{'_more' if len(s_ids) > 4 else ''}.md"
+        fp_md = os.path.join(pack_dir, fn)
+
+        md = [
+            f"# Parallel Graphics Coding Shard {si}/{n_shards}: {', '.join(s_ids)}",
+            f"Project: `{P.root}`",
+            "",
+            "## 1. Strict Parallel File Ownership (ZERO collision / ZERO RAM thrash)",
+            "- **ONLY create or edit these code/creative files:**",
+        ]
+        for rf in s_files:
+            md.append(f"  - `{rf}`")
+        for x in sh:
+            md.append(f"  - `06_Graphics/jobs/{x['id']}.creative.json` (optional: cues/animation notes)")
+        md += [
+            "- **FORBIDDEN in this parallel worker:**",
+            "  - DO NOT edit `06_Graphics/remotion/src/custom/index.js` (parent auto-syncs it!).",
+            "  - DO NOT edit `04_Scripts_Code/overlay_spec.py`, `src/style.json`, or any other shard's `.jsx` files.",
+            "  - DO NOT run `checkgfx`, `runjob`, `gfx`, or `render_ov.mjs` inside this subagent (running multiple Webpack/Chrome instances in parallel thrashes 16 GB RAM; the parent coordinator runs ONE unified `checkgfx` batch right after all parallel coders finish!).",
+            "",
+            "## 2. Locked Film Art Direction",
+            f"- Palette: `{json.dumps(pal, ensure_ascii=False)}`",
+            f"- Design tokens: `{json.dumps(des, ensure_ascii=False)}`",
+            f"- Typography roles (use via `ROLE` / `DISPLAY` / `SANS` / `SERIF` / `MONO` from `'../style'`): `{json.dumps(fnts, ensure_ascii=False)}`",
+            "",
+            _KIT_CHEATSHEET,
+            "",
+            "## 3. Assigned Graphics Specifications",
+        ]
+
+        for x in sh:
+            jb = x["job"]
+            e = jb["engine"]
+            q = jb.get("quality") or {}
+            p_clean = _compact_val({k: v for k, v in (e.get("props") or {}).items() if k not in ("v3", "at", "dur", "kind", "qa")})
+            dir_b = (e.get("directing") or {}).get("brief") or {}
+            gaps = (e.get("directing") or {}).get("to_decide") or []
+            words_s = " ".join(f"{w}@{t:.2f}" for w, t, _ in (e.get("words") or []))
+            md += [
+                f"\n### {x['id']} — kind `{x['kind']}` (L{x['level']} {q.get('level_name')}) | `{e.get('start')}..{e.get('end')}s` (`dur={e.get('duration_s')}s`)",
+                f"- Target file: `{x['rel_target']}` ({'edit existing' if x['exists'] else 'create new'}) -> must export `export const EXTRA = {{ '{x['kind']}': Component }};`",
+            ]
+            if x["shots"]:
+                sh_s = " ; ".join(f"{s['code']} ({s['overlap_s']}s @{s['sample_s']}s {s['where']}{'[LV]' if s['lv'] else '[generic]'} -> {s['rel_file']})" for s in x["shots"])
+                md.append(f"- Underlying V1 B-roll: {sh_s}")
+            for ln in e.get("narration") or []:
+                md.append(f"- VO `[{ln['id']} {ln['t']:+.2f}s]`: \"{ln['text']}\"")
+            if words_s:
+                md.append(f"- Word timings (s from graphic start): `{words_s}`")
+            md.append(f"- Beats `at`: `{e.get('beats_s')}`" + (f" | Cues: `{json.dumps(e.get('cues_s'), ensure_ascii=False)}`" if e.get("cues_s") else ""))
+            md.append(f"- Props: `{json.dumps(p_clean, ensure_ascii=False)}`")
+            md.append(f"- Directing brief: `{json.dumps(dir_b, ensure_ascii=False)}`")
+            if gaps:
+                md.append(f"- **STOP / ASK DIRECTOR (`to_decide` open):** `{gaps}`")
+
+        open(fp_md, "w", encoding="utf-8", newline="\n").write("\n".join(md) + "\n")
+        manifest_shards.append({
+            "shard": si,
+            "ids": s_ids,
+            "owned_files": s_files,
+            "brief_file": _rel(fp_md, P.root).replace("\\", "/"),
+            "weight": loads[si - 1],
+        })
+
+    all_assigned_ids = [x["id"] for sh in shards for x in sh]
+    json.dump({"project": P.root, "shards": manifest_shards, "all_ids": all_assigned_ids},
+              open(os.path.join(pack_dir, "packs.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+
+    print(f"gfxpack: {len(all_assigned_ids)} graphic(s) partitioned into {len(manifest_shards)} conflict-free parallel shard(s):")
+    for ms in manifest_shards:
+        print(f"  [Shard {ms['shard']}] IDs={','.join(ms['ids']):<18} files={', '.join(ms['owned_files'])}")
+        print(f"            brief -> {ms['brief_file']}")
+    print("next (parallel coding -> single-Chrome batch verify):")
+    print(f"  1. Spawn {len(manifest_shards)} parallel subagents (1 per shard_*.md; coding ONLY, 0 Chrome RAM)")
+    print(f"  2. Verify & composite all at once:  python doc.py \"{os.path.basename(P.root)}\" checkgfx {','.join(all_assigned_ids)}")
+    print(f"  3. Build Claude review board:       python doc.py \"{os.path.basename(P.root)}\" reviewpack {','.join(all_assigned_ids)}")
