@@ -171,6 +171,7 @@ Phim 13 làm trọn trong một session tốn ~70–110% hạn mức 5 giờ c�
   - trả lời cuối ≤ 10 dòng: đã xong gì, file ra, mục `Chờ người dùng`;
   - dừng.
 - Session người dùng tự mở thì để lại thẻ "New task" dạng `own_initiative` cho chặng sau. Session do session điều phối mở thì không đề xuất gì.
+- **Tự chuyển chặng** (`docs/CHAY_TU_DONG.md`): app chỉ cho session điều phối tự mở chặng khi chính người dùng đã nói muốn mỗi chặng một session riêng, ví dụ "Làm phim N, tự chuyển chặng, mỗi chặng một session riêng, đừng hỏi lại." Chưa có lời đó thì nhắc người dùng gửi, đúng một lần, trước khi mở chặng đầu.
 - **Lượt chạy đêm** (brief nói `tools/overnight.py`): làm đúng một chặng, không hỏi gì. Dòng cuối phải là `STAGE_DONE` hoặc `STAGE_BLOCKED: <lý do>`.
 
 ## Tiết kiệm token

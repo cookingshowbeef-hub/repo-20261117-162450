@@ -392,7 +392,7 @@ def show(c, a, sug):
     for n, label, desc, ext in sorted(available(), key=lambda x: [f[0] for f in films].index(x[0]) if x[0] in why else 99):
         print(f"    {n:16} {desc[:80]}" + (f"  <- {why[n]}" if n in why else ""))
     print("  Lời dẫn: keep = giữ nguyên chữ | light = sửa nhẹ cho dễ đọc (số thành chữ, câu quá dài)")
-    print("  Cách chạy: now = từng chặng trong app | chain = session điều phối tự chuyển chặng | overnight = vào hàng đợi chạy đêm")
+    print("  Cách chạy: now = từng chặng trong app | chain = session điều phối tự chuyển chặng (mỗi chặng một session riêng; người dùng gửi thêm câu 'Làm phim N, tự chuyển chặng, mỗi chặng một session riêng, đừng hỏi lại.') | overnight = vào hàng đợi chạy đêm")
     reg = registry()
     print("\nỨNG VIÊN ART DIRECTION (đếm từ khoá: chỉ để khoanh vùng, không quyết định; Claude đọc kịch bản rồi viết art_direction)")
     print("  Graphics Skill (1 chính + tối đa 2 phụ = định hướng nhận diện; graphic cần thì nạp skill khác; chưa READY phải ghi plan):")

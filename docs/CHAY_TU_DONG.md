@@ -4,14 +4,19 @@
 
 ## Session điều phối (tự chuyển chặng, `chain`)
 
-Khi người dùng muốn chạy liền các chặng ("làm phim N, tự chuyển chặng", "chạy hết các chặng"), session đang nói chuyện với người dùng là **session điều phối**. Nó không tự làm chặng nào:
+Khi người dùng muốn chạy liền các chặng ("làm phim N, tự chuyển chặng", "chạy hết các chặng"), session đang nói chuyện với người dùng là **session điều phối**. Nó không tự làm chặng nào.
+
+**App chỉ cho tự mở session chặng khi chính người dùng đã nói muốn chạy các chặng thành session riêng.** Thiếu lời đó, mỗi lần mở chặng chỉ hiện thẻ "New task" chờ người dùng bấm (máy khác gặp 15/12/2026). Vì vậy:
+- Người dùng mở chuỗi bằng một câu của chính họ, gửi cho session điều phối, ví dụ: **"Làm phim N, tự chuyển chặng, mỗi chặng một session riêng, đừng hỏi lại."** Câu này phải có trước khi mở chặng đầu tiên và phủ mọi chặng định chạy.
+- Chỉ chọn `chain` ở phiếu phim là chưa chắc đủ. Nếu tin nhắn của người dùng chưa có lời như trên, trước khi mở chặng đầu tiên session điều phối nhắc họ gửi câu đó, đúng một lần, rồi chờ.
+- Vẫn hiện thẻ "New task": coi như chuỗi chưa được mở. Nhắc người dùng gửi câu trên, không lặp lại thẻ.
 
 1. Làm phiếu phim (`docs/NHAN_KICH_BAN.md`) nếu chưa có, rồi chạy `new --intake`.
 2. Mở chặng kế tiếp bằng `start_session` với:
    - `initiation: "user_asked"`, `context: "fresh"`;
    - **`use_worktree: false`**: engine tìm thư mục dự án theo đường dẫn tương đối, nên worktree sẽ làm hỏng đường dẫn;
    - `model: "claude-sonnet-5-5"` cho chặng 2 và 3b; chặng 1 và 3a dùng `claude-opus-5-5` (3a: Claude viết lệnh bridge và duyệt, Antigravity vẽ);
-   - một brief ngắn gồm: đường dẫn dự án, số chặng, và câu "dùng skill doc-pipeline, chỉ đọc `05_Renders/HANDOVER.md` và cột Đọc của chặng này, không hỏi người dùng, hết chặng ghi bàn giao rồi dừng".
+   - một brief ngắn gồm: đường dẫn dự án, số chặng, và câu "dùng skill doc-pipeline, chỉ đọc `05_Renders/HANDOVER.md` và cột Đọc của chặng này, không hỏi người dùng, hết chặng ghi bàn giao rồi dừng; session này do session điều phối mở nên không đề xuất thẻ New task cho chặng sau".
 3. Khi app báo session chặng đã xong (`<side-sessions-event>`), session điều phối chỉ đọc `HANDOVER.md` (khoảng 20 dòng) và kiểm tra các file ở cột "Xong khi có" đã tồn tại. Đủ thì mở chặng sau theo bước 2.
 4. Dừng chuỗi và báo người dùng khi:
    - chặng thiếu file đầu ra;
