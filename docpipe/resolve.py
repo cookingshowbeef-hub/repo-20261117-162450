@@ -847,6 +847,8 @@ def review(P, args):
 """
     open(tl, "w", encoding="utf-8").write(xml)
     open(tv, "w", encoding="utf-8").write("\n".join(l for l in xml.split("\n") if 'audioRole="' not in l))
+    from xml.dom import minidom
+    minidom.parse(tl)                                    # fail here, not in DaVinci Resolve
     json.dump([dict(id=x["id"], src=x["src"], frame=fr(x["start"], FPS)) for x in R.SHOTS if fr(x["end"], FPS) > fr(x["start"], FPS)],
               open(os.path.join(D, "shots.json"), "w", encoding="utf-8"), ensure_ascii=False)
     json.dump({"made": os.path.getmtime(P.out("edit.json")), "frames": end, "mode": "rendered" if rendered else "components"},
@@ -856,8 +858,8 @@ def review(P, args):
     else:
         print(f"-> {tl}: {len(R.SHOTS)} shots from their sources ({slowed} slowed clips), {len(R.OVS)} graphics, "
               f"{nl} voice lines, {nmus} music cues, {nsfx} sound effects, {len(blocks)} block markers")
-        print("   grade: grade.cube on every shot (push applies it), vignette.png above the shots; audio carries the mix's levels and ducking")
-        print(f"   next: doc.py <prj> push   (or File > Import > Timeline... > {os.path.basename(tl)} by hand; earlier versions kept)")
+        print(f"   Resolve: File > Import > Timeline... > {os.path.basename(tl)} (earlier versions kept). "
+              f"Grade LUT: docpipe > {lname} on the footage track only (never on transparent graphics); audio carries mix levels & ducking")
 
 
 TC = re.compile(r"(\d\d):(\d\d):(\d\d)[:;](\d\d)")

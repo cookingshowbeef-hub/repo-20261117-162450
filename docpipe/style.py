@@ -793,7 +793,7 @@ def run(P, args):
         json.dump(raw, open(cfg_p, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
         from .ctx import Project
         write_gfx(Project(P.root), strict=False)
-        print(f"film.json: style = {args[1]}  (film.json keys still override the style; then: build, gfx stills --all, premiere)")
+        print(f"film.json: style = {args[1]}  (film.json keys still override the style; then: build, gfx stills --all, review)")
         return
     P._style_verbose = "-v" in args or "--notes" in args
     show(P)

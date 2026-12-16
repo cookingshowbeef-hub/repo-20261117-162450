@@ -21,7 +21,7 @@ Khi người dùng muốn chạy liền các chặng ("làm phim N, tự chuyể
 4. Dừng chuỗi và báo người dùng khi:
    - chặng thiếu file đầu ra;
    - mục `## Chờ người dùng` có việc chặn chặng sau;
-   - đã xong chặng 3b (ra `timeline.xml` cho Premiere). Chặng 4 (Góp ý) luôn chờ người dùng xem phim.
+   - đã xong chặng 3b (ra `05_Renders/review/timeline.fcpxml` cho DaVinci Resolve; hoặc `premiere/timeline.xml` nếu `editor=premiere`). Chặng 4 (Góp ý) luôn chờ người dùng xem phim.
 
 Ghi chú:
 - Session điều phối không đọc kịch bản, spec hay ảnh, nên tốn rất ít token.
@@ -39,7 +39,7 @@ Muốn đưa kịch bản vào chạy qua đêm thì dùng script này, không d
 
 Với phim mới, script tự tạo dự án bằng `new --intake` và giữ phiếu trong `phieu/`.
 
-**Phim mới chạy đêm trọn 4 chặng `["1", "2", "3a", "3b"]`** (v4.5 — từ 16/12/2026). Vì Chặng 3a nay do Claude Opus tự tạo bằng subagent song song, tự duyệt trên `reviewpack` và xuất đủ `.mov` không cần Antigravity hay dừng chờ người dùng, `defaults.stages` trong hàng đợi mặc định là `["1", "2", "3a", "3b"]` — sáng dậy có sẵn `05_Renders/premiere/timeline.xml` để mở trong Premiere.
+**Phim mới chạy đêm trọn 4 chặng `["1", "2", "3a", "3b"]`** (v4.5 — từ 16/12/2026). Vì Chặng 3a nay do Claude Opus tự tạo bằng subagent song song, tự duyệt trên `reviewpack` và xuất đủ `.mov` không cần Antigravity hay dừng chờ người dùng, `defaults.stages` trong hàng đợi mặc định là `["1", "2", "3a", "3b"]` — sáng dậy có sẵn `05_Renders/review/timeline.fcpxml` để mở trong DaVinci Resolve (hoặc `premiere/timeline.xml` nếu đặt `"editor": "premiere"`).
 
 **Model:** `model` theo chặng, mặc định `{"1": "claude-opus-5-5", "2": "claude-sonnet-5-5", "3a": "claude-opus-5-5", "3b": "claude-sonnet-5-5"}` (ghi id đầy đủ: alias `opus`/`sonnet` của CLI vẫn trỏ về bản 5.0). Có thể ghi một tên duy nhất cho mọi chặng. Sonnet tốn ít hơn Opus khoảng 2,5 lần; chặng 1 và 3a dùng Opus để đảm bảo chất lượng kịch bản, đạo diễn và thẩm định thị giác đồ họa, còn chặng 2 và 3b chủ yếu chạy lệnh engine bằng Sonnet.
 

@@ -16,7 +16,7 @@ NEXT = {"script": "write/check 04_Scripts_Code/Narration.md and FACT_CHECK.md (s
         "gfx_plan": "doc.py <prj> overlays (after overlay_spec.py; V3: gfx_skills.json)",
         "style": "doc.py <prj> style sync  (rewrites 06_Graphics/remotion/src/style.json + copies fonts; renders nothing)", "gfx_render": "doc.py <prj> gfx  or  runjob <id...>",
         "gfx_quality": "design the listed graphics: style frame (06_Graphics/styleframes/<id>_*.png) + doc.py <prj> job <id> --design-qa, or a family/custom route (doc.py <prj> overlays -v shows the routes)",
-        "audio": "doc.py <prj> audio final", "premiere": "doc.py <prj> premiere, then xmlcheck", "tech_qa": "doc.py <prj> qc",
+        "audio": "doc.py <prj> audio final", "premiere": "doc.py <prj> review  (or premiere when editor=premiere)", "tech_qa": "doc.py <prj> qc",
         "visual": "the user looks at the timeline/graphics and records the verdict in 05_Renders/approvals.json"}
 
 
@@ -159,27 +159,41 @@ def collect(P):
     # audio
     mix = P.p("07_Audio", "final_mix.wav")
     S["audio"] = made(mix, [os.path.join(code, "audio_spec.py"), tl], "final_mix.wav") if mt(tl) else part("BLOCKED", "no timeline")
-    # premiere XML (+ consistency check); fallback to Resolve fcpxml for non-premiere films
+    # NLE timeline: DaVinci Resolve FCPXML by default ("editor": "resolve"); Premiere FCP7 XML when "editor": "premiere"
+    is_premiere = P.cfg.get("editor", "resolve") == "premiere"
     xs = glob.glob(os.path.join(glob.escape(R), "premiere", "timeline*.xml"))
-    fcpx = glob.glob(os.path.join(glob.escape(R), "review", "timeline*.fcpxml"))
+    fcpx = [f for f in glob.glob(os.path.join(glob.escape(R), "review", "timeline*.fcpxml"))
+            if not os.path.basename(f).startswith("timeline_video")]
     num = lambda f: int((re.search(r"_v(\d+)\.(?:xml|fcpxml)$", f) or [0, 1])[1])
     xml = max(xs, key=num) if xs else None
-    cut_file = xml or (max(fcpx, key=num) if fcpx else None)
-    if not xml:
-        if cut_file and P.cfg.get("editor") != "premiere":
-            S["premiere"] = made(cut_file, [ed, ov], os.path.basename(cut_file) + " (Resolve review)")
+    fcp = max(fcpx, key=num) if fcpx else None
+    if not is_premiere:
+        cut_file = fcp or xml
+        if not fcp:
+            S["premiere"] = part("PENDING" if mt(ed) else "BLOCKED",
+                                 "no Resolve timeline (.fcpxml)" + ("" if mt(ed) else " (no edit.json)"))
         else:
-            S["premiere"] = part("PENDING" if mt(ed) else "BLOCKED", "no timeline XML" + ("" if mt(ed) else " (no edit.json)"))
+            S["premiere"] = made(fcp, [ed, ov, mix], os.path.basename(fcp) + " (DaVinci Resolve)")
+            try:
+                from xml.dom import minidom
+                minidom.parse(fcp)
+                if S["premiere"]["state"] == "DONE":
+                    S["premiere"]["detail"] += ", FCPXML minidom OK"
+            except Exception as e:
+                S["premiere"] = part("FAILED", f"{os.path.basename(fcp)}: invalid FCPXML ({e})")
     else:
-        S["premiere"] = made(xml, [ed, ov, mix], os.path.basename(xml))
-        from .xmlcheck import check
-        tl_end = (_read(tl) or {}).get("end")
-        from .xmlcheck import selected_outputs
-        rep = check(xml, {"rows": {o["id"]: o for o in rows}, "end": tl_end, "selected": selected_outputs(P, rows)} if rows else None)
-        if rep["ERROR"]:
-            S["premiere"] = part("FAILED", f"{os.path.basename(xml)}: {len(rep['ERROR'])} XML errors (doc.py <prj> xmlcheck)", missing=rep["ERROR"][:5])
+        cut_file = xml or fcp
+        if not xml:
+            S["premiere"] = part("PENDING" if mt(ed) else "BLOCKED", "no timeline XML" + ("" if mt(ed) else " (no edit.json)"))
         else:
-            S["premiere"]["detail"] += f", xmlcheck 0 ERROR / {len(rep['WARNING'])} WARNING (Premiere import not verified)"
+            S["premiere"] = made(xml, [ed, ov, mix], os.path.basename(xml))
+            from .xmlcheck import check, selected_outputs
+            tl_end = (_read(tl) or {}).get("end")
+            rep = check(xml, {"rows": {o["id"]: o for o in rows}, "end": tl_end, "selected": selected_outputs(P, rows)} if rows else None)
+            if rep["ERROR"]:
+                S["premiere"] = part("FAILED", f"{os.path.basename(xml)}: {len(rep['ERROR'])} XML errors (doc.py <prj> xmlcheck)", missing=rep["ERROR"][:5])
+            else:
+                S["premiere"]["detail"] += f", xmlcheck 0 ERROR / {len(rep['WARNING'])} WARNING (Premiere import not verified)"
     # technical QA
     qc = os.path.join(R, "QC_REPORT.md")
     if not mt(qc):
@@ -207,8 +221,9 @@ def collect(P):
         if flags:
             blockers.append(f"{o['id']}: {', '.join(flags)}")
     nxt = next((k for k in ORDER if S[k]["state"] not in ("DONE",)), None)
+    nxt_act = ("doc.py <prj> premiere, then xmlcheck" if is_premiere else "doc.py <prj> review  (DaVinci Resolve .fcpxml)") if nxt == "premiere" else NEXT.get(nxt)
     return {"project": os.path.basename(P.root), "checked": time.strftime("%Y-%m-%d %H:%M:%S"), "parts": S,
-            "blockers": blockers[:12], "next": {"part": nxt, "action": NEXT.get(nxt)} if nxt else None}
+            "blockers": blockers[:12], "next": {"part": nxt, "action": nxt_act} if nxt else None}
 
 
 def gfx_quality(P, rows, v3):

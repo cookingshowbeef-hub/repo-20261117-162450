@@ -52,6 +52,7 @@ AUDIO_LIBRARY = setting("DOCPIPE_LIBRARY", r"Y:\Data Footage\Discovery\nguồn")
 DEFAULTS = {
     "title": "UNTITLED",
     "output": "film_1080p.mp4",
+    "editor": "resolve",                  # default NLE: DaVinci Resolve (05_Renders/review/timeline.fcpxml); set "premiere" for Adobe Premiere XML
     "narration_md": "Narration.md",
     "template": "script_template.md",
     "sections": [],                       # tags of the narration's "## " sections, in order (c0, a1, ...)

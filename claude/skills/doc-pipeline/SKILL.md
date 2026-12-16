@@ -1,6 +1,6 @@
 ---
 name: doc-pipeline
-description: Làm phim tài liệu lời dẫn AI với Film Direction riêng cho từng phim (Claude thiết kế màu, nhịp, nhạc, âm thanh, chương; 4 preset Netflix lạnh, ấm cổ điển, explainer, noir chỉ để tham khảo hoặc khi người dùng yêu cầu) bằng engine doc.py (Aral V2 / Pagpag / Oymyakon) - kịch bản, giọng đọc, b-roll, đồ họa Remotion, nhạc, rồi dựng sẵn timeline Adobe Premiere Pro (phim mới) hoặc DaVinci Resolve (phim cũ) để người dùng xem, chỉnh và tự xuất bản cuối. Use for any documentary film task in "D:\4. bot\documentary": new film, film direction / edit style (doc.py style, style lock, style set, styles/*.json), voice, b-roll search, graphics, audio mix, Premiere timeline (premiere), Resolve review timeline (review/notes/push/pull), QC, credits, or when the user mentions doc.py, timeline.xml, timeline.fcpxml, Premiere, a film number like "phim 12", or Resolve markers/EDL.
+description: Làm phim tài liệu lời dẫn AI với Film Direction riêng cho từng phim (Claude thiết kế màu, nhịp, nhạc, âm thanh, chương; 4 preset Netflix lạnh, ấm cổ điển, explainer, noir chỉ để tham khảo hoặc khi người dùng yêu cầu) bằng engine doc.py (Aral V2 / Pagpag / Oymyakon) - kịch bản, giọng đọc, b-roll, đồ họa Remotion, nhạc, rồi dựng sẵn timeline DaVinci Resolve (mặc định: timeline.fcpxml) hoặc Adobe Premiere Pro (tùy chọn khi film.json đặt "editor": "premiere") để người dùng xem, chỉnh và tự xuất bản cuối. Use for any documentary film task in "D:\4. bot\documentary": new film, film direction / edit style (doc.py style, style lock, style set, styles/*.json), voice, b-roll search, graphics, audio mix, DaVinci Resolve timeline (review/resolve/notes/push/pull), Premiere timeline (premiere), QC, credits, or when the user mentions doc.py, timeline.fcpxml, timeline.xml, Resolve, Premiere, a film number like "phim 12", or Resolve markers/EDL.
 ---
 
 # Doc pipeline - phim tài liệu lời dẫn AI
@@ -29,7 +29,7 @@ Engine nằm ở `D:\4. bot\documentary\06. Kịch bản & Công cụ Code - Scr
 
 - **Người dùng**:
   - viết và sửa lời dẫn (`04_Scripts_Code/Narration.md`);
-  - mở timeline Claude dựng sẵn (phim mới: Premiere; phim cũ đến số 15: Resolve), chỉnh, rồi tự xuất bản cuối.
+  - mở timeline Claude dựng sẵn trên DaVinci Resolve (`05_Renders/review/timeline.fcpxml`, mặc định cho phim mới; hoặc Premiere nếu `film.json` đặt `"editor": "premiere"`), chỉnh, rồi tự xuất bản cuối.
 - **Claude** làm mọi việc còn lại:
   - kịch bản hình, kiểm chứng số liệu;
   - giọng đọc, b-roll, ảnh;
@@ -58,8 +58,9 @@ python doc.py <prj> music make <cue> "<prompt>" | music lib <từ khóa> | music
 python doc.py <prj> lint           # mọi lỗi kế hoạch trong một lần, không ghi gì; sửa đến khi sạch
 python doc.py <prj> build          # timeline + overlays + edit, khi lint đã sạch
 python doc.py <prj> audio final
-python doc.py <prj> premiere       # phim mới -> 05_Renders/premiere/timeline.xml; lần sau timeline_v2.xml, _v3... (không ghi đè)
-python doc.py <prj> review         # = premiere nếu "editor": "premiere"; phim cũ -> review/timeline.fcpxml
+python doc.py <prj> review         # mặc định DaVinci Resolve -> 05_Renders/review/timeline.fcpxml (lần sau timeline_v2.fcpxml...; chạy premiere nếu "editor": "premiere")
+python doc.py <prj> resolve        # luôn dựng timeline DaVinci Resolve (.fcpxml), kể cả khi "editor": "premiere"
+python doc.py <prj> premiere       # tùy chọn dựng timeline Adobe Premiere Pro -> 05_Renders/premiere/timeline.xml (lần sau timeline_v2.xml...)
 python doc.py <prj> notes <file.edl> | qc "<file>" | credits
 python doc.py <prj> status        # đầu mỗi chặng: trạng thái từng phần + việc kế tiếp (thay vì tự đọc nhiều thư mục)
 python doc.py <prj> gfxbrief [ids...] [--blocked|--stale|--l3]      # gói brief siêu gọn (~12 dòng/graphic: Art Direction + B-roll V1 + word@0.24 + brief; thay đọc JOB_*.json + edit.json)
@@ -108,8 +109,8 @@ python doc.py <prj> xmlcheck      # kiểm XML Premiere sau premiere (không s�
 - **Không cập nhật DaVinci Resolve lên 21.1 trở lên.**
 - **Không sửa trực tiếp trong Premiere hay Resolve; luôn xuất một timeline mới (người dùng chốt 04/12/2026).**
   - Không dùng MCP `davinci-resolve` hay computer use để chỉnh timeline, clip, marker hay project của người dùng. `push` chỉ chạy khi người dùng yêu cầu rõ.
-  - Mọi chỉnh sửa đi qua engine: sửa spec / `film.json` → `lint` → `build` → `premiere` (phim cũ: `review`).
-  - Engine không bao giờ ghi đè timeline cũ: lần đầu `timeline.xml`, các lần sau `timeline_v2.xml`, `timeline_v3.xml`... (sequence tên `<TITLE> v2`...). Không xóa hay đổi tên bản cũ.
+  - Mọi chỉnh sửa đi qua engine: sửa spec / `film.json` → `lint` → `build` → `review` (mặc định ra `05_Renders/review/timeline*.fcpxml` cho DaVinci Resolve; nếu phim đặt `"editor": "premiere"` thì chạy `premiere` + `xmlcheck`).
+  - Engine không bao giờ ghi đè timeline cũ: lần đầu `timeline.fcpxml` (hoặc `timeline.xml`), các lần sau `timeline_v2.fcpxml`, `timeline_v3.fcpxml`... Không xóa hay đổi tên bản cũ.
   - Báo người dùng tên file mới để import. Nhắc một dòng: phần họ chỉnh tay trên timeline cũ không có trong bản mới.
 
 ## Nhận kịch bản (bắt buộc, người dùng chốt 03/12/2026)
@@ -142,7 +143,7 @@ Phim 13 làm trọn trong một session tốn ~70–110% hạn mức 5 giờ c�
 | **1. Kịch bản + giọng** | Opus | `PHIEU_PHIM.md`, kịch bản và file style của người dùng, `QUY_TRINH.md` mục 0–2, `film.json` của phim mẫu | Film Direction còn trống hoặc có brief → viết `style.json` (`NHAN_KICH_BAN.md`) + `style lock`, viết `Narration.md`, `film.json` (sections, `hold_after`), `FACT_CHECK.md`, `voice`, `timeline` | `01_Voice/narration.json`, `05_Renders/timeline.json` |
 | **2. Hình** (ưu tiên quét NAS trước → xuất danh sách thiếu cho người dùng tải) | Sonnet | `media_spec.py`, `01_Voice/narration.json` (chỉ id + câu), `PICKER_SONNET.md` | **(1) Quét NAS trước:** viết `media_spec.py`; nếu `film.json` có `nas_folders` (hoặc người dùng gửi đường dẫn folder), chạy `doc.py <prj> nas scan ["<folder>"...]`, giao agent Sonnet xem `02_B-Roll/local/sheets/*_mini_*.jpg` + `clips.tsv` và `pick lk:<id>="mô tả"`, rồi chạy **`doc.py <prj> nas gaps --handover`** xuất ngay **`02_B-Roll/MISSING_NAS_BROLL.md`** liệt kê rõ chủ đề/cảnh NAS chưa có kèm từ khóa để người dùng tự tải bổ sung. **(2) Phần còn thiếu:** ban ngày (`now`/`chain`), nếu có `nas_folders` mà `MISSING_NAS_BROLL.md` còn mục thiếu thì chạy `commons` rồi dừng báo danh sách `MISSING_NAS_BROLL.md` cho người dùng tải bổ sung (trừ khi không có folder NAS hoặc người dùng dặn lấy stock miễn phí bù luôn); **chạy đêm (`overnight.py`)** hoặc không dùng NAS thì vẫn chạy tiếp `search` từng bộ → `mini_sheets.py` → agent Sonnet `pick` → `fetch` (+ `muse` dự phòng nếu vẫn thiếu) để lấp tạm cho chuỗi không dừng | `02_B-Roll/candidates/picks.json`; `02_B-Roll/MISSING_NAS_BROLL.md` (khi dùng NAS); `03_Images/commons/sheets/usable.md`; tóm tắt ghi vào bàn giao |
 | **3a. Đồ họa** (Claude Opus tự tạo & tự duyệt thông suốt) | Opus | bàn giao chặng 2, `FACT_CHECK.md`, `KE_HOACH_HINH.md`, `DO_HOA_V3.md` mục 0, 2, 3, 8; dùng `doc.py <prj> gfxbrief` thay vì mở `JOB_*.json` + `edit.json` | Chốt Art Direction theo footage (`style lock gfx`), **đạo diễn đồ họa cả phim** trong `overlay_spec.py` + `04_Scripts_Code/heroes/Gnn.md`, chạy `overlays` + kiểm `gfxbrief`; chạy `gfxpack --workers 4` giao 3–4 subagent (`Agent`) viết JSX song song (`src/custom/<GID>_<kind>.jsx`, 0 Chrome trong subagent); chạy **1 lệnh** `checkgfx` + `reviewpack` (+ `runjob --draft` cho cảnh nhiều beat); **mở xem bảng `reviewpack` 1568px trên B-roll thật**, tự chấm khắt khe 10 mục Design QA (sửa tới khi đạt), ghi gộp `job ... --design-qa PASS --checks all=pass`, duyệt cấp phim (`lint`), rồi chạy `runjob` xuất trọn bộ `.mov` (không dừng giữa chặng) | mọi MOV đồ họa đã render (`gfx_render DONE`), `design QA PASS` đầy đủ (`gfx_quality DONE`) |
-| **3b. Dựng** | Sonnet | bàn giao chặng 3a, `narration.json`, `picks.json`, `KE_HOACH_HINH.md`, `audio_spec.py` của phim mẫu | `visuals.py` + `gen_template.py`, `lint` → `build`, `music make`/`music lib`, `audio_spec.py`, `audio final`, `premiere` (phim cũ: `review`). Không vẽ hay sửa đồ họa | `05_Renders/premiere/timeline*.xml` mới nhất đã parse bằng minidom, không thiếu file |
+| **3b. Dựng** | Sonnet | bàn giao chặng 3a, `narration.json`, `picks.json`, `KE_HOACH_HINH.md`, `audio_spec.py` của phim mẫu | `visuals.py` + `gen_template.py`, `lint` → `build`, `music make`/`music lib`, `audio_spec.py`, `audio final`, `review` (mặc định xuất DaVinci Resolve `05_Renders/review/timeline*.fcpxml`; chỉ chạy `premiere` + `xmlcheck` nếu `film.json` đặt `"editor": "premiere"`). Không vẽ hay sửa đồ họa | `05_Renders/review/timeline*.fcpxml` mới nhất đã parse bằng minidom, không thiếu file (hoặc `premiere/timeline*.xml` khi `editor=premiere`) |
 | **4. Góp ý** (mỗi vòng một session) | Sonnet | `TIMELINE_VA_BAI_HOC.md`, file `.edl` hoặc lời góp ý, `REVIEW_NOTES.md` | `notes`, sửa spec, `build`, `review` | `timeline_vN` mới (bản cũ giữ nguyên) |
 
 - Cột Model là gợi ý khi mở session chặng: chạy đêm và session điều phối tự đặt model; session người dùng tự mở thì nhắc một dòng.

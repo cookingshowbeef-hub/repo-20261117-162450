@@ -1,7 +1,7 @@
 {
  "title": "FILM TITLE",
  "output": "film_1080p.mp4",
- "editor": "premiere",
+ "editor": "resolve",
  "style": "netflix-cold",
  "gfx_routing": "v3",
  "nas_folders": [],

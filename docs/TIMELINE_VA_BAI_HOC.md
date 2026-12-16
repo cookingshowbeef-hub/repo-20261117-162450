@@ -2,13 +2,31 @@
 
 Đọc file này khi cuối chặng 3 hướng dẫn người dùng mở timeline, ở chặng 4 (góp ý), hoặc khi gặp lỗi import hay lỗi engine.
 
-## Phim mới (từ 11/2026): Adobe Premiere Pro
+## Phim mới (mặc định từ v4.5): DaVinci Resolve (`"editor": "resolve"`)
 
-`film.json` của phim mới có `"editor": "premiere"`, nên lệnh `review` chạy `premiere`:
+`film.json` của phim mới mặc định có `"editor": "resolve"`, nên lệnh `review` (hoặc `resolve`) xuất thẳng FCPXML cho DaVinci Resolve:
+```
+python doc.py <prj> review         # -> 05_Renders/review/timeline.fcpxml (lần sau timeline_v2.fcpxml, _v3... không ghi đè)
+```
+
+**Mở timeline trong DaVinci Resolve:**
+1. **File › Import › Timeline…** (`Ctrl+Shift+I`), chọn `05_Renders/review/timeline.fcpxml` mới nhất (`timeline_vN.fcpxml`; bản cũ được giữ nguyên).
+2. Tick **Automatically import source clips into media pool** và **Use sizing information**.
+3. Ở trang **Color**, gắn LUT `docpipe › <TITLE>_grade` **chỉ cho các clip hình ở track footage thấp nhất** (thường là V2 vì Resolve để V1 trống) — không gắn LUT lên track đồ họa `.mov` trong suốt.
+
+**Góp ý & bản cuối:**
+1. Người dùng xuất góp ý bằng **File › Export › Timeline Markers to EDL**.
+2. Claude chạy `python doc.py <prj> notes <file.edl>` để ra `REVIEW_NOTES.md`, sửa kế hoạch, rồi chạy lại `review` (ra `timeline_vN.fcpxml` mới).
+3. `push` / `pull` chỉ là tùy chọn khi người dùng yêu cầu và đã bật `resolve_bridge`.
+4. Khi người dùng gửi file đã xuất, chạy `python doc.py <prj> qc "<file>"` rồi `credits`.
+
+## Tùy chọn Adobe Premiere Pro (`"editor": "premiere"` hoặc các phim 16–24)
+
+Khi `film.json` đặt `"editor": "premiere"` (hoặc chạy trực tiếp `doc.py <prj> premiere`):
 ```
 python doc.py <prj> premiere       # -> 05_Renders/premiere/timeline.xml (XML FCP7: đủ shot, vignette, đồ họa, HUD, âm thanh, marker)
 ```
-Mỗi lần dựng lại, engine ghi một file mới, không ghi đè bản cũ: `timeline.xml`, rồi `timeline_v2.xml`, `timeline_v3.xml`… Sequence tên `<TITLE> v2`… Claude không sửa trực tiếp trong Premiere hay Resolve. Media dùng chung (render đồ họa, HUD, vignette, LUT) được làm mới tại chỗ, nên timeline cũ mở lại sẽ thấy đồ họa bản mới.
+Mỗi lần dựng lại, engine ghi một file mới, không ghi đè bản cũ: `timeline.xml`, rồi `timeline_v2.xml`, `timeline_v3.xml`… Sequence tên `<TITLE> v2`… Claude không sửa trực tiếp trong Resolve hay Premiere. Media dùng chung (render đồ họa, HUD, vignette, LUT) được làm mới tại chỗ, nên timeline cũ mở lại sẽ thấy đồ họa bản mới.
 
 1. Trong Premiere: **File › Import…**, chọn file timeline mới nhất. Sequence nằm trong một bin mới.
 2. Grade, làm một lần cho cả phim:
@@ -18,23 +36,6 @@ Mỗi lần dựng lại, engine ghi một file mới, không ghi đè bản cũ
 3. Khi xuất, bật **Effects › Loudness Normalization** (true peak −1) nếu engine báo peak vượt −1 dBTP.
 
 Vòng góp ý trên Premiere (đọc marker) chưa làm: người dùng tự chỉnh trên timeline.
-
-## Phim cũ (đến phim 15): DaVinci Resolve
-
-Phim cũ vẫn ở Resolve và không xuất lại.
-
-**Mở timeline:**
-1. **File › Import › Timeline…**, chọn `timeline.fcpxml` mới nhất (`timeline_vN.fcpxml`; bản cũ được giữ).
-2. Tick **Automatically import source clips into media pool** và **Use sizing information**.
-3. Ở trang Color, gắn LUT `docpipe › <TITLE>_grade` cho các clip hình, ở track hình thấp nhất có clip. Track đó thường là V2, vì Resolve để V1 trống.
-
-**Góp ý:**
-1. Người dùng xuất góp ý bằng **File › Export › Timeline Markers to EDL**.
-2. Claude chạy `python doc.py <prj> notes <file.edl>` để ra `REVIEW_NOTES.md`, sửa kế hoạch, rồi chạy lại `review`.
-
-`push` / `pull` chỉ là tùy chọn và cần bridge `resolve_bridge` đang chạy trong Resolve. Import bằng script trên Resolve 21 beta hay bị hủy, nên mở tay là cách chính.
-
-**Bản cuối:** khi người dùng gửi file đã xuất, chạy `python doc.py <prj> qc "<file>"` rồi `credits`.
 
 ## Bài học Premiere (engine đã xử lý, nhớ khi gặp lại)
 

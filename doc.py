@@ -24,9 +24,9 @@ Steps, in order (see docs/QUY_TRINH.md):
   audio [preview|final]  music + SFX mix                                         (07_Audio/final_mix.wav)
   render [a b]       the film, or a section                                      (05_Renders/<output>, tests/section_a_b.mp4)
   patch a b [a b]    re-render sections into the existing film (~10 min, not a full render)
-  review [--rendered]  DaVinci Resolve review timeline from the source files, no render (05_Renders/review/timeline.fcpxml)
+  review [--rendered]  DaVinci Resolve timeline by default (05_Renders/review/timeline.fcpxml); runs premiere when film.json sets "editor": "premiere"
   resolve [--rendered] always build the DaVinci Resolve timeline (.fcpxml), even when film.json sets "editor": "premiere"
-  premiere [--no-hud]  Adobe Premiere Pro timeline, built in full (05_Renders/premiere/timeline.xml); film.json "editor": "premiere" makes `review` do this
+  premiere [--no-hud]  always build the Adobe Premiere Pro timeline (05_Renders/premiere/timeline.xml; optional NLE)
   notes <file.edl>   Resolve's exported markers -> 05_Renders/review/REVIEW_NOTES.md (each note mapped to shot, graphic, line)
   push               put it into the running Resolve: shots, graphics, audio on named tracks, block markers (needs the bridge)
   pull               read the comment markers straight from Resolve -> REVIEW_NOTES.md

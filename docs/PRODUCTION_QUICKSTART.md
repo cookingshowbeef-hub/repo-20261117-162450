@@ -19,7 +19,7 @@ Hướng dẫn ngắn để làm phim Discovery bằng engine `doc.py`. Chi ti�
    - b-roll: `search` / `pick` / `fetch`;
    - `overlays`;
    - graphics (mục 2);
-   - `edit` → `music` / `audio` → `premiere` → `xmlcheck` → `qc`.
+   - `edit` → `music` / `audio` → `review` (DaVinci Resolve `.fcpxml` mặc định; hoặc `premiere` + `xmlcheck` khi `editor=premiere`) → `qc`.
 4. Không cố định phong cách. Mỗi phim có Art Direction riêng: đề xuất ở phiếu, chặng 3 (router `documentary-graphics`) đối chiếu với footage, sửa nếu có lý do (`changes`) rồi chốt `"status": "locked"`. Jakarta và Yellowstone chỉ là ví dụ, không phải template.
 
 ## 2. Graphics
@@ -78,10 +78,10 @@ Hướng dẫn ngắn để làm phim Discovery bằng engine `doc.py`. Chi ti�
 
 Không đọc lại engine, docs hay audit cũ.
 
-## 5. Import Premiere
-1. `python doc.py <prj> premiere`, rồi `python doc.py <prj> xmlcheck`. Phải có 0 ERROR. Mỗi WARNING phải đọc; overflow UNDETERMINED cần quyết định.
-2. Premiere → File → Import → `05_Renders/premiere/timeline_vN.xml`.
-3. Kiểm tra trong Premiere:
+## 5. Import DaVinci Resolve (mặc định) / Adobe Premiere (tùy chọn)
+1. **Mặc định DaVinci Resolve (`"editor": "resolve"`):** chạy `python doc.py <prj> review` (hoặc `resolve`) → Resolve › **File › Import › Timeline…** › `05_Renders/review/timeline[_vN].fcpxml` (tick *Automatically import source clips* + *Use sizing information*). Ở trang Color, áp LUT `docpipe › <TITLE>_grade` cho track footage (không áp lên track graphic `.mov`).
+2. **Tùy chọn Premiere (`"editor": "premiere"`):** chạy `python doc.py <prj> premiere`, rồi `python doc.py <prj> xmlcheck` (phải có 0 ERROR) → Premiere › File › Import › `05_Renders/premiere/timeline_vN.xml`.
+3. Kiểm tra trên NLE:
    - không có media offline;
    - graphic có nền trong suốt, b-roll hiện bên dưới;
    - graphic khớp đúng chữ trong lời dẫn;

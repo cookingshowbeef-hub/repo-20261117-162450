@@ -1,4 +1,4 @@
-# Quy trình sản xuất thật (kịch bản → Premiere XML)
+# Quy trình sản xuất thật (kịch bản → DaVinci Resolve FCPXML)
 
 Tên chặng lấy từ `claude/skills/doc-pipeline/SKILL.md` (bảng "Một chặng = một session") và `docs/QUY_TRINH.md` (mục 0–9). Mỗi chặng = một session mới, kết thúc bằng `05_Renders/HANDOVER.md` (≤20 dòng, có `## Chờ người dùng`). Skill chung cho mọi chặng: `doc-pipeline`.
 
@@ -7,7 +7,7 @@ flowchart LR
   I[0. Nhận kịch bản<br/>intake] --> S1[1. Kịch bản + giọng<br/>Opus]
   S1 --> S2[2. Hình<br/>Sonnet]
   S2 --> S3a[3a. Đồ họa V3 tự hành<br/>Opus + subagent song song]
-  S3a --> S3b[3b. Dựng + nhạc + Premiere XML<br/>Sonnet]
+  S3a --> S3b[3b. Dựng + nhạc + DaVinci FCPXML<br/>Sonnet]
   S3b --> S4[4. Góp ý<br/>mỗi vòng 1 session]
   S4 -->|timeline_vN| S4
 ```
@@ -59,17 +59,17 @@ flowchart LR
 | Mục | Nội dung |
 |---|---|
 | Đọc | HANDOVER chặng 3a, `narration.json`, `picks.json`, `docs/KE_HOACH_HINH.md`, spec phim mẫu |
-| Lệnh (thứ tự) | `visuals.py` + `gen_template.py` → `script_template.md`; `lint` → `build` (timeline+overlays+edit); `music make` / `music lib`; viết `audio_spec.py`; `audio final`; `premiere` (hoặc `resolve` / `review`) + `xmlcheck` |
-| Ra | `edit.json`, `07_Audio/final_mix.wav`, `05_Renders/premiere/timeline[_vN].xml` + `audio/ grade.cube narration.srt` |
-| Xong khi | `timeline*.xml` mới nhất parse minidom OK, `xmlcheck` 0 ERROR, 0 file thiếu |
+| Lệnh (thứ tự) | `visuals.py` + `gen_template.py` → `script_template.md`; `lint` → `build` (timeline+overlays+edit); `music make` / `music lib`; viết `audio_spec.py`; `audio final`; `review` (mặc định DaVinci Resolve `.fcpxml`; hoặc `premiere` + `xmlcheck` khi `editor=premiere`) |
+| Ra | `edit.json`, `07_Audio/final_mix.wav`, `05_Renders/review/timeline[_vN].fcpxml` + `grade.cube` (hoặc `05_Renders/premiere/timeline[_vN].xml`) |
+| Xong khi | `timeline*.fcpxml` mới nhất parse minidom OK, 0 file thiếu (hoặc `xmlcheck` 0 ERROR khi `editor=premiere`) |
 | Lỗi | `music make` bị chặn ngân sách (`BUDGET:`, exit 2, chưa trừ credit) → `music lib`; Suno bị lọc → ghi Chờ người dùng; render chạy nền một lần, không poll |
 
 ## Chặng 4 — Góp ý (QUY_TRINH §8–9, `TIMELINE_VA_BAI_HOC.md`) · Sonnet 5.5, mỗi vòng một session
 | Mục | Nội dung |
 |---|---|
 | Vào | lời góp ý hoặc `.edl` marker (Resolve), `REVIEW_NOTES.md` |
-| Lệnh | `notes <file.edl>` / `pull`, sửa spec, `build`, `premiere`/`review` |
-| Ra | `timeline_vN.xml` mới; bản cũ giữ nguyên (không sửa trực tiếp trong NLE) |
+| Lệnh | `notes <file.edl>` / `pull`, sửa spec, `build`, `review` (hoặc `premiere` khi `editor=premiere`) |
+| Ra | `timeline_vN.fcpxml` mới; bản cũ giữ nguyên (không sửa trực tiếp trong NLE) |
 | Xong khi | có `timeline_vN` mới |
 
 ## Ngoài chặng

@@ -8,7 +8,7 @@
 - [Stage per session](stage-per-session.md) — one stage per session via HANDOVER.md; no blocking questions mid-stage; orchestrator session chains stages
 - [Sonnet picks b-roll](sonnet-picks-broll.md) — contact sheets go to a Sonnet subagent (PICKER_SONNET.md); CLIP removed, don't re-propose
 - [Engine GitHub repo](engine-github-repo.md) — public repo of the engine (no secrets in it); new machines set up from its link; keys/settings in ~/.docpipe
-- [Premiere for new films](premiere-for-new-films.md) — new films go to Premiere via FCP7 XML; old Resolve films untouched
+- [DaVinci Resolve default NLE](premiere-for-new-films.md) — 16/12 v4.5: new films default to DaVinci Resolve (`"editor": "resolve"`, `review` -> `05_Renders/review/timeline.fcpxml`); Premiere XML kept as optional (`"editor": "premiere"` / `doc.py premiere`)
 - [Premiere editable text](premiere-editable-text.md) — XML Text generators editable, keyframes ignored; text_spec.py → V6+ text (film 17, no-Remotion films)
 - [Edit style presets](edit-style-presets.md) — new films: Film Direction Claude designs (style.json, proposal→locked); 4 presets = reference/compat; graphics follow Art Direction
 - [Muse b-roll fallback](muse-broll-fallback.md) — stage 2 last resort via HN Muse API (`HNMUSE_API_KEY`, `doc.py <prj> muse make`): generic AI clips, 16:9→1080p, max 6/film

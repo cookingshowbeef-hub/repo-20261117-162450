@@ -16,8 +16,8 @@
 | Node.js 20+ và `npm install` (Remotion) | Có | Render đồ họa motion |
 | `~/.docpipe/keys.env`: key AI33, Pexels, Pixabay, Freesound, HN Muse | Có | Giọng đọc, nhạc Suno, b-roll, tiếng động, clip AI dự phòng (HN Muse) |
 | `~/.docpipe/settings.env`: thư mục dự án và kho nhạc | Có | Nơi để phim, nơi lấy nhạc và tiếng động |
-| Adobe Premiere Pro (bản trả phí) | Có | Phim mới: người dùng mở timeline dựng sẵn, chỉnh, xuất bản cuối |
-| DaVinci Resolve 21.0.x (bản Free được) | Chỉ phim cũ | Phim đến số 15 dựng trên Resolve |
+| DaVinci Resolve 21.0.x (bản Free được) | Có | Mặc định phim mới: người dùng mở timeline `.fcpxml` dựng sẵn, chỉnh, xuất bản cuối |
+| Adobe Premiere Pro (bản trả phí) | Không (tùy chọn) | Tùy chọn khi `film.json` đặt `"editor": "premiere"` hoặc các phim 16–24 |
 | Skill `doc-pipeline` + memory (bước 6) | Có | Để Claude hiểu quy trình, các luật và lựa chọn của người dùng |
 | Kho nhạc BGM (244 bài Kevin MacLeod) và kho tiếng động | Nên có | Nhạc nối, tiếng động; không có thì dùng Suno + Freesound |
 | GPU NVIDIA | Không | Mốc thời gian giọng nhanh hơn; không có thì chạy CPU |
@@ -105,17 +105,15 @@ python "<ENGINE>\tools\lemo_styles.py"
 - `claude/memory/` là các lựa chọn người dùng đã chốt (1080p, mật độ đồ họa, nhạc Suno, chọn hình bằng Sonnet, không dùng OpenAI tạo ảnh, mỗi chặng một session…). Chép các file `.md` trong đó vào thư mục memory của dự án Claude Code trên máy mới: `%USERPROFILE%\.claude\projects\<slug>\memory\`, với `<slug>` là thư mục làm việc của người dùng viết lại kiểu Claude Code (ví dụ `D:\4. bot\documentary` → `D--4--bot-documentary`). Nếu thư mục memory đã có `MEMORY.md` thì gộp các dòng, không ghi đè.
 - Nên mở session với thư mục làm việc là thư mục cha của dự án (ví dụ `documentary`).
 
-## 7. Adobe Premiere Pro (phim mới) và DaVinci Resolve (phim cũ)
+## 7. DaVinci Resolve (mặc định) và Adobe Premiere Pro (tùy chọn)
 
-**Premiere:** không cần cấu hình. `doc.py <prj> premiere` (hoặc `review` với phim có `"editor": "premiere"`) ghi `05_Renders/premiere/timeline.xml` và tự chép LUT vào `%APPDATA%\Adobe\Common\LUTs\Creative`. Người dùng import bằng File › Import. Cách làm chi tiết ở `docs/QUY_TRINH.md` mục 8.
-
-**Resolve (chỉ khi mở lại phim cũ):**
-
+**DaVinci Resolve (mặc định cho phim mới):**
 
 1. Người dùng cài **DaVinci Resolve 21.0.x** (bản Free đủ dùng).
    **Không cập nhật lên 21.1 trở đi**: bản Free sẽ mất Python scripting và bridge.
-2. Không cần cấu hình gì thêm cho cách mở tay. Lệnh `review` tự chép LUT màu vào `C:\ProgramData\Blackmagic Design\DaVinci Resolve\Support\LUT\docpipe\`.
-3. **Tùy chọn: tự động đẩy timeline vào Resolve (`push`/`pull`).**
+2. Không cần cấu hình gì thêm cho cách mở tay. Lệnh `doc.py <prj> review` (hoặc `resolve`) ghi `05_Renders/review/timeline.fcpxml` và tự chép LUT màu vào `C:\ProgramData\Blackmagic Design\DaVinci Resolve\Support\LUT\docpipe\`.
+3. **Tùy chọn Premiere Pro:** `doc.py <prj> premiere` (hoặc `review` với phim có `"editor": "premiere"`) ghi `05_Renders/premiere/timeline.xml` và tự chép LUT vào `%APPDATA%\Adobe\Common\LUTs\Creative`.
+4. **Tùy chọn tự động đẩy timeline vào Resolve (`push`/`pull`):**
 
    ```
    git clone https://github.com/samuelgursky/davinci-resolve-mcp "%USERPROFILE%\davinci-resolve-mcp"
@@ -153,7 +151,7 @@ Phải ra khoảng 295 cảnh và 65 đồ họa trong vài giây.
 
 ## 10. Sau khi cài: đọc quy trình
 
-1. `docs/QUY_TRINH.md`: từng bước, từ tạo dự án tới Premiere. Đọc hết trước phim đầu tiên.
+1. `docs/QUY_TRINH.md`: từng bước, từ tạo dự án tới DaVinci Resolve. Đọc hết trước phim đầu tiên.
 2. `docs/PICKER_SONNET.md`: chọn b-roll và ảnh bằng agent Sonnet.
 3. `docs/QC_CHECKLIST.md`: duyệt bằng mắt.
 4. `doc.py` (chạy không kèm tham số): danh sách lệnh.
@@ -161,9 +159,9 @@ Phải ra khoảng 295 cảnh và 65 đồ họa trong vài giây.
 **Tóm tắt vòng làm việc** (mỗi chặng một session, bàn giao qua `05_Renders/HANDOVER.md`)
 1. Người dùng viết `Narration.md`. Claude: `voice` → `timeline`.
 2. Claude: `search` → bảng ảnh nhỏ → agent Sonnet chọn hình → `fetch`, `commons`.
-3. Claude: kịch bản hình → `overlays`/`gfx stills` → `music` → `lint` → `build` → `audio final` → `premiere`.
-4. Người dùng import `05_Renders/premiere/timeline.xml` vào Premiere, gắn LUT bằng adjustment layer ở V2, chỉnh trên timeline.
-5. Người dùng tự xuất bản cuối trong Premiere. Claude chạy `qc` + `credits` trên file đó.
+3. Claude: kịch bản hình → đồ họa V3 tự hành → `music` → `lint` → `build` → `audio final` → `review`.
+4. Người dùng import `05_Renders/review/timeline.fcpxml` vào DaVinci Resolve, gắn LUT cho track footage ở trang Color, chỉnh trên timeline.
+5. Người dùng tự xuất bản cuối trong DaVinci Resolve. Claude chạy `qc` + `credits` trên file đó.
 
 ## 11. Cập nhật máy đã cài (khi repo có thay đổi mới)
 

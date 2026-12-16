@@ -72,7 +72,7 @@ ENGINE/
 
 | Nhóm | File | Loại | Nguồn sinh |
 |---|---|---|---|
-| **Config** | `04_Scripts_Code/film.json` (title, output, editor=premiere, style, sections, voice, timing, budget) | REQ | template + chặng 1 |
+| **Config** | `04_Scripts_Code/film.json` (title, output, editor=resolve, style, nas_folders, sections, voice, timing, budget) | REQ | template + chặng 1 |
 | | `04_Scripts_Code/style.json` | REQ | `doc.py style set` |
 | | `PHIEU_PHIM.md`, `phieu_phim.json` | REQ (phim mới) | `doc.py intake` + thẻ hỏi |
 | | `STYLE_BRIEF.md` | OPT | chặng 1 |

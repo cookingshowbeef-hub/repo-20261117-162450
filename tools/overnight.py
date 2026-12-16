@@ -114,8 +114,8 @@ def outputs(project, stage):
     if stage in OUTPUTS:
         return OUTPUTS[stage]
     cfg = load_json(os.path.join(project, "04_Scripts_Code", "film.json"), {})
-    # the engine never replaces a timeline: a rebuild writes timeline_v2.xml etc., so any version counts
-    return ["05_Renders/premiere/timeline*.xml"] if cfg.get("editor", "premiere") == "premiere" else ["05_Renders/review/timeline*.fcpxml"]
+    # the engine never replaces a timeline: a rebuild writes timeline_v2.fcpxml / timeline_v2.xml etc., so any version counts
+    return ["05_Renders/premiere/timeline*.xml"] if cfg.get("editor", "resolve") == "premiere" else ["05_Renders/review/timeline*.fcpxml"]
 
 
 def fresh_outputs(project, stage, since):

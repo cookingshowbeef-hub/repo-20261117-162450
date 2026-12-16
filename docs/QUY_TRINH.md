@@ -271,9 +271,11 @@ python doc.py 12 audio final      # final_mix.wav ở −14 LUFS
 - Tiếng nền (động cơ, gió) phải nhỏ: động cơ diesel đặt khoảng −42 dB. Bản đầu của Oymyakon bị chê "động cơ quá to".
 - Kho nhạc: `02. Giọng đọc & Âm thanh - Voice & Audio\03. Nhạc nền Phim tài liệu - BGM Tracks` (danh mục `DANH_MUC_KHO_NHAC_BGM.md`, bản sao trên `Y:\Data Footage\Discovery\nguồn\BGM_NoCopyright` là nơi `audio` chép file). Tiếng động: 1001 Sound Effects trên `Y:` và Freesound CC0.
 
-## 8. Dựng lên Adobe Premiere Pro (phim mới, mặc định từ 11/2026)
+## 8. Dựng lên DaVinci Resolve (mặc định v4.5) & Adobe Premiere Pro (tùy chọn)
 
-Phim tạo bằng `doc.py new` có `"editor": "premiere"` trong `film.json`, nên `review` chạy `premiere`. Phim cũ (đến phim 15) vẫn ở Resolve (mục 8R) và không xuất lại.
+Phim mới tạo bằng `doc.py new` mặc định có `"editor": "resolve"` trong `film.json`, nên lệnh `review` (hoặc `resolve`) xuất trực tiếp timeline **DaVinci Resolve (`05_Renders/review/timeline.fcpxml`)**. Nếu người dùng muốn dựng trên Premiere Pro, đặt `"editor": "premiere"` trong `film.json` hoặc chạy trực tiếp `doc.py <prj> premiere`.
+
+### 8A. Tùy chọn Adobe Premiere Pro (`"editor": "premiere"` hoặc `doc.py <prj> premiere`)
 
 ```
 python doc.py 16 premiere                      # Claude: 05_Renders/premiere/timeline.xml + mọi thứ nó cần (vài phút)
@@ -302,7 +304,7 @@ python doc.py 16 qc "<file Premiere xuất ra>"  # Claude: QC trên bản cuối
 - Vòng góp ý trên Premiere (đọc marker ra `REVIEW_NOTES.md`) chưa làm. Hiện tại người dùng tự sửa trên timeline.
 - Đã kiểm chứng trên phim 12 (11/2026): ảnh, slow-motion, đồ họa, âm thanh đều đúng. Track âm thanh stereo phải có `currentExplodedTrackIndex`/`totalExplodedTrackCount`, thiếu là Premiere bỏ hết âm thanh.
 
-## 8R. Dựng lên DaVinci Resolve (phim cũ), xem, góp ý, xuất bản cuối
+## 8R. Dựng lên DaVinci Resolve (mặc định cho phim mới), xem, góp ý, xuất bản cuối
 
 **Phân vai:** người dùng viết và sửa `Narration.md`, mở timeline Claude dựng sẵn trong Resolve, góp ý, rồi tự xuất bản cuối theo cấu hình mình muốn. Claude lo mọi thứ còn lại: kế hoạch hình, b-roll và ảnh, giọng đọc, nhạc và tiếng động, đồ họa motion, và dựng file timeline.
 
