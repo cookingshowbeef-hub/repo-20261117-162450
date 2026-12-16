@@ -122,6 +122,8 @@ def resolve_shot_code(P, code, lv=None):
                     path = cand
             where = rec.get("topic") or "commons"
             is_img = True
+        elif k == "plate":
+            return {"code": code, "file": None, "where": "plate", "lv": False, "is_image": True}
         elif k in ("file", "img"):
             cand = v if os.path.isabs(v) else P.p(*v.replace("\\", "/").split("/"))
             if os.path.isfile(cand):
@@ -160,7 +162,7 @@ def under_shots(P, start, end):
         in_s = sh.get("in_s")
         if info["file"] and not info["is_image"]:
             try:
-                in_s, _, _ = clip_timing(info["file"], s1 - s0, in_s)
+                in_s, _, _ = clip_timing(info["file"], max(1, round((s1 - s0) * 30)), 30, {})
             except Exception:
                 in_s = float(in_s or 0.0)
         else:
@@ -183,10 +185,47 @@ def under_shots(P, start, end):
     return sorted(out, key=lambda x: (-x["overlap_s"], x["shot_start"]))
 
 
+def _fallback_pick_shot(P, start, end):
+    """When 05_Renders/edit.json does not exist yet (fresh Stage 3a before Stage 3b), pick the best matching
+    vetted B-roll clip/thumbnail from picks.json against overlapping narration words so checkgfx/reviewpack composite on real footage."""
+    picks = _read(P.p("02_B-Roll", "candidates", "picks.json"), {}) or {}
+    tl = _read(P.out("timeline.json"), {}) or {}
+    vo_words = set()
+    for ln in tl.get("lines") or []:
+        if float(ln.get("end", 0)) > (start or 0) and float(ln.get("start", 0)) < (end or 0):
+            vo_words |= {w for w in re.findall(r"[a-z0-9]{3,}", ln.get("text", "").lower())}
+    best_score, best_code = -1, None
+    for bucket, prefix in (("local", "lk"), ("pexels", "px"), ("pixabay", "pb")):
+        for vid, meta in (picks.get(bucket) or {}).items():
+            desc = (meta[0] if isinstance(meta, list) and meta else str(meta or "")).lower()
+            toks = set(re.findall(r"[a-z0-9]{3,}", desc))
+            sc = len(toks & vo_words) * 3 + (1 if bucket == "local" else 0)
+            code = f"{prefix}:{vid}"
+            if sc > best_score:
+                info = resolve_shot_code(P, code)
+                if info.get("file"):
+                    best_score, best_code, best_info = sc, code, info
+                else:
+                    thumbs = glob.glob(os.path.join(glob.escape(P.p("02_B-Roll", "candidates")), "*", f"{prefix}_{vid}.jpg"))
+                    if thumbs:
+                        best_score, best_code = sc, code
+                        best_info = {"code": code, "file": thumbs[0], "where": (meta[1] if isinstance(meta, list) and len(meta) > 1 else "generic"), "lv": False, "is_image": True}
+    if not best_code:
+        return None
+    return {
+        "code": best_info["code"], "file": best_info["file"],
+        "rel_file": os.path.relpath(best_info["file"], P.root) if best_info.get("file") else None,
+        "where": best_info["where"], "lv": best_info["lv"], "is_image": best_info["is_image"],
+        "shot_start": round(float(start or 0), 2), "shot_end": round(float(end or 0), 2),
+        "overlap_s": round(max(0.1, float((end or 0) - (start or 0))), 2), "in_s": 0.5, "sample_s": 1.2,
+    }
+
+
 def primary_shot(P, start, end):
-    """The dominant V1 B-roll shot underneath [start, end], or None."""
+    """The dominant V1 B-roll shot underneath [start, end], falling back to picks.json before edit.json exists."""
     hits = under_shots(P, start, end)
-    return next((h for h in hits if h.get("file")), hits[0] if hits else None)
+    found = next((h for h in hits if h.get("file")), hits[0] if hits else None)
+    return found if (found and found.get("file")) else (_fallback_pick_shot(P, start, end) or found)
 
 
 def _fit_cover_bgr(im, w=1920, h=1080):
@@ -365,7 +404,7 @@ def _compact_val(v, depth=0):
 
 def _iter_human_strings(obj, key=""):
     """Yield only human-visible text/number strings from props (never SVG path `d`, file paths, or coordinate arrays)."""
-    if key in _GEOM_KEYS or key.endswith(("Path", "Geojson", "Image", "Coords", "_path", "_coords")):
+    if key in _GEOM_KEYS or key in ("marks", "ticks", "axis", "scale_marks") or key.endswith(("Path", "Geojson", "Image", "Coords", "_path", "_coords")):
         return
     if isinstance(obj, dict):
         for k, v in obj.items():
@@ -520,9 +559,18 @@ def gfxbrief(P, args):
         print(f"  ! STYLE: {w}")
     print(f"# GRAPHICS ({len(packets)}/{len(gids)} shown)")
 
+    explicit_ids = bool(raw_ids)
+    collapse_done = not explicit_ids and "--all" not in opts and "--full" not in opts and "-v" not in opts
+    collapsed_n = 0
     for pk in packets:
         rt = pk["route"] or {}
         rt_s = f"{rt.get('state')}:{rt.get('family') or pk['kind']}" + (f"/{rt['layout_variant']}" if rt.get("layout_variant") else "")
+        is_clean_done = (pk["render_state"].startswith("DONE") and pk["design_qa"] in ("PASS", None)
+                         and pk["gate"] == "OPEN" and not pk["brief_gaps"] and not pk["blocking"] and not pk["assets_missing"])
+        if collapse_done and is_clean_done:
+            collapsed_n += 1
+            print(f"  ✓ {pk['id']:<4} [L{pk['level']} {pk['kind']:<20}] {pk['start']}..{pk['end']}s ({pk['dur']}s) | {pk['render_state']} | dqa={pk['design_qa'] or 'FAMILY'} | gate=OPEN")
+            continue
         print(f"\n--- {pk['id']} [L{pk['level']} {pk['level_name']} | {rt_s}] kind={pk['kind']}  t={pk['start']}..{pk['end']}s ({pk['dur']}s)  gate={pk['gate']} ---")
         print(f"  state : render={pk['render_state']} (next v{pk['next_version']}) | design_qa={pk['design_qa'] or 'NONE'} | sf={len(pk['styleframes'])}"
               + (f" | src={pk['component']}" if pk["component"] else " | src=MISSING"))
@@ -530,7 +578,7 @@ def gfxbrief(P, args):
             sh_parts = []
             for s in pk["shots_under"]:
                 lv_tag = "[LV]" if s["lv"] else "[generic]"
-                sh_parts.append(f"{s['code']} ({s['overlap_s']}s @{s['sample_s']}s {s['where']}{lv_tag} -> {s['rel_file'] or 'MISSING'})")
+                sh_parts.append(f"{s['code']} ({s['overlap_s']}s @{s['sample_s']}s {s['where']}{lv_tag} -> {s['rel_file'] or s['where']})")
             print("  under : " + " ; ".join(sh_parts))
         for ln in pk["narration"]:
             print(f"  vo[{ln['id']} {ln['t']:+.2f}s]: {ln['text']}")
@@ -649,6 +697,8 @@ def checkgfx(P, args):
     if rc_qa != 0:
         print(f"  ! qa_frames.mjs failed (exit {rc_qa}): {qa_err}")
 
+    batch_frames_meta = _read(os.path.join(batch_dir, "frames.json"), {}) if os.path.isdir(batch_dir) else {}
+
     for gid in gids:
         job, probs, ext_missing = built[gid]
         e = job["engine"]
@@ -661,6 +711,9 @@ def checkgfx(P, args):
                 src_p = os.path.join(batch_dir, f"{gid}_{kind}__{tag}.png")
                 if os.path.isfile(src_p):
                     shutil.copy2(src_p, os.path.join(g_dir, os.path.basename(src_p)))
+            if isinstance(batch_frames_meta, dict) and isinstance(batch_frames_meta.get("frames"), list):
+                sub_frames = [fr_m for fr_m in batch_frames_meta["frames"] if fr_m.get("graphic") == f"{gid}_{kind}"]
+                json.dump(dict(batch_frames_meta, frames=sub_frames), open(os.path.join(g_dir, "frames.json"), "w", encoding="utf-8"), ensure_ascii=False)
 
         sh = primary_shot(P, e.get("start"), e.get("end"))
         plate = extract_plate_bgr(bg_override or sh, 1920, 1080)
@@ -671,13 +724,13 @@ def checkgfx(P, args):
         on_footage = os.path.join(g_dir, f"{gid}_on_footage.jpg")
         cv2.imencode(".jpg", comp_peak, [cv2.IMWRITE_JPEG_QUALITY, 90])[1].tofile(on_footage)
 
-        # 3x2 contact sheet over real B-roll with padded header strips (never covers kickers)
+        # 3x2 Vision-optimal 1536x624 contact sheet over real B-roll (<= 1568px -> 0 server downscale, never covers kickers)
         tiles = []
-        plate_small = cv2.resize(plate, (640, 360), interpolation=cv2.INTER_AREA)
+        plate_small = cv2.resize(plate, (512, 288), interpolation=cv2.INTER_AREA)
         for tag in ("p000", "p025", "p050", "p075", "p100", "peak"):
             tp = os.path.join(g_dir, f"{gid}_{kind}__{tag}.png")
-            c_tile, ts = composite_rgba_over_bgr(tp, plate_small, 640, 360)
-            tiles.append(_header_tile(c_tile, f"{gid} {kind} | {tag} | see-through {ts.get('see_through_pct', 0):.0f}% | bg={shot_lbl}", bar_h=24))
+            c_tile, ts = composite_rgba_over_bgr(tp, plate_small, 512, 288)
+            tiles.append(_header_tile(c_tile, f"{gid} {kind} | {tag} | see {ts.get('see_through_pct', 0):.0f}% | bg={shot_lbl}", bar_h=24))
         sheet_img = np.vstack([np.hstack(tiles[:3]), np.hstack(tiles[3:6])])
         sheet_path = os.path.join(g_dir, f"{gid}_sheet.jpg")
         cv2.imencode(".jpg", sheet_img, [cv2.IMWRITE_JPEG_QUALITY, 88])[1].tofile(sheet_path)
@@ -699,6 +752,14 @@ def checkgfx(P, args):
             my_blocks.append(f"MISSING_EXT_ASSET: {', '.join(ext_missing)}")
         if probs:
             my_blocks.extend(probs)
+        try:
+            fp_now = jobs.fingerprint(P, job) if not probs else None
+            if fp_now:
+                json.dump({"fingerprint": fp_now, "ok": rc_qa == 0 and not my_blocks, "blockers": my_blocks,
+                           "warnings": my_warns, "time": time.time()},
+                          open(os.path.join(g_dir, "check_stamp.json"), "w", encoding="utf-8"), ensure_ascii=False)
+        except Exception:
+            pass
 
         brief = ((e.get("directing") or {}).get("brief") or {})
         pmode = str(brief.get("presentation_mode") or brief.get("background_plate") or "").lower()
@@ -1122,8 +1183,8 @@ def gfxpack(P, args):
             "",
             "## 2. Locked Film Art Direction",
             f"- Palette: `{json.dumps(pal, ensure_ascii=False)}`",
-            f"- Design tokens: `{json.dumps(des, ensure_ascii=False)}`",
-            f"- Typography roles (use via `ROLE` / `DISPLAY` / `SANS` / `SERIF` / `MONO` from `'../style'`): `{json.dumps(fnts, ensure_ascii=False)}`",
+            f"- Surface summary (import `PAL`, `ROLE`, `DESIGN` from `'../style'` — never hardcode): `surface={des.get('surface_treatment')}, stroke={des.get('stroke_weight')}, radius={des.get('corner_radius')}`",
+            f"- Typography roles (`ROLE` / `DISPLAY` / `SANS` / `SERIF` / `MONO` from `'../style'`): `{json.dumps(fnts, ensure_ascii=False)}`",
             "",
             _KIT_CHEATSHEET,
             "",
@@ -1185,3 +1246,136 @@ def gfxpack(P, args):
     print(f"  1. Spawn {len(manifest_shards)} parallel Agent subagents (1 per shard_*.md; JSX coding ONLY, 0 Chrome RAM)")
     print(f"  2. Verify & composite all at once:  python doc.py \"{os.path.basename(P.root)}\" checkgfx {','.join(all_assigned_ids)}")
     print(f"  3. Build 1568px review board(s):    python doc.py \"{os.path.basename(P.root)}\" reviewpack {','.join(all_assigned_ids)}")
+
+
+# ==============================================================================
+# 5. lines & pool — Compact 1-call CLI views replacing 150+ KB JSON file reads
+# ==============================================================================
+def lines_cmd(P, args):
+    """doc.py <prj> lines [sections_or_ids...] [--words]
+    Compact 1-line-per-sentence timeline/narration view (+ inline Whisper word@0.24 timings & overlay occupancy)."""
+    from .ctx import tc
+    show_words = "--words" in args
+    filters = []
+    for a in args:
+        if a.startswith("--"):
+            continue
+        for part in a.split(","):
+            p = part.strip()
+            if p:
+                filters.append(p)
+    tl = _read(P.out("timeline.json"))
+    ovs = _read(P.out("overlays.json"), []) or []
+    cov = (_read(P.out("coverage.json"), {}) or {}).get("windows") or []
+    if tl and tl.get("lines"):
+        rows = tl["lines"]
+        print(f"# LINES: {len(rows)} lines, {len(tl.get('blocks') or [])} blocks, film {tc(tl.get('end', 0))} ({tl.get('end', 0):.1f}s)")
+        for ln in rows:
+            lid = ln["id"]
+            sec = lid.split("_", 1)[0]
+            blk = ln.get("block", "")
+            if filters and not any(lid == f or sec == f or blk == f or lid.startswith(f) for f in filters):
+                continue
+            s0, s1 = float(ln.get("start", 0)), float(ln.get("end", 0))
+            ov_tags = []
+            for o in ovs:
+                os0, os1 = float(o.get("start", 0)), float(o.get("end", 0))
+                if os1 > s0 and os0 < s1:
+                    is_op = any(float(w.get("start", 0)) < min(s1, os1) and float(w.get("end", 0)) > max(s0, os0) for w in cov)
+                    ov_tags.append(f"{o['id']}:{o['kind']}{'[OPAQUE]' if is_op else ''}")
+            ov_s = f" | OV={','.join(ov_tags)}" if ov_tags else ""
+            print(f"{lid:<7} [{blk:<3}] {tc(s0)}..{tc(s1)} ({s1 - s0:4.1f}s){ov_s} | {ln['text']}")
+            if show_words or (filters and len(filters) <= 6 and any("_" in f for f in filters)):
+                try:
+                    ws = P.words(lid)
+                    print("   words: " + " ".join(f"{w}@{t0:.2f}" for w, t0, _ in ws))
+                except Exception:
+                    pass
+        return
+    nar = _read(P.p("01_Voice", "narration.json"), []) or []
+    print(f"# LINES (pre-timeline): {len(nar)} lines")
+    for ln in nar:
+        lid = ln["id"]
+        sec = ln.get("section") or lid.split("_", 1)[0]
+        if filters and not any(lid == f or sec == f or lid.startswith(f) for f in filters):
+            continue
+        print(f"{lid:<7} ({ln.get('duration', 0):4.1f}s) | {ln['text']}")
+
+
+def pool_cmd(P, args):
+    """doc.py <prj> pool [--where <Place>] [--only local|stock|commons|muse]
+    Compact 1-line-per-asset visual inventory (NAS lk:*, Pexels px:*, Pixabay pb:*, Commons photo:*, Muse file:*)."""
+    where_f = None
+    only_f = None
+    i = 0
+    while i < len(args):
+        if args[i] == "--where" and i + 1 < len(args):
+            where_f = args[i + 1].lower(); i += 2
+        elif args[i] == "--only" and i + 1 < len(args):
+            only_f = args[i + 1].lower(); i += 2
+        else:
+            i += 1
+    picks = _read(P.p("02_B-Roll", "candidates", "picks.json"), {}) or {}
+    loc_idx = _read(P.p("02_B-Roll", "local", "index.json"), {}) or {}
+    counts = {}
+
+    if not only_f or only_f in ("local", "nas", "lk"):
+        loc = picks.get("local") or {}
+        if loc:
+            print(f"# NAS / LOCAL CLIPS ({len(loc)})")
+            for vid, meta in sorted(loc.items()):
+                desc, wh = (meta[0], meta[1]) if isinstance(meta, list) and len(meta) >= 2 else (str(meta), "generic")
+                if where_f and where_f not in wh.lower() and where_f not in desc.lower():
+                    continue
+                dur = (loc_idx.get(vid) or {}).get("dur") if isinstance(loc_idx.get(vid), dict) else None
+                ds = f" ({dur:.1f}s)" if dur else ""
+                print(f"  lk:{vid:<22}{ds} [{wh}] {desc}")
+                counts["lk"] = counts.get("lk", 0) + 1
+
+    if not only_f or only_f in ("stock", "px", "pb", "pexels", "pixabay"):
+        for bucket, pref in (("pexels", "px"), ("pixabay", "pb")):
+            items = picks.get(bucket) or {}
+            if not items:
+                continue
+            man = _read(P.p("02_B-Roll", bucket, "manifest.json"), {}) or {}
+            print(f"# {bucket.upper()} CLIPS ({len(items)})")
+            for vid, meta in sorted(items.items()):
+                desc, wh = (meta[0], meta[1]) if isinstance(meta, list) and len(meta) >= 2 else (str(meta), "generic")
+                if where_f and where_f not in wh.lower() and where_f not in desc.lower():
+                    continue
+                ok = "✓" if (vid in man and os.path.isfile(P.p("02_B-Roll", bucket, man[vid].get("file", "")))) else "unfetched"
+                print(f"  {pref}:{vid:<14} ({ok}) [{wh}] {desc}")
+                counts[pref] = counts.get(pref, 0) + 1
+
+    if not only_f or only_f in ("commons", "photo", "photos"):
+        usable_p = P.p("03_Images", "commons", "sheets", "usable.md")
+        tsv_p = P.p("03_Images", "commons", "sheets", "photos.tsv")
+        if os.path.isfile(usable_p):
+            txt = open(usable_p, encoding="utf-8").read().strip()
+            lines_u = [l for l in txt.splitlines() if l.strip()]
+            if where_f:
+                lines_u = [l for l in lines_u if where_f in l.lower()]
+            print(f"# COMMONS USABLE PHOTOS ({len(lines_u)} lines from usable.md)")
+            for l in lines_u:
+                print("  " + l)
+            counts["photo"] = len(lines_u)
+        elif os.path.isfile(tsv_p):
+            rows_t = open(tsv_p, encoding="utf-8").read().splitlines()[1:]
+            if where_f:
+                rows_t = [l for l in rows_t if where_f in l.lower()]
+            print(f"# COMMONS PHOTOS ({len(rows_t)} indexed in photos.tsv)")
+            for l in rows_t:
+                parts = l.split("\t")
+                print(f"  photo:{parts[0]:<20} ({parts[1]}) {parts[2]}" + (f" — {parts[3]}" if len(parts) > 3 and parts[3] else ""))
+            counts["photo"] = len(rows_t)
+
+    if not only_f or only_f == "muse":
+        mman = _read(P.p("02_B-Roll", "muse", "manifest.json"), {}) or {}
+        kept = {k: v for k, v in mman.items() if isinstance(v, dict) and v.get("status") in ("kept", "ready", None)}
+        if kept:
+            print(f"# MUSE FALLBACK CLIPS ({len(kept)})")
+            for k, v in sorted(kept.items()):
+                fn = v.get("file") or (k if k.endswith(".mp4") else f"{k}.mp4")
+                print(f"  file:02_B-Roll/muse/{fn:<26} [blocks={v.get('blocks', '?')}] {str(v.get('prompt', ''))[:80]}")
+                counts["muse"] = counts.get("muse", 0) + 1
+    print(f"# TOTAL POOL: {counts}")

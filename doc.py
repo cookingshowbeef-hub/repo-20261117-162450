@@ -6,7 +6,7 @@
   python doc.py intake <script> [--save phieu.json]    the film card for a script: what Claude asks before a new film (read-only)
   python doc.py intake --check phieu.json             check the art direction Claude wrote in the card; writes the preview to approve
   python doc.py voices [vi|en] [words] | check <id>    AI33 voices (ElevenLabs + Vbee), voices used before first
-  python doc.py [<prj>] fonts find <name> | get "<Family>" [--slot display|body|editorial|data] | check   free fonts by name (Google Fonts; old compat films: sans|serif|mono)
+  python doc.py [<prj>] fonts find <name> | get "<Family>" [--slot display|body|editorial|data] | sync | check   free fonts by name (sync = fetch all 4 roles from gfx_skills.json)
   python doc.py styles                                 the edit styles in styles/ (docs/STYLES.md)
   python doc.py <project> <step> [args]
 
@@ -35,14 +35,17 @@ Steps, in order (see docs/QUY_TRINH.md):
   status [--json]    where the film stands, part by part (DONE/PENDING/STALE/FAILED/BLOCKED/NEEDS_REVIEW) + next action
   job <id[,id2...]>  graphics job manifest JOB_<id>.json, or --design-qa PASS|FAIL --checks all=pass,... [--note "..."]
   runjob <id...> [--dry-run|--force|--preview|--draft|--workers N|--from STEP]  validate, render, verify, QA, sheet
-  gfxbrief [ids...] [--blocked|--stale|--l3|--json]  compact low-token directing/worker packet (Art Direction + V1 shots + inline word cues)
+  lines [sec|id...] [--words]                        compact 1-line-per-sentence timeline + VO + overlay occupancy (+ inline word@0.24 timings)
+  pool [--where X] [--only local|stock|commons|muse] compact 1-line-per-asset visual inventory (replaces reading picks.json + manifest.json)
+  sfx [lib] <q1> [/ <q2>...]                         search local SFX_Vault + project freesound in one compact call
+  gfxbrief [ids...] [--blocked|--stale|--l3|--all|--json]  compact low-token directing/worker packet (collapses DONE+OPEN items by default)
   gfxpack [ids...] [--blocked|--stale|--l3] [--workers 4] [--sync]  partition graphics into conflict-free parallel subagent shards + auto-sync src/custom/index.js
   checkgfx <id...> [--draft] [--bg <file>]           fast ~3s design loop: cached bundle + 1-Chrome QA + styleframe + real B-roll composite
   reviewpack [ids...] [--pending] [--out <dir>]      1568px Claude-Vision review boards (4 cols over real V1 B-roll) + pre-audit table
   xmlcheck [file]    check the Premiere XML (paths, in/out, tracks, overlaps, gaps, rate); never edits it
   lint               check timeline + overlays + edit + media in a scratch folder, print only the problems (before build)
   build              timeline + overlays + edit (after any change to the template or the specs)
-Media: nas [scan ["<dir>"...]|gaps [--handover]|list] | search <set> | pick px:1=desc lk:id=desc [--where X] | fetch | commons [topics] | sheets | freesound list "q" | freesound get name id
+Media: nas [scan ["<dir>"...]|gaps [--handover]|list] | search [<set>...|--all] [--mini N] | pick px:1=desc[@Place] lk:id=desc [--where X ...] | fetch | commons [topics] | sheets | freesound list "q1" ["q2"...] | freesound get n1=id1...
 Muse (stage 2 last fallback): muse gaps [--handover] | muse make <name> --block K.. --prompt "..." [--image f] | muse get <name> <job_id> --block K.. | muse jobs | muse add <raw.mp4> <name> --block K.. --prompt "..." | muse keep|drop <name> | muse list
 <project> may be a full path or the folder name (or its number, e.g. 11) inside the projects folder (DOCPIPE_PROJECTS, default ../../04. Dự án đang Edit - Active Projects).
 """
@@ -85,7 +88,7 @@ def changed_stills(P, rem, force):
 
 
 def review_sheet(P, ids, kinds):
-    """the stills to look at, 4x4 per image at 480x270 (+22px top label bar so kickers stay uncovered) -> stills/_review_N.jpg"""
+    """the stills to look at, 4x4 per image at 392x220 (+20px top label bar = 1568x960, 0 Vision downscale) -> stills/_review_N.jpg"""
     import glob, cv2, numpy as np
     d = P.p("06_Graphics", "render", "ov", "stills")
     for f in glob.glob(os.path.join(glob.escape(d), "_review_*.jpg")):
@@ -103,9 +106,9 @@ def review_sheet(P, ids, kinds):
         elif im.shape[2] == 4:                                     # transparent graphic: show it over mid grey
             a = im[..., 3:] / 255.0
             im = (im[..., :3] * a + 96 * (1 - a)).astype(np.uint8)
-        im = cv2.resize(im, (480, 270), interpolation=cv2.INTER_AREA)
-        bar = np.full((22, 480, 3), (22, 24, 28), np.uint8)
-        cv2.putText(bar, f"{i} {kinds[i]}"[:54], (6, 16), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (0, 255, 255), 1, cv2.LINE_AA)
+        im = cv2.resize(im, (392, 220), interpolation=cv2.INTER_AREA)
+        bar = np.full((20, 392, 3), (22, 24, 28), np.uint8)
+        cv2.putText(bar, f"{i} {kinds[i]}"[:46], (6, 15), cv2.FONT_HERSHEY_SIMPLEX, 0.43, (0, 255, 255), 1, cv2.LINE_AA)
         tiles.append(np.vstack([bar, im]))
     if not tiles:
         return 0
@@ -209,14 +212,16 @@ def main():
              "gfx": gfx, "edit": edit.run, "music": music.run, "audio": audio.run, "render": render.run, "patch": render.patch, "credits": qc.credits, "qc": qc.qc,
              "search": media.search, "pick": media.pick, "fetch": media.fetch, "commons": media.commons, "sheets": media.sheets,
              "nas": lambda P, a: __import__("docpipe.nas", fromlist=["run"]).run(P, a),
+             "sfx": audio.sfx_lib,
              "freesound": media.freesound, "muse": lambda P, a: __import__("docpipe.muse", fromlist=["run"]).run(P, a), "review": premiere.premiere if P.cfg.get("editor") == "premiere" else resolve.review, "resolve": resolve.review, "premiere": premiere.premiere, "notes": resolve.notes, "push": resolve.push, "pull": resolve.pull, "style": style.run,
              "fonts": lambda P, a: __import__("docpipe.fonts", fromlist=["run"]).run(P, a)}
     if step in ("status", "job", "runjob", "xmlcheck"):
         from docpipe import status as st, jobs, xmlcheck
         return {"status": st.run, "job": jobs.make, "runjob": jobs.run, "xmlcheck": xmlcheck.run}[step](P, args)
-    if step in ("gfxbrief", "gfxpack", "checkgfx", "reviewpack"):
+    if step in ("gfxbrief", "gfxpack", "checkgfx", "reviewpack", "lines", "pool"):
         from docpipe import gfxtools
-        return {"gfxbrief": gfxtools.gfxbrief, "gfxpack": gfxtools.gfxpack, "checkgfx": gfxtools.checkgfx, "reviewpack": gfxtools.reviewpack}[step](P, args)
+        return {"gfxbrief": gfxtools.gfxbrief, "gfxpack": gfxtools.gfxpack, "checkgfx": gfxtools.checkgfx,
+                "reviewpack": gfxtools.reviewpack, "lines": gfxtools.lines_cmd, "pool": gfxtools.pool_cmd}[step](P, args)
     if step == "lint":
         from docpipe import lint
         return lint.run(P, args)

@@ -99,7 +99,7 @@ def tag_order(files):
     return sorted(files, key=sec)
 
 
-def row(files, bg, tw=480, th=270, name="", stats=None, per=6):
+def row(files, bg, tw=480, th=270, name="", stats=None, per=3):
     """one graphic: tiles in tag_order, wrapped to lines of `per` tiles (padding is grey, not a frame). stats (dict) gets
     tiles / missing / unreadable / empty (fully transparent frames: normal before a fade-in, listed for the reader)."""
     tiles, st = [], {"tiles": 0, "missing": [], "unreadable": [], "empty": []}
@@ -127,9 +127,8 @@ def row(files, bg, tw=480, th=270, name="", stats=None, per=6):
     return np.vstack([np.hstack(tiles[i:i + per]) for i in range(0, len(tiles), per)])
 
 
-def sheet(d, bg="checker", per=6):
-    """contact sheets + sheets/sheet.json. Returns the number of graphics whose sheet is not usable (no readable frame,
-    or a frame missing / unreadable): the runner reports the sheet as failed then, apart from the render."""
+def sheet(d, bg="checker", per=3):
+    """contact sheets (3x2 = 1440x592 <= 1568px, 0 Claude Vision downscale) + sheets/sheet.json."""
     g = groups(d)
     rows, report = [], {}
     for name, files in g.items():
@@ -139,10 +138,11 @@ def sheet(d, bg="checker", per=6):
         report[name] = st
         imwrite(os.path.join(d, "sheets", f"{name}.jpg"), r)
         rows.append(r)
-    w = max((r.shape[1] for r in rows), default=0)
-    rows = [r if r.shape[1] == w else np.hstack([r, np.full((r.shape[0], w - r.shape[1], 3), 40, np.uint8)]) for r in rows]
-    for i in range(0, len(rows), per):
-        imwrite(os.path.join(d, "sheets", f"_all_{i // per + 1}.jpg"), np.vstack(rows[i:i + per]))
+    if len(rows) > 1:
+        w = max((r.shape[1] for r in rows), default=0)
+        rows = [r if r.shape[1] == w else np.hstack([r, np.full((r.shape[0], w - r.shape[1], 3), 40, np.uint8)]) for r in rows]
+        for i in range(0, len(rows), 2):
+            imwrite(os.path.join(d, "sheets", f"_all_{i // 2 + 1}.jpg"), np.vstack(rows[i:i + 2]))
     os.makedirs(os.path.join(d, "sheets"), exist_ok=True)
     bad = [n for n, st in report.items() if not st["usable"]]
     json.dump({"graphics": report, "usable": not bad and bool(report)}, open(os.path.join(d, "sheets", "sheet.json"), "w", encoding="utf-8"), indent=1)

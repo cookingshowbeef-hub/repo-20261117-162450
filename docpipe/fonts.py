@@ -189,10 +189,37 @@ def check(P):
     sys.exit(1 if errs else 0)
 
 
+def sync_roles(P):
+    """Download any missing V3 role fonts declared in 04_Scripts_Code/gfx_skills.json in a single pass, then run check."""
+    gsk_p = os.path.join(P.code, "gfx_skills.json")
+    if not os.path.isfile(gsk_p):
+        return check(P)
+    gsk = json.load(open(gsk_p, encoding="utf-8"))
+    fonts_cfg = gsk.get("fonts") or {}
+    rem_pub = P.p("06_Graphics", "remotion", "public")
+    code_fonts = os.path.join(P.code, "fonts")
+    for role in ("display", "body", "editorial", "data"):
+        spec = fonts_cfg.get(role)
+        fam = spec.get("family") if isinstance(spec, dict) else (spec if isinstance(spec, str) else None)
+        if not fam:
+            continue
+        files = (spec.get("files") if isinstance(spec, dict) else None) or []
+        have_all = bool(files) and all(
+            os.path.isfile(os.path.join(rem_pub, *(x.get("file") or "").split("/")))
+            or os.path.isfile(os.path.join(code_fonts, os.path.basename(x.get("file") or "")))
+            for x in files if x.get("file")
+        )
+        if not have_all:
+            run(P, ["get", fam, "--slot", role])
+    return check(P)
+
+
 def run(P, args):
     sys.stdout.reconfigure(encoding="utf-8")
     if args[:1] == ["check"] and P is not None:
         return check(P)
+    if args[:1] == ["sync"] and P is not None:
+        return sync_roles(P)
     if not args or args[0] not in ("find", "get"):
         sys.exit(__doc__)
     o = _opts(args[1:])

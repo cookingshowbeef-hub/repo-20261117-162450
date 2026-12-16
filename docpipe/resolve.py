@@ -191,13 +191,62 @@ def safe_name(path, D):
     return dst
 
 
+import atexit, threading
+from .ctx import CACHE_DIR as _CACHE_DIR
+
 _SRC = {}
+_DUR = {}
+_PROBE_LOCK = threading.Lock()
+_PROBE_FILE = os.path.join(_CACHE_DIR, "ffprobe_cache.json")
+_DISK_PROBE = None
+_PROBE_DIRTY = [False]
+
+
+def _load_disk_probe():
+    global _DISK_PROBE
+    if _DISK_PROBE is None:
+        try:
+            _DISK_PROBE = json.load(open(_PROBE_FILE, encoding="utf-8")) if os.path.isfile(_PROBE_FILE) else {}
+        except Exception:
+            _DISK_PROBE = {}
+    return _DISK_PROBE
+
+
+def _flush_disk_probe():
+    if not _PROBE_DIRTY[0] or _DISK_PROBE is None:
+        return
+    try:
+        os.makedirs(_CACHE_DIR, exist_ok=True)
+        tmp = f"{_PROBE_FILE}.{os.getpid()}.tmp"
+        json.dump(_DISK_PROBE, open(tmp, "w", encoding="utf-8"), ensure_ascii=False)
+        os.replace(tmp, _PROBE_FILE)
+        _PROBE_DIRTY[0] = False
+    except OSError:
+        pass
+
+
+atexit.register(_flush_disk_probe)
+
+
+def _file_sig(path):
+    try:
+        st = os.stat(path)
+        return f"{os.path.normcase(os.path.abspath(path))}|{st.st_size}|{int(st.st_mtime)}"
+    except OSError:
+        return None
 
 
 def src_info(path):
     """a clip's own frame rate (num/den), size, frame count and start timecode (in its frames), as Resolve reads them."""
     if path in _SRC:
         return _SRC[path]
+    sig = _file_sig(path)
+    if sig:
+        with _PROBE_LOCK:
+            dp = _load_disk_probe().get("v:" + sig)
+        if dp:
+            _SRC[path] = dp
+            return dp
     j = json.loads(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
                                    "stream=r_frame_rate,width,height,nb_frames,duration:stream_tags=timecode:format=duration:format_tags=timecode",
                                    "-of", "json", path], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout)
@@ -217,8 +266,13 @@ def src_info(path):
             drop = round(nominal / 15)
             mins = h * 60 + m
             tcf -= drop * (mins - mins // 10)
-    _SRC[path] = dict(num=num, den=den, w=int(st["width"]), h=int(st["height"]), frames=frames, tc=tcf, drop_frame=has_df, dur=dur)
-    return _SRC[path]
+    res = dict(num=num, den=den, w=int(st["width"]), h=int(st["height"]), frames=frames, tc=tcf, drop_frame=has_df, dur=dur)
+    _SRC[path] = res
+    if sig:
+        with _PROBE_LOCK:
+            _load_disk_probe()["v:" + sig] = res
+            _PROBE_DIRTY[0] = True
+    return res
 
 
 def clip_timing(path, n, FPS, uses):
@@ -243,7 +297,31 @@ def rms_db(path):
 
 
 def duration_s(path):
-    return float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout)
+    if path in _DUR:
+        return _DUR[path]
+    sig = _file_sig(path)
+    if sig:
+        with _PROBE_LOCK:
+            dp = _load_disk_probe().get("d:" + sig)
+        if dp is not None:
+            _DUR[path] = float(dp)
+            return _DUR[path]
+    if path.lower().endswith(".wav") and os.path.isfile(path):
+        try:
+            import soundfile as sf
+            val = float(sf.info(path).duration)
+            _DUR[path] = val
+            return val
+        except Exception:
+            pass
+    val = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
+                               capture_output=True, text=True, encoding="utf-8", errors="replace").stdout)
+    _DUR[path] = val
+    if sig:
+        with _PROBE_LOCK:
+            _load_disk_probe()["d:" + sig] = val
+            _PROBE_DIRTY[0] = True
+    return val
 
 
 class Lanes:
@@ -411,14 +489,15 @@ def overlay_coverage(P, overlays, fps=4, alpha=250, frac=0.98, workers=4):
     return by_id, {"files": files}, n_missing
 
 
-def voice_activity(P, R, rate=1000):
+def voice_activity(P, R, rate=1000, vs=None):
     """the mix's ducking control (audio.mix): voice present (|x| > 0.01), 0.4 s moving average, x3, clipped — at `rate` Hz."""
     from .audio import load
     n = int((R.TL["end"] + 2) * rate)
     act = np.zeros(n, np.float32)
     hop = 48000 // rate
-    for l in R.TL["lines"]:
-        x = np.abs(load(P.line(l["id"]))[:, 0]) > 0.01
+    for idx, l in enumerate(R.TL["lines"]):
+        arr = vs[idx] if vs is not None else load(P.line(l["id"]))
+        x = np.abs(arr[:, 0]) > 0.01
         m = len(x) // hop
         b = x[:m * hop].reshape(m, hop).mean(1)
         s0 = int(l["start"] * rate)
@@ -432,6 +511,11 @@ def voice_activity(P, R, rate=1000):
         from .audio import duck_smooth
         act = duck_smooth(act, rate, S)
     return act
+
+
+def _write_pcm24(dst, seg, sr=48000):
+    import soundfile as sf
+    sf.write(dst, np.clip(seg, -1.0, 1.0 - 2.0 ** -23), sr, subtype="PCM_24")
 
 
 def bake_audio(P, R, D, A):
@@ -448,8 +532,8 @@ def bake_audio(P, R, D, A):
     plan = json.load(open(ap, encoding="utf-8"))
     out = os.path.join(D, "audio")
     os.makedirs(out, exist_ok=True)
-    act = voice_activity(P, R, RATE)
     vs = [load(P.line(l["id"])) for l in R.TL["lines"]]
+    act = voice_activity(P, R, RATE, vs=vs)
     allv = np.concatenate(vs)
     k = 10 ** (A["voice_rms"] / 20) / np.sqrt(np.mean(allv[np.abs(allv[:, 0]) > 0.01] ** 2))
     items, jobs = [], []
@@ -460,7 +544,7 @@ def bake_audio(P, R, D, A):
         jobs.append((dst, src, t_in, off, dur, gain_db, fi, fo, duck_db))
         return dst
 
-    cache = {}
+    cache = {P.line(l["id"]): x for l, x in zip(R.TL["lines"], vs)}
 
     def run(j):
         dst, src, t_in, off, dur, gain_db, fi, fo, duck_db = j
@@ -478,8 +562,7 @@ def bake_audio(P, R, D, A):
             t = t_in + np.arange(n) / SR
             env *= 10 ** (-duck_db * np.interp(t * RATE, np.arange(len(act)), act) / 20)
         seg = (seg * env[:, None]).astype(np.float32)
-        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", "-", "-c:a", "pcm_s24le", dst],
-                       input=seg.tobytes(), check=True)
+        _write_pcm24(dst, seg, SR)
     for l, x in zip(R.TL["lines"], vs):
         p = P.line(l["id"])
         nm = os.path.basename(p)[:-4]              # "a10_01", or "a10_01_venice_floats_on" (voice.file_words)
@@ -539,9 +622,9 @@ def bake_audio(P, R, D, A):
                                        A["sfx_duck_db"], os.path.basename(p)[:-4]), frame=a, frames=n, track=tr, lane=-tr, name=x["note"][:60], role="effects"))
             t, off, first = t + max(d, 1.0 / FPS), 0, False
     for j in jobs:
-        if not os.path.exists(j[0]) and j[1] not in cache and sum(1 for q in jobs if q[1] == j[1]) > 1:
+        if not os.path.exists(j[0]) and j[1] not in cache:
             cache[j[1]] = load(j[1])
-    with ThreadPoolExecutor(4) as ex:
+    with ThreadPoolExecutor(6) as ex:
         list(ex.map(run, jobs))
     level_to_target(P, R, items, A["lufs"])
     return items
@@ -578,10 +661,10 @@ def level_to_target(P, R, items, lufs):
     tp = float(pm[-1]) if pm else -1.0
     g = lufs - I
     if abs(g) > 0.2:
+        scale = 10 ** (g / 20)
         for path in sorted({x["path"] for x in items}):
-            y = (load(path) * 10 ** (g / 20)).astype(np.float32)
-            subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", "-", "-c:a", "pcm_s24le", path],
-                           input=y.tobytes(), check=True)
+            y = (load(path) * scale).astype(np.float32)
+            _write_pcm24(path, y, SR)
         tp += g
     over = tp > -1.0
     print(f"   audio: {I:.1f} LUFS before, scaled {g:+.1f} dB to {lufs} LUFS; true peak {tp:.1f} dBFS"
@@ -744,8 +827,14 @@ def review(P, args):
                              f'{tm}{sc}{marker(s, st)}\n   </asset-clip>')
                 continue
             mpath = premiere_media(path, D)
-            im = cv2.imdecode(np.fromfile(mpath, np.uint8), cv2.IMREAD_REDUCED_GRAYSCALE_2)
-            ih, iw = im.shape[0] * 2, im.shape[1] * 2
+            try:
+                from PIL import Image
+                with Image.open(mpath) as _pil:
+                    _pw, _ph = _pil.size
+                ih, iw = (_ph // 2) * 2 or _ph, (_pw // 2) * 2 or _pw
+            except Exception:
+                im = cv2.imdecode(np.fromfile(mpath, np.uint8), cv2.IMREAD_REDUCED_GRAYSCALE_2)
+                ih, iw = im.shape[0] * 2, im.shape[1] * 2
             move = s["treatment"] if kind == "photo" else (s["treatment"] or "in")
             va, vb, cw0, ch0 = photo_views(iw, ih, W, H, move, s.get("focus"), R.SHOTS.index(s))
             cover = max(W / iw, H / ih) / min(W / iw, H / ih)       # Resolve shows a still fitted inside the frame

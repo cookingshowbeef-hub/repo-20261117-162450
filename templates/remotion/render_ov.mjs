@@ -336,7 +336,10 @@ try {
     const t0 = Date.now();
     let mode = 'png';
     let segs = null;
-    if (!FORCE_PNG) {
+    const pmode = String(o.p?.v3?.presentation_mode || '').toLowerCase();
+    const skipHybridScan = ['lower', 'stat', 'quote', 'callout', 'words'].includes(o.kind)
+      || ['overlay', 'footage-integrated', 'clean'].includes(pmode);
+    if (!FORCE_PNG && !skipHybridScan) {
       try {
         segs = await detectSegments(comp, o.p, browser || undefined);
       } catch (err) {

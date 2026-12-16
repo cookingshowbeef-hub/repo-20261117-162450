@@ -44,10 +44,16 @@ def _first_dir(*paths):
     return next((p for p in paths if p and os.path.isdir(p)), paths[-1])
 
 
+CACHE_DIR = os.path.join(os.path.expanduser("~"), ".docpipe", "cache")
 PROJECTS = setting("DOCPIPE_PROJECTS") or _first_dir(os.path.join(DOC_ROOT, "04. Dự án đang Edit - Active Projects"),
                                                      os.path.join(ENGINE_ROOT, "projects"))
 BGM_VAULT = setting("DOCPIPE_BGM") or os.path.join(DOC_ROOT, "02. Giọng đọc & Âm thanh - Voice & Audio", "03. Nhạc nền Phim tài liệu - BGM Tracks")
-AUDIO_LIBRARY = setting("DOCPIPE_LIBRARY", r"Y:\Data Footage\Discovery\nguồn")     # holds BGM_NoCopyright and SFX_Vault (other machines: DOCPIPE_LIBRARY in settings.env)
+SFX_VAULT = setting("DOCPIPE_SFX") or os.path.join(DOC_ROOT, "02. Giọng đọc & Âm thanh - Voice & Audio", "04. Hiệu ứng Âm thanh - SFX & Ambience")
+AUDIO_LIBRARY = setting("DOCPIPE_LIBRARY") or _first_dir(
+    r"Y:\Data Footage\Discovery\nguồn",
+    os.path.join(DOC_ROOT, "02. Giọng đọc & Âm thanh - Voice & Audio", "_DocpipeLibrary"),
+    r"Y:\Data Footage\Discovery\nguồn",
+)     # holds BGM_NoCopyright and SFX_Vault (auto-falls back to local _DocpipeLibrary on D:)
 
 DEFAULTS = {
     "title": "UNTITLED",
@@ -58,7 +64,7 @@ DEFAULTS = {
     "sections": [],                       # tags of the narration's "## " sections, in order (c0, a1, ...)
     "acts_regex": r"COLD OPEN|ACT \w+|CLOSING",
     "no_card_acts": ["COLD OPEN"],
-    "voice": {"id": "elevenlabs_lnieQLGTodpbhjpZtg1k", "speed": 0.95, "language": "en", "whisper": "medium", "threads": 3},
+    "voice": {"id": "elevenlabs_lnieQLGTodpbhjpZtg1k", "speed": 0.95, "language": "en", "whisper": "medium", "threads": 6},
     "timing": {"gap_line": 0.75, "gap_block": 1.8, "act_card": 5.5, "end_text": 20.0, "hold_before": {}, "hold_after": {},
                "next_act_lead": 5.0},
     "edit": {"target": 3.6, "max": 5.0, "min": 2.5, "clip_cap": 2, "photo_cap": 3, "clip_gap": 60.0,
@@ -158,13 +164,30 @@ class Project:
     def line_stem(self, line_id):
         """file name (no extension) of a voice line already in 01_Voice/lines: "<id>" (films up to 19), or "<id>_<first words>"
         (voice.file_words, newer films). None if the line has no file yet."""
+        cache = getattr(self, "_line_stems", None)
+        if cache is None:
+            cache = self._line_stems = {}
+            d = self.p("01_Voice", "lines")
+            if os.path.isdir(d):
+                for fn in sorted(os.listdir(d)):
+                    for e in LINE_EXT:
+                        if fn.endswith(e):
+                            stem = fn[:-len(e)]
+                            m = re.match(r"([a-z]+\d*_\d{2,})(?:_|$)", stem)
+                            if m:
+                                cache.setdefault(m.group(1), stem)
+                            break
+        if line_id in cache:
+            return cache[line_id]
         d = self.p("01_Voice", "lines")
         if any(os.path.exists(os.path.join(d, line_id + e)) for e in LINE_EXT):
+            cache[line_id] = line_id
             return line_id
         for e in LINE_EXT:
             hit = sorted(glob.glob(os.path.join(glob.escape(d), f"{line_id}_*{e}")))
             if hit:
-                return os.path.basename(hit[0])[:-len(e)]
+                cache[line_id] = os.path.basename(hit[0])[:-len(e)]
+                return cache[line_id]
         return None
 
     def line(self, line_id, ext=".wav"):
@@ -172,7 +195,12 @@ class Project:
         return self.p("01_Voice", "lines", (self.line_stem(line_id) or line_id) + ext)
 
     def words(self, line_id):
-        return json.load(open(self.line(line_id, ".words.json"), encoding="utf-8"))
+        wc = getattr(self, "_words_cache", None)
+        if wc is None:
+            wc = self._words_cache = {}
+        if line_id not in wc:
+            wc[line_id] = json.load(open(self.line(line_id, ".words.json"), encoding="utf-8"))
+        return wc[line_id]
 
 
 LINE_EXT = (".wav", ".mp3", ".words.json")              # the files of one voice line in 01_Voice/lines
@@ -182,16 +210,35 @@ VO = re.compile(r"\{\{((?:[a-z]+\d*_\d{2,}\s*)+)\}\}")      # {{c0_01 c0_02}} = 
 KEYS_FILE = os.environ.get("DOCPIPE_KEYS") or os.path.join(os.path.expanduser("~"), ".docpipe", "keys.env")
 
 
-def key(name):
-    """API keys: the environment first, then KEYS_FILE (NAME=value lines, by default ~/.docpipe/keys.env); never printed."""
-    if os.environ.get(name):
-        return os.environ[name]
+def keys(name, required=True):
+    """All configured API keys for `name` (comma-separated in NAME=k1,k2 plus NAME_2..NAME_9 in env or KEYS_FILE); never printed."""
+    raw_vals = []
+    for kname in [name] + [f"{name}_{i}" for i in range(2, 10)]:
+        if os.environ.get(kname):
+            raw_vals.append(os.environ[kname])
     if os.path.exists(KEYS_FILE):
+        file_map = {}
         for line in open(KEYS_FILE, encoding="utf-8"):
             k, sep, v = line.strip().partition("=")
-            if sep and k.strip() == name and not k.lstrip().startswith("#") and v.strip():
-                return v.strip().strip('"').strip("'")
-    sys.exit(f"no key for {name}: add {name}=... to {KEYS_FILE} (or set it as an environment variable)")
+            if sep and not k.lstrip().startswith("#") and v.strip():
+                file_map[k.strip()] = v.strip().strip('"').strip("'")
+        for kname in [name] + [f"{name}_{i}" for i in range(2, 10)]:
+            if kname in file_map:
+                raw_vals.append(file_map[kname])
+    out = []
+    for rv in raw_vals:
+        for part in rv.split(","):
+            p = part.strip().strip('"').strip("'")
+            if p and p not in out:
+                out.append(p)
+    if not out and required:
+        sys.exit(f"no key for {name}: add {name}=... to {KEYS_FILE} (or set it as an environment variable)")
+    return out
+
+
+def key(name):
+    """API keys: the environment first, then KEYS_FILE (NAME=value lines, by default ~/.docpipe/keys.env); never printed."""
+    return keys(name, required=True)[0]
 
 
 tc = lambda t: (lambda d: "%d:%04.1f" % (d // 600, (d % 600) / 10))(round(float(t) * 10))

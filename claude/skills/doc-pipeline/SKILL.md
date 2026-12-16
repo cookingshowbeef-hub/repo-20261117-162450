@@ -13,14 +13,14 @@ Engine nằm ở `D:\4. bot\documentary\06. Kịch bản & Công cụ Code - Scr
 |---|---|
 | Nhận kịch bản mới | `docs/NHAN_KICH_BAN.md` (**bắt buộc**, xem mục dưới) |
 | Chạy `chain` / `overnight` | `docs/CHAY_TU_DONG.md` |
-| Từng bước, luật dựng | `docs/QUY_TRINH.md` (chỉ mục của chặng đang làm) |
+| Từng bước, luật dựng | `docs/QUY_TRINH.md` (**chỉ đọc dòng của chặng đang làm**: Chặng 1 đọc `L1-L91`; Muse dự phòng đọc `L136-L181`; Nhạc Chặng 3b đọc `L239-L273`) |
 | Film Direction, preset, chỉnh style | `docs/STYLES.md` (cách viết Film Direction: `docs/NHAN_KICH_BAN.md`) |
 | Thiết kế đồ họa theo phong cách tham khảo, tải font theo tên | skill `doc-gfx-styles` |
-| Chọn skill đồ họa (cutaway, bản đồ, cơ chế khoa học...), kit kỹ thuật chuyển động, cấp L1–L4, font theo vai trò | skill `documentary-graphics` (đọc `SKILL_REGISTRY.json` trước; phim mới chỉ đi V3: family hoặc composition riêng) |
+| Chọn skill đồ họa (cutaway, bản đồ, cơ chế khoa học...), kit kỹ thuật chuyển động, cấp L1–L4, font theo vai trò | skill `documentary-graphics` (đọc `SKILL_REGISTRY.json` + đúng 1–3 `skills/<id>/SKILL.md` đã chọn) |
 | Chọn b-roll bằng agent; xác minh địa danh (Verified / Representative / Unverified, tên thư mục không phải căn cứ) | `docs/PICKER_SONNET.md` |
-| Vẫn thiếu b-roll: clip AI Muse (dự phòng) | `docs/QUY_TRINH.md` mục 3, "Thiếu b-roll" |
-| Chặng 3a/3b: kế hoạch hình | `docs/KE_HOACH_HINH.md` |
-| Chặng 3a: đồ họa V3 (Claude Opus tự đạo diễn, chia subagent code song song, tự duyệt reviewpack & xuất MOV; bridge Antigravity tùy chọn) | `docs/DO_HOA_V3.md` mục 0, 2, 3, 8, rồi `docs/PRODUCTION_QUICKSTART.md` mục 2 (nếu người dùng yêu cầu dùng bridge: `AGENT_BRIDGE.md` mục 2) |
+| Vẫn thiếu b-roll: clip AI Muse (dự phòng) | `docs/QUY_TRINH.md` `L136-L181` |
+| Chặng 3b: kế hoạch ghép hình `script_template.md` | `docs/KE_HOACH_HINH.md` |
+| Chặng 3a: đồ họa V3 tự hành (Opus đạo diễn, chia subagent code song song, tự duyệt reviewpack & xuất MOV) | `docs/DO_HOA_V3.md` (nguồn chuẩn duy nhất cho Chặng 3a; chỉ đọc thêm `AGENT_BRIDGE.md` mục 2 nếu người dùng yêu cầu bridge Antigravity) |
 | Bảo trì phim cũ (01–20, component legacy) | `docs/QUY_TRINH.md` mục "Phim cũ" |
 | Mở timeline, góp ý, lỗi Premiere/Resolve/engine | `docs/TIMELINE_VA_BAI_HOC.md` |
 | Duyệt phim | `docs/QC_CHECKLIST.md` |
@@ -50,11 +50,14 @@ python doc.py new "12. Tên phim (20 Phút) - slug" "FILM TITLE" --script <file>
 python doc.py <prj> style [set <preset | file.json | brief>] [-v]   # xem Film Direction / Art Direction (-v in đủ notes.chapters); set tự đồng bộ src/style.json
 python doc.py <prj> style lock [gfx] [--note "vì sao"] | style sync # chốt Film/Art Direction (tự đồng bộ src/style.json); style sync đồng bộ thủ công
 python doc.py <prj> voice | timeline | script
-python doc.py <prj> nas [scan ["<folder>"...] | gaps [--handover] | list]   # đầu chặng 2: quét folder NAS người dùng gửi -> mini-sheet lk:* + xuất MISSING_NAS_BROLL.md
-python doc.py <prj> search <set> | pick px:ID="mô tả" lk:ID="mô tả" ... | fetch | commons | freesound ...
+python doc.py <prj> lines [sec|id...] [--words]   # xem gọn 1 dòng/câu thoại + giờ + mốc từng chữ word@0.24 (THAY cho đọc narration.json / timeline.json / *.words.json)
+python doc.py <prj> pool [--where X]              # xem gọn toàn bộ kho hình lk:/px:/pb:/photo:/muse (THAY cho đọc picks.json / manifest.json)
+python doc.py <prj> nas [scan ["<folder>"...] | gaps [--handover] | list]   # đầu chặng 2: quét folder NAS -> bảng 1440px + nas_mini_NN.tsv + xuất MISSING_NAS_BROLL.md
+python doc.py <prj> search [<set>...|--all] | pick px:ID="mô tả"[@Place] lk:ID="mô tả" ... | fetch | commons
+python doc.py <prj> sfx lib <q1> [/ <q2>...] | freesound list "q1" ["q2"...] | freesound get n1=id1 n2=id2...
 python doc.py <prj> overlays | gfx stills | gfx
-python doc.py [<prj>] fonts find <tên> | get "<Family>" [--slot display|body|editorial|data]   # font miễn phí theo tên (Google Fonts)
-python doc.py <prj> music make <cue> "<prompt>" | music lib <từ khóa> | music credits
+python doc.py [<prj>] fonts sync | find <tên> | get "<Family>" [--slot display|body|editorial|data]   # fonts sync tải gộp cả 4 font vai trò trong 1 lệnh
+python doc.py <prj> music make <c1> "<p1>" [<c2> "<p2>"...] | music lib <q1> [/ <q2>...] | music credits
 python doc.py <prj> lint           # mọi lỗi kế hoạch trong một lần, không ghi gì; sửa đến khi sạch
 python doc.py <prj> build          # timeline + overlays + edit, khi lint đã sạch
 python doc.py <prj> audio final
@@ -113,26 +116,9 @@ python doc.py <prj> xmlcheck      # kiểm XML Premiere sau premiere (không s�
   - Engine không bao giờ ghi đè timeline cũ: lần đầu `timeline.fcpxml` (hoặc `timeline.xml`), các lần sau `timeline_v2.fcpxml`, `timeline_v3.fcpxml`... Không xóa hay đổi tên bản cũ.
   - Báo người dùng tên file mới để import. Nhắc một dòng: phần họ chỉnh tay trên timeline cũ không có trong bản mới.
 
-## Nhận kịch bản (bắt buộc, người dùng chốt 03/12/2026)
+## Nhận kịch bản (bắt buộc ở Chặng 0, người dùng chốt 03/12/2026)
 
-Nhận kịch bản (kể cả khi người dùng chỉ gửi mỗi file) thì **chưa tạo dự án**. Làm đúng `docs/NHAN_KICH_BAN.md`:
-1. Chạy `doc.py intake --save phieu.json`. Từ khoá chỉ cho **ứng viên**, không quyết định.
-2. **Làm Film Director và Art Director:** đọc kịch bản (dàn ý, khối `[…]`, lời dẫn), rồi viết vào phiếu:
-   - `film_direction`: concept, visual identity, màu (contrast, saturation), nhịp và độ dài shot, chọn shot, nhạc, âm thanh, chuyển cảnh, cảm xúc, cao trào và khoảng lặng, từng chương, cộng các thông số engine (`engine`); không bắt buộc preset;
-   - `art_direction`: phân tích 7 mục;
-   - Graphics Skill chính + ≤2 phụ, kèm trạng thái; skill chưa READY phải có `plan`;
-   - 0–3 tham khảo (chỉ mẫu thật sự hợp), palette;
-   - font 4 vai trò chọn theo chủ đề, giấy phép dùng thương mại đã xác minh;
-   - title, lower third, chapter, motion.
-
-   Chạy `doc.py intake --check phieu.json` tới 0 lỗi.
-3. Cho người dùng xem phiếu, bản xem trước `phieu_art_direction.md` (Film Direction Preview + Art Direction) và ảnh mẫu.
-4. Hỏi **2 lượt AskUserQuestion**:
-   - lượt 1: ngôn ngữ, **Film Direction** (duyệt / chỉnh / dùng preset nếu người dùng muốn), **Art Direction** (duyệt toàn bộ / để chặng 3a chọn; chỉnh từng phần qua Other), cách chạy now/chain/overnight;
-   - lượt 2: giọng (id AI33), tựa/thư mục + lời dẫn keep/light, **thư mục nguồn B-Roll trên NAS (`nas_folders`: người dùng tự gửi/dán đường dẫn folder vào Other, hoặc chọn không có folder NAS riêng)**, chi phí (stock trả phí + ngân sách nhạc).
-5. Ghi câu trả lời vào `phieu.json`, chạy `doc.py new --intake` (Film Direction vào `style.json`, Art Direction vào `gfx_skills.json`, cả hai `"status": "proposal"`), `doc.py <prj> style lock`, rồi làm theo "Cách chạy".
-
-Đây là lần hỏi duy nhất của cả phim.
+Khi người dùng đưa kịch bản mới thì **chưa tạo dự án** — đọc ngay `docs/NHAN_KICH_BAN.md` và làm đúng 5 bước trong đó: `doc.py intake --save phieu.json` → viết `film_direction` + `art_direction` → `doc.py intake --check phieu.json` (0 lỗi) → hỏi **2 lượt AskUserQuestion** (gồm cả đường dẫn folder NAS `nas_folders` ở lượt 2) → `doc.py new --intake phieu.json` + `style lock`. Đây là lần hỏi duy nhất của cả phim.
 
 ## Một chặng = một session (bắt buộc)
 
@@ -140,10 +126,10 @@ Phim 13 làm trọn trong một session tốn ~70–110% hạn mức 5 giờ c�
 
 | Chặng | Model | Đọc | Lệnh | Xong khi có |
 |---|---|---|---|---|
-| **1. Kịch bản + giọng** | Opus | `PHIEU_PHIM.md`, kịch bản và file style của người dùng, `QUY_TRINH.md` mục 0–2, `film.json` của phim mẫu | Film Direction còn trống hoặc có brief → viết `style.json` (`NHAN_KICH_BAN.md`) + `style lock`, viết `Narration.md`, `film.json` (sections, `hold_after`), `FACT_CHECK.md`, `voice`, `timeline` | `01_Voice/narration.json`, `05_Renders/timeline.json` |
-| **2. Hình** (ưu tiên quét NAS trước → xuất danh sách thiếu cho người dùng tải) | Sonnet | `media_spec.py`, `01_Voice/narration.json` (chỉ id + câu), `PICKER_SONNET.md` | **(1) Quét NAS trước:** viết `media_spec.py`; nếu `film.json` có `nas_folders` (hoặc người dùng gửi đường dẫn folder), chạy `doc.py <prj> nas scan ["<folder>"...]`, giao agent Sonnet xem `02_B-Roll/local/sheets/*_mini_*.jpg` + `clips.tsv` và `pick lk:<id>="mô tả"`, rồi chạy **`doc.py <prj> nas gaps --handover`** xuất ngay **`02_B-Roll/MISSING_NAS_BROLL.md`** liệt kê rõ chủ đề/cảnh NAS chưa có kèm từ khóa để người dùng tự tải bổ sung. **(2) Phần còn thiếu:** ban ngày (`now`/`chain`), nếu có `nas_folders` mà `MISSING_NAS_BROLL.md` còn mục thiếu thì chạy `commons` rồi dừng báo danh sách `MISSING_NAS_BROLL.md` cho người dùng tải bổ sung (trừ khi không có folder NAS hoặc người dùng dặn lấy stock miễn phí bù luôn); **chạy đêm (`overnight.py`)** hoặc không dùng NAS thì vẫn chạy tiếp `search` từng bộ → `mini_sheets.py` → agent Sonnet `pick` → `fetch` (+ `muse` dự phòng nếu vẫn thiếu) để lấp tạm cho chuỗi không dừng | `02_B-Roll/candidates/picks.json`; `02_B-Roll/MISSING_NAS_BROLL.md` (khi dùng NAS); `03_Images/commons/sheets/usable.md`; tóm tắt ghi vào bàn giao |
-| **3a. Đồ họa** (Claude Opus tự tạo & tự duyệt thông suốt) | Opus | bàn giao chặng 2, `FACT_CHECK.md`, `KE_HOACH_HINH.md`, `DO_HOA_V3.md` mục 0, 2, 3, 8; dùng `doc.py <prj> gfxbrief` thay vì mở `JOB_*.json` + `edit.json` | Chốt Art Direction theo footage (`style lock gfx`), **đạo diễn đồ họa cả phim** trong `overlay_spec.py` + `04_Scripts_Code/heroes/Gnn.md`, chạy `overlays` + kiểm `gfxbrief`; chạy `gfxpack --workers 4` giao 3–4 subagent (`Agent`) viết JSX song song (`src/custom/<GID>_<kind>.jsx`, 0 Chrome trong subagent); chạy **1 lệnh** `checkgfx` + `reviewpack` (+ `runjob --draft` cho cảnh nhiều beat); **mở xem bảng `reviewpack` 1568px trên B-roll thật**, tự chấm khắt khe 10 mục Design QA (sửa tới khi đạt), ghi gộp `job ... --design-qa PASS --checks all=pass`, duyệt cấp phim (`lint`), rồi chạy `runjob` xuất trọn bộ `.mov` (không dừng giữa chặng) | mọi MOV đồ họa đã render (`gfx_render DONE`), `design QA PASS` đầy đủ (`gfx_quality DONE`) |
-| **3b. Dựng** | Sonnet | bàn giao chặng 3a, `narration.json`, `picks.json`, `KE_HOACH_HINH.md`, `audio_spec.py` của phim mẫu | `visuals.py` + `gen_template.py`, `lint` → `build`, `music make`/`music lib`, `audio_spec.py`, `audio final`, `review` (mặc định xuất DaVinci Resolve `05_Renders/review/timeline*.fcpxml`; chỉ chạy `premiere` + `xmlcheck` nếu `film.json` đặt `"editor": "premiere"`). Không vẽ hay sửa đồ họa | `05_Renders/review/timeline*.fcpxml` mới nhất đã parse bằng minidom, không thiếu file (hoặc `premiere/timeline*.xml` khi `editor=premiere`) |
+| **1. Kịch bản + giọng** | Opus | `PHIEU_PHIM.md`, kịch bản và file style của người dùng, `QUY_TRINH.md` `L1-L91`, `film.json` của phim mẫu | Film Direction còn trống hoặc có brief → viết `style.json` (`NHAN_KICH_BAN.md`) + `style lock`, viết `Narration.md`, `film.json` (sections, `hold_after`), `FACT_CHECK.md`, `voice`, `timeline` | `01_Voice/narration.json`, `05_Renders/timeline.json` |
+| **2. Hình** (ưu tiên quét NAS trước → xuất danh sách thiếu) | Sonnet | `media_spec.py`, chạy `doc.py <prj> lines` (thay cho mở `narration.json`), `PICKER_SONNET.md` | **(1) Quét NAS trước:** viết `media_spec.py`; nếu có `nas_folders`, chạy `doc.py <prj> nas scan ["<folder>"...]`, giao agent Sonnet đọc cặp `nas_mini_NN.tsv` + `nas_mini_NN.jpg` và gộp `pick lk:<id>="mô tả"[@Place]`, rồi chạy **`doc.py <prj> nas gaps --handover`** xuất **`02_B-Roll/MISSING_NAS_BROLL.md`**. **(2) Phần còn thiếu:** ban ngày (`now`/`chain`), nếu có `nas_folders` mà còn mục thiếu thì chạy `commons` rồi dừng báo `MISSING_NAS_BROLL.md` chờ tải bổ sung (trừ khi không dùng NAS hoặc người dùng dặn bù stock); **chạy đêm (`overnight.py`)** hoặc không dùng NAS thì chạy **1 lệnh gộp** `doc.py <prj> search --all` (tự sinh `mini_N.jpg` 1536px + cache URL CDN) → agent Sonnet gộp `pick` → `fetch` (0 API call) + `commons` (+ `muse` nếu vẫn thiếu) | `02_B-Roll/candidates/picks.json`; `02_B-Roll/MISSING_NAS_BROLL.md` (khi dùng NAS); `03_Images/commons/sheets/usable.md`; tóm tắt ghi vào bàn giao |
+| **3a. Đồ họa** (Claude Opus tự tạo & tự duyệt thông suốt) | Opus | bàn giao chặng 2, `FACT_CHECK.md`, `DO_HOA_V3.md`; dùng `doc.py <prj> lines [--words]`, `doc.py <prj> pool` và `doc.py <prj> gfxbrief` (KHÔNG mở `narration.json`, `timeline.json`, `picks.json`, `JOB_*.json`) | `fonts sync` + `style lock gfx` (1–2 lệnh); đạo diễn `overlay_spec.py` + `04_Scripts_Code/heroes/Gnn.md`; chạy `overlays` + `gfxbrief`; chạy `gfxpack --workers 4` giao 3–4 subagent (`Agent`, prompt chỉ đọc đúng file `shard_NN_*.md`, 0 Chrome trong subagent) viết `src/custom/<GID>_<kind>.jsx` song song; chạy **1 lệnh** `checkgfx` + `reviewpack` (+ `runjob --draft` cho cảnh nhiều beat); **mở xem bảng `reviewpack` 1568px trên B-roll thật**, chấm khắt khe 10 mục Design QA, ghi gộp `job ... --design-qa PASS --checks all=pass`, chạy `runjob` (2 worker song song, tái dùng QA của `checkgfx`, 0 Chrome thừa) xuất trọn bộ `.mov` | mọi MOV đồ họa đã render (`gfx_render DONE`), `design QA PASS` đầy đủ (`gfx_quality DONE`) |
+| **3b. Dựng** | Sonnet | bàn giao chặng 3a, `KE_HOACH_HINH.md`, `QUY_TRINH.md` `L239-L273`, chạy `doc.py <prj> lines` + `doc.py <prj> pool` (KHÔNG mở `narration.json` / `picks.json` / `overlays.json` thô) | `visuals.py` + `gen_template.py`, `lint` → `build`, gộp `music make c1 "p1" c2 "p2"...` / `music lib q1 / q2`, `sfx lib q1 / q2` + gộp `freesound`, `audio_spec.py`, `audio final`, `review` (mặc định xuất DaVinci Resolve `05_Renders/review/timeline*.fcpxml`; chỉ chạy `premiere` + `xmlcheck` nếu `editor=premiere`). Không vẽ hay sửa đồ họa | `05_Renders/review/timeline*.fcpxml` mới nhất đã parse bằng minidom, không thiếu file (hoặc `premiere/timeline*.xml` khi `editor=premiere`) |
 | **4. Góp ý** (mỗi vòng một session) | Sonnet | `TIMELINE_VA_BAI_HOC.md`, file `.edl` hoặc lời góp ý, `REVIEW_NOTES.md` | `notes`, sửa spec, `build`, `review` | `timeline_vN` mới (bản cũ giữ nguyên) |
 
 - Cột Model là gợi ý khi mở session chặng: chạy đêm và session điều phối tự đặt model; session người dùng tự mở thì nhắc một dòng.

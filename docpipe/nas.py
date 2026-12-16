@@ -16,6 +16,9 @@
 from concurrent.futures import ThreadPoolExecutor
 import glob, hashlib, json, math, os, re, subprocess, sys, unicodedata
 import cv2, numpy as np
+from .ctx import CACHE_DIR
+
+NAS_PROBE_CACHE = os.path.join(CACHE_DIR, "nas_probe_cache.json")
 
 VIDEO_EXTS = (".mp4", ".mov", ".m4v", ".mkv")
 SKIP_DIRS = {"_raw", "_check", "unused", "thumbs", "sheets", "$recycle.bin", ".appledouble", "@eadir", "__macosx", "_legacy_project_clips"}
@@ -135,29 +138,44 @@ def _make_tile(thumb_jpg, cid, meta):
     im = cv2.imdecode(np.fromfile(thumb_jpg, np.uint8), cv2.IMREAD_COLOR) if os.path.isfile(thumb_jpg) else None
     if im is None:
         return None
-    if im.shape[1] != 360 or im.shape[0] != 202:
-        im = cv2.resize(im, (360, 202), interpolation=cv2.INTER_AREA)
+    if im.shape[1] != 360 or im.shape[0] != 184:
+        im = cv2.resize(im, (360, 184), interpolation=cv2.INTER_AREA)
     bar = np.full((24, 360, 3), (20, 22, 26), dtype=np.uint8)
     fn_ascii = unicodedata.normalize("NFKD", os.path.splitext(meta.get("file", ""))[0].replace("đ", "d").replace("Đ", "D"))
     fn_ascii = "".join(c for c in fn_ascii if not unicodedata.combining(c))
-    fn_ascii = re.sub(r"[^A-Za-z0-9._-]+", " ", fn_ascii).strip()[:24]
+    fn_ascii = re.sub(r"[^A-Za-z0-9._-]+", " ", fn_ascii).strip()[:22]
     label = f"lk:{cid} {meta.get('dur', 0):.0f}s {fn_ascii}"
-    cv2.putText(bar, label, (6, 17), cv2.FONT_HERSHEY_SIMPLEX, 0.40, (0, 230, 255), 1, cv2.LINE_AA)
+    cv2.putText(bar, label, (6, 17), cv2.FONT_HERSHEY_SIMPLEX, 0.39, (0, 230, 255), 1, cv2.LINE_AA)
     return np.vstack([im, bar])
 
 
 def _build_sheets(local_dir, index_data, per_sheet=24, cols=4):
+    """Pack clips onto continuous 4x6 Vision-optimal sheets (1440x1248 <= 1568px) + per-sheet .tsv sidecars (~2 KB each),
+    skipping rebuild when the clip list & mtimes are unchanged."""
     thumbs_dir = os.path.join(local_dir, "thumbs")
     sheets_dir = os.path.join(local_dir, "sheets")
     os.makedirs(thumbs_dir, exist_ok=True)
     os.makedirs(sheets_dir, exist_ok=True)
-    for old in glob.glob(os.path.join(glob.escape(sheets_dir), "*_mini_*.jpg")):
+
+    ordered = sorted(index_data.items(), key=lambda kv: (kv[1].get("group") or "nas", kv[0]))
+    sig_src = json.dumps([[cid, m.get("size", 0), int(m.get("mtime") or 0)] for cid, m in ordered], separators=(",", ":"))
+    sig = hashlib.sha1(f"{per_sheet}:{cols}:{sig_src}".encode("utf-8")).hexdigest()
+    sig_path = os.path.join(sheets_dir, "_manifest.sha1")
+    existing = sorted(glob.glob(os.path.join(glob.escape(sheets_dir), "*_mini_*.jpg")))
+    if existing and os.path.isfile(sig_path):
         try:
-            os.remove(old)
+            if open(sig_path, encoding="utf-8").read().strip() == sig:
+                return existing
         except OSError:
             pass
 
-    items = list(index_data.items())
+    for pat in ("*_mini_*.jpg", "*_mini_*.tsv"):
+        for old in glob.glob(os.path.join(glob.escape(sheets_dir), pat)):
+            try:
+                os.remove(old)
+            except OSError:
+                pass
+
     def _thumb_job(item):
         cid, m = item
         tj = os.path.join(thumbs_dir, f"{cid}.jpg")
@@ -166,35 +184,42 @@ def _build_sheets(local_dir, index_data, per_sheet=24, cols=4):
 
     thumb_map = {}
     with ThreadPoolExecutor(max_workers=6) as ex:
-        for cid, tj in ex.map(_thumb_job, items):
+        for cid, tj in ex.map(_thumb_job, ordered):
             if tj:
                 thumb_map[cid] = tj
 
-    by_group = {}
-    for cid, m in items:
-        by_group.setdefault(m.get("group") or "nas", []).append((cid, m))
+    tiles, tile_meta = [], []
+    for cid, m in ordered:
+        tj = thumb_map.get(cid)
+        if not tj:
+            continue
+        tile = _make_tile(tj, cid, m)
+        if tile is not None:
+            tiles.append(tile)
+            tile_meta.append((cid, m))
 
     written = []
-    for grp, gitems in sorted(by_group.items()):
-        tiles = []
-        for cid, m in gitems:
-            tj = thumb_map.get(cid)
-            if not tj:
-                continue
-            tile = _make_tile(tj, cid, m)
-            if tile is not None:
-                tiles.append(tile)
-        if not tiles:
-            continue
+    if tiles:
         blank = np.zeros_like(tiles[0])
         for s in range(0, len(tiles), per_sheet):
             part = tiles[s:s + per_sheet]
-            part += [blank] * (-len(part) % cols)
+            m_part = tile_meta[s:s + per_sheet]
+            part = part + [blank] * (-len(part) % cols)
             rows = [np.hstack(part[r:r + cols]) for r in range(0, len(part), cols)]
             grid = np.vstack(rows)
-            sp = os.path.join(sheets_dir, f"{grp}_mini_{s // per_sheet + 1}.jpg")
+            idx_n = s // per_sheet + 1
+            sp = os.path.join(sheets_dir, f"nas_mini_{idx_n:02d}.jpg")
+            tp = os.path.join(sheets_dir, f"nas_mini_{idx_n:02d}.tsv")
             cv2.imencode(".jpg", grid, [cv2.IMWRITE_JPEG_QUALITY, 83])[1].tofile(sp)
+            tsv_rows = ["code\tdur_s\tres\tfolder\tfilename"]
+            for cid, m in m_part:
+                tsv_rows.append(f"lk:{cid}\t{m.get('dur', 0):.1f}\t{m.get('w', 0)}x{m.get('h', 0)}\t{m.get('subfolder', '')}\t{m.get('file', '')}")
+            open(tp, "w", encoding="utf-8").write("\n".join(tsv_rows) + "\n")
             written.append(sp)
+    try:
+        open(sig_path, "w", encoding="utf-8").write(sig)
+    except OSError:
+        pass
     return written
 
 
@@ -266,6 +291,15 @@ def scan(P, args):
                 seen_files.add(nk)
                 discovered.append((root, fp))
 
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    global_probe = {}
+    if os.path.isfile(NAS_PROBE_CACHE):
+        try:
+            global_probe = json.load(open(NAS_PROBE_CACHE, encoding="utf-8"))
+        except Exception:
+            global_probe = {}
+    probe_dirty = [False]
+
     def _inspect(pair):
         root, fp = pair
         nk = os.path.normcase(fp)
@@ -277,11 +311,15 @@ def scan(P, args):
         if prev and isinstance(prev[1], dict):
             pm = prev[1]
             if pm.get("size") == st.st_size and abs((pm.get("mtime") or 0) - st.st_mtime) < 2 and pm.get("w") and pm.get("h"):
-                return (root, fp, st, {"w": pm["w"], "h": pm["h"], "dur": pm.get("dur", 0), "fps": pm.get("fps", 30)})
+                return (root, fp, st, {"w": pm["w"], "h": pm["h"], "dur": pm.get("dur", 0), "fps": pm.get("fps", 30)}, None)
+        gp = global_probe.get(nk)
+        if isinstance(gp, dict) and gp.get("size") == st.st_size and abs((gp.get("mtime") or 0) - st.st_mtime) < 2 and gp.get("w") and gp.get("h"):
+            return (root, fp, st, {"w": gp["w"], "h": gp["h"], "dur": gp.get("dur", 0), "fps": gp.get("fps", 30)}, None)
         info = _probe_video(fp)
         if not info:
             return None
-        return (root, fp, st, info)
+        rec = {"size": st.st_size, "mtime": round(st.st_mtime, 2), **info}
+        return (root, fp, st, info, (nk, rec))
 
     probed = []
     skipped_low_or_vert = 0
@@ -289,11 +327,21 @@ def scan(P, args):
         for res in ex.map(_inspect, discovered):
             if not res:
                 continue
-            root, fp, st, info = res
+            root, fp, st, info, new_rec = res
+            if new_rec:
+                global_probe[new_rec[0]] = new_rec[1]
+                probe_dirty[0] = True
             if info["h"] > info["w"] or (info["w"] < 1280 and info["h"] < 720):
                 skipped_low_or_vert += 1
                 continue
             probed.append((root, fp, st, info))
+    if probe_dirty[0]:
+        try:
+            tmp_c = f"{NAS_PROBE_CACHE}.{os.getpid()}.tmp"
+            json.dump(global_probe, open(tmp_c, "w", encoding="utf-8"), ensure_ascii=False)
+            os.replace(tmp_c, NAS_PROBE_CACHE)
+        except OSError:
+            pass
 
     new_idx = {}
     new_count = 0

@@ -422,13 +422,31 @@ def design_fp(P, gid, row, kind=None):
     for v in (sj.get("fonts") or {}).values():
         for x in v.get("files") or []:
             fp = os.path.join(rem, "public", *(x.get("file") or "").split("/"))
-            fonts += (x.get("file") or "").encode() + (open(fp, "rb").read() if os.path.isfile(fp) else b"MISSING")
+            fonts += (x.get("file") or "").encode() + (_cached_bytes(fp) if os.path.isfile(fp) else b"MISSING")
     parts["fonts"] = sha(fonts)
     found, _ = assets(rem, entry, gid) if entry else ([], [])
-    parts["assets"] = sha(b"".join(a.encode() + open(os.path.join(rem, "public", *a.split("/")), "rb").read() for a in found))
-    parts["style_frame"] = sha(b"".join(open(f, "rb").read() for f in style_frames(P, gid)))
+    parts["assets"] = sha(b"".join(a.encode() + _cached_bytes(os.path.join(rem, "public", *a.split("/"))) for a in found))
+    parts["style_frame"] = sha(b"".join(_cached_bytes(f) for f in style_frames(P, gid)))
     parts["all"] = sha(json.dumps(parts, sort_keys=True))
     return dict(parts, kind_name=kind)
+
+
+_BYTES_MEMO = {}
+
+
+def _cached_bytes(path):
+    try:
+        st = os.stat(path)
+    except OSError:
+        return b""
+    k = (os.path.normcase(os.path.abspath(path)), st.st_size, st.st_mtime_ns)
+    b = _BYTES_MEMO.get(k)
+    if b is None:
+        b = open(path, "rb").read()
+        if len(_BYTES_MEMO) > 256:
+            _BYTES_MEMO.clear()
+        _BYTES_MEMO[k] = b
+    return b
 
 
 def qa_stale(P, gid, row, dq):
@@ -623,8 +641,14 @@ def make(P, args):
     if not gids:
         sys.exit("usage: doc.py <prj> job <id[,id2...]>")
     if "--design-qa" in args:
+        errs = []
         for gid in gids:
-            design_qa(P, gid, args)
+            try:
+                design_qa(P, gid, args)
+            except SystemExit as ex:
+                errs.append(str(ex))
+        if errs:
+            sys.exit("\n".join(errs))
         return
     if "--animation-only" in args:
         for gid in gids:
@@ -665,16 +689,16 @@ def fingerprint(P, job):
         h.update(tag.encode() + b"\0" + (b if isinstance(b, bytes) else str(b).encode()) + b"\0")
     rem = P.p("06_Graphics", "remotion")
     for f in e["sources"]:
-        add("src:" + f.replace("\\", "/"), open(P.p(f), "rb").read())
+        add("src:" + f.replace("\\", "/"), _cached_bytes(P.p(f)))
     for a in e["assets"]:
-        add("asset:" + a, open(os.path.join(rem, "public", *a.split("/")), "rb").read())
+        add("asset:" + a, _cached_bytes(os.path.join(rem, "public", *a.split("/"))))
     for v in (e["locked_style"]["fonts"] or {}).values():
         for f in v["files"]:
             fp = os.path.join(rem, "public", *(f or "").split("/"))
             if os.path.isfile(fp):
-                add("font:" + f, open(fp, "rb").read())
+                add("font:" + f, _cached_bytes(fp))
     sj = os.path.join(rem, "src", "style.json")
-    add("style", open(sj, "rb").read() if os.path.exists(sj) else b"")
+    add("style", _cached_bytes(sj) if os.path.exists(sj) else b"")
     # only the timing the graphic is built on (cue times, beats); other words of the narration do not reach the render
     add("cues", json.dumps([e["cues_s"], e["beats_s"]], sort_keys=True))
     add("props", json.dumps([job["kind"], e["props"], e["duration_s"]], sort_keys=True))
@@ -696,7 +720,7 @@ def _tail_errors(log, n=6):
     return (bad or lines)[-n:]
 
 
-DEFAULT_BATCH_WORKERS = 1
+DEFAULT_BATCH_WORKERS = 2
 
 
 def _parse_run_args(args):
@@ -826,39 +850,67 @@ def _run_one(P, gid, opts, frm, serve_url=None, batch=False):
                     gj["serve_url"] = serve_url
                 jp = jdir(P, f"{gid}.gfxjob.json")
                 json.dump(gj, open(jp, "w", encoding="utf-8"), ensure_ascii=False)
-                env = gfx_engines.remotion_env(serve_url=serve_url)
-                env.update(PYTHONIOENCODING="utf-8", DOC_GATE="1")
-                rc = _run([sys.executable, "-m", "docpipe.gfx_engines", "render", jp], log, cwd=ENGINE, env=env)
-                done["render"] = {"ok": rc == 0 and os.path.exists(dst), "file": rel(dst), "rc": rc}
+                with open(log, "a", encoding="utf-8") as lfh:
+                    lfh.write(f"\n$ gfx_engines.render({gid}, version={version})\n")
+                    lfh.flush()
+                    v_res = gfx_engines.render(gj, log_fh=lfh)
+                ok_r = os.path.exists(dst) and v_res.get("status") == "OK"
+                done["render"] = {"ok": ok_r, "file": rel(dst), "rc": 0 if ok_r else 1, "why": v_res.get("why") if not ok_r else None}
+                if "verify" in wanted and os.path.exists(dst):
+                    done["verify"] = {"ok": v_res.get("status") == "OK", "checks": v_res.get("checks"),
+                                      "frames": v_res.get("frames"), "want": v_res.get("want_frames"), "seconds": 0.0}
         elif s == "verify":
             v = gfx_engines.verify(dst, e["duration_s"], e["render"]["fps"], (e["render"]["width"], e["render"]["height"]), True)
             done["verify"] = {"ok": v["status"] == "OK", "checks": v.get("checks"), "frames": v.get("frames"), "want": v.get("want_frames")}
         elif s == "qa":
             os.makedirs(qa_dir, exist_ok=True)
-            if e["render"]["engine"] == "hyperframes":
-                try:
-                    gfx_engines.frames(dst, qa_dir, gid, job["kind"])
-                    rc = 0
-                except Exception as ex:
-                    open(log, "a", encoding="utf-8").write(f"\nhyperframes qa frames failed: {ex}\n")
-                    rc = 1
-            else:
-                # qa_frames.mjs reads $DOC_OUT/overlays.json: give it a folder holding just this row
-                qd = jdir(P, f"{gid}_ovdir")
-                os.makedirs(qd, exist_ok=True)
-                json.dump([row], open(os.path.join(qd, "overlays.json"), "w", encoding="utf-8"), ensure_ascii=False)
-                env = gfx_engines.remotion_env(remotion_dir=rem if is_v3 else None, serve_url=serve_url)
-                env.update(DOC_OUT=qd, QA_TIMES=",".join(str(t) for t in e["qa"]["qa_times"]))
-                qa_script = os.path.join(gfx_engines.ENGINE_REM, "qa_frames.mjs") if is_v3 else "qa_frames.mjs"
-                rc = _run([gfx_engines.node_bin(), qa_script, qa_dir, gid], log, cwd=rem, env=env)
-            chk = subprocess.run([sys.executable, os.path.join(ENGINE, "tools", "gfx_qa.py"), "check", qa_dir], capture_output=True, text=True, encoding="utf-8")
-            open(log, "a", encoding="utf-8").write(chk.stdout + chk.stderr)
-            # gfx_qa.py check prints "<name> BLOCK ..." / "warn ..." / "OK" per graphic; its own BLOCK list decides
-            block = [l.strip() for l in chk.stdout.splitlines() if " BLOCK " in f" {l} "]
-            warn = [l.strip() for l in chk.stdout.splitlines() if " warn " in f" {l} "]
-            done["qa"] = {"ok": rc == 0 and chk.returncode == 0 and not block, "frames_dir": rel(qa_dir), "blockers": block, "warnings": warn[:4], "rc": [rc, chk.returncode]}
+            reused_checkgfx = False
+            if e["render"]["engine"] != "hyperframes" and not (e.get("creative") or {}).get("qa_times"):
+                chk_dir = jdir(P, f"{gid}_check")
+                stamp = _read(os.path.join(chk_dir, "check_stamp.json")) or {}
+                tags = ("p000", "p025", "p050", "p075", "p100", "peak")
+                if (stamp.get("fingerprint") == fp and stamp.get("ok")
+                        and all(os.path.isfile(os.path.join(chk_dir, f"{gid}_{job['kind']}__{tg}.png")) for tg in tags)):
+                    for tg in tags:
+                        fn = f"{gid}_{job['kind']}__{tg}.png"
+                        shutil.copy2(os.path.join(chk_dir, fn), os.path.join(qa_dir, fn))
+                    fj = os.path.join(chk_dir, "frames.json")
+                    if os.path.isfile(fj):
+                        shutil.copy2(fj, os.path.join(qa_dir, "frames.json"))
+                    done["qa"] = {"ok": True, "frames_dir": rel(qa_dir), "blockers": [],
+                                  "warnings": (stamp.get("warnings") or [])[:4], "rc": [0, 0], "cached_from": "checkgfx"}
+                    reused_checkgfx = True
+            if not reused_checkgfx:
+                if e["render"]["engine"] == "hyperframes":
+                    try:
+                        gfx_engines.frames(dst, qa_dir, gid, job["kind"])
+                        rc = 0
+                    except Exception as ex:
+                        open(log, "a", encoding="utf-8").write(f"\nhyperframes qa frames failed: {ex}\n")
+                        rc = 1
+                else:
+                    # qa_frames.mjs reads $DOC_OUT/overlays.json: give it a folder holding just this row
+                    qd = jdir(P, f"{gid}_ovdir")
+                    os.makedirs(qd, exist_ok=True)
+                    json.dump([row], open(os.path.join(qd, "overlays.json"), "w", encoding="utf-8"), ensure_ascii=False)
+                    env = gfx_engines.remotion_env(remotion_dir=rem if is_v3 else None, serve_url=serve_url)
+                    env.update(DOC_OUT=qd, QA_TIMES=",".join(str(t) for t in e["qa"]["qa_times"]))
+                    qa_script = os.path.join(gfx_engines.ENGINE_REM, "qa_frames.mjs") if is_v3 else "qa_frames.mjs"
+                    rc = _run([gfx_engines.node_bin(), qa_script, qa_dir, gid], log, cwd=rem, env=env)
+                chk = subprocess.run([sys.executable, os.path.join(ENGINE, "tools", "gfx_qa.py"), "check", qa_dir], capture_output=True, text=True, encoding="utf-8")
+                open(log, "a", encoding="utf-8").write(chk.stdout + chk.stderr)
+                block = [l.strip() for l in chk.stdout.splitlines() if " BLOCK " in f" {l} "]
+                warn = [l.strip() for l in chk.stdout.splitlines() if " warn " in f" {l} "]
+                done["qa"] = {"ok": rc == 0 and chk.returncode == 0 and not block, "frames_dir": rel(qa_dir), "blockers": block, "warnings": warn[:4], "rc": [rc, chk.returncode]}
         elif s == "sheet":
-            rc = _run([sys.executable, os.path.join(ENGINE, "tools", "gfx_qa.py"), "sheet", qa_dir], log)
+            try:
+                import importlib.util as _ilu
+                _spec = _ilu.spec_from_file_location("gfx_qa_tool", os.path.join(ENGINE, "tools", "gfx_qa.py"))
+                _gqa = _ilu.module_from_spec(_spec)
+                _spec.loader.exec_module(_gqa)
+                rc = _gqa.sheet(qa_dir)
+            except Exception:
+                rc = _run([sys.executable, os.path.join(ENGINE, "tools", "gfx_qa.py"), "sheet", qa_dir], log)
             sheets = sorted(glob.glob(os.path.join(glob.escape(qa_dir), "sheets", "*.jpg")))
             sj = os.path.join(qa_dir, "sheets", "sheet.json")
             rep = json.load(open(sj, encoding="utf-8")) if os.path.exists(sj) else {}

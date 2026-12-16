@@ -300,15 +300,23 @@ def _gate_block(job):
     return None
 
 
-def render(job):
+def render(job, log_fh=None):
+    """job = {id, kind, engine, dur, fps, width, height, alpha, p, remotion_dir, out_dir, version, project?}.
+    Writes <out_dir>/<id>_<kind>[.v<version>].mov and verifies it. Returns verify()'s dict (or status=FAIL)."""
     blk = _gate_block(job)
     if blk:
+        if log_fh is not None:
+            return {"status": "FAIL", "why": blk}
         sys.exit(blk)
     dst = out_path(job)
     if os.path.exists(dst):
-        sys.exit(f"{dst} exists: pick another version (files are never replaced)")
+        msg = f"{dst} exists: pick another version (files are never replaced)"
+        if log_fh is not None:
+            return {"status": "FAIL", "why": msg, "file": dst}
+        sys.exit(msg)
     os.makedirs(job["out_dir"], exist_ok=True)
     eng = job.get("engine", "remotion")
+    out_kw = {"stdout": log_fh, "stderr": subprocess.STDOUT} if log_fh is not None else {}
     if eng == "remotion":
         # render_ov.mjs reads overlays.json from $DOC_OUT and writes $OV_OUT/<id>_<kind>.v$OV_VERSION.mov
         tmp = tempfile.mkdtemp(prefix="gfxjob_")
@@ -319,11 +327,11 @@ def render(job):
             json.dump([row], open(os.path.join(tmp, "overlays.json"), "w", encoding="utf-8"), ensure_ascii=False)
             is_v3 = _job_mode(job) == "v3"
             env = remotion_env(remotion_dir=job["remotion_dir"] if is_v3 else None, serve_url=job.get("serve_url"))
-            env.update(DOC_OUT=tmp, OV_OUT=job["out_dir"])
+            env.update(DOC_OUT=tmp, OV_OUT=job["out_dir"], DOC_GATE="1")
             if job.get("version"):
                 env["OV_VERSION"] = str(job["version"])
             script = os.path.join(ENGINE_REM, "render_ov.mjs") if is_v3 else "render_ov.mjs"
-            r = subprocess.run([node_bin(), script, job["id"]], cwd=job["remotion_dir"], env=env)
+            r = subprocess.run([node_bin(), script, job["id"]], cwd=job["remotion_dir"], env=env, **out_kw)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
     elif eng == "hyperframes":
@@ -332,7 +340,7 @@ def render(job):
         args = [node_bin(), HF_BIN, "render", job["project"], "--format", "mov", "-o", dst, "--quiet"]
         if tuple(job.get("size", (job.get("width", 1920), job.get("height", 1080)))) == (3840, 2160):
             args[5:5] = ["--resolution", "landscape-4k"]
-        r = subprocess.run(args, env=dict(os.environ, **HF_ENV))
+        r = subprocess.run(args, env=dict(os.environ, **HF_ENV), **out_kw)
     else:
         sys.exit(f"unknown engine {eng!r} (remotion | hyperframes)")
     if r.returncode:

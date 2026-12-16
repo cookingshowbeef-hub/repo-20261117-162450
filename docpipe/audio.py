@@ -72,18 +72,96 @@ DEFAULT_GFX = {"chapter": "card", "title": "card", "map": "map", "stat": "whoosh
 
 
 def catalog(lib):
-    from .ctx import BGM_VAULT
+    import time
+    from .ctx import BGM_VAULT, SFX_VAULT, CACHE_DIR
+    roots = ([os.path.join(lib, "BGM_NoCopyright"), os.path.join(lib, "SFX_Vault"), BGM_VAULT, SFX_VAULT]
+             if lib else [BGM_VAULT, SFX_VAULT])
+    active = [r for r in roots if r and os.path.isdir(r)]
+    sig = "|".join(f"{os.path.normcase(r)}:{int(os.path.getmtime(r))}" for r in active)
+    cfile = os.path.join(CACHE_DIR, "audio_catalog.json")
+    if os.path.isfile(cfile):
+        try:
+            cached = json.load(open(cfile, encoding="utf-8"))
+            if cached.get("sig") == sig and (time.time() - cached.get("ts", 0)) < 3600:
+                return cached["paths"]
+        except Exception:
+            pass
     paths = {}
-    roots = [os.path.join(lib, "BGM_NoCopyright"), os.path.join(lib, "SFX_Vault"), BGM_VAULT] if lib else [BGM_VAULT]
-    for rdir in roots:
-        if rdir and os.path.isdir(rdir):
-            for d, _, fs in os.walk(rdir):
-                for f in fs:
-                    paths.setdefault(f, os.path.join(d, f))
+    for rdir in active:
+        for d, _, fs in os.walk(rdir):
+            for f in fs:
+                paths.setdefault(f, os.path.join(d, f))
+    try:
+        os.makedirs(CACHE_DIR, exist_ok=True)
+        tmp = f"{cfile}.{os.getpid()}.tmp"
+        json.dump({"sig": sig, "ts": time.time(), "paths": paths}, open(tmp, "w", encoding="utf-8"), ensure_ascii=False)
+        os.replace(tmp, cfile)
+    except OSError:
+        pass
     return paths
 
 
+def sfx_lib(P, args):
+    """Search local SFX_Vault (and project 07_Audio/freesound) in one compact call (`/` separates batched queries)."""
+    sys.stdout.reconfigure(encoding="utf-8")
+    from .ctx import SFX_VAULT
+    if args[:1] == ["lib"]:
+        args = args[1:]
+    A = P.cfg["audio"]
+    sfx_roots = [r for r in (os.path.join(A["library"], "SFX_Vault") if A.get("library") else "", SFX_VAULT) if r and os.path.isdir(r)]
+    entries, seen_fn = [], set()
+    if sfx_roots:
+        cat = catalog(A["library"])
+        sfx_norms = [(r, os.path.normcase(r)) for r in sfx_roots]
+        for fn, fp in sorted(cat.items()):
+            if not fn.lower().endswith((".mp3", ".wav", ".ogg", ".flac")) or fn in seen_fn:
+                continue
+            fp_n = os.path.normcase(fp)
+            for r_raw, r_norm in sfx_norms:
+                if fp_n.startswith(r_norm):
+                    seen_fn.add(fn)
+                    entries.append((fn, os.path.relpath(fp, r_raw).replace("\\", "/")))
+                    break
+    fs_dir = P.p("07_Audio", "freesound")
+    if os.path.isdir(fs_dir):
+        man_p = os.path.join(fs_dir, "manifest.json")
+        man = json.load(open(man_p, encoding="utf-8")) if os.path.isfile(man_p) else {}
+        for k, m in sorted(man.items()):
+            entries.append((f"fs:{k}", f"freesound/{k}.mp3 ({m.get('duration', '?')}s — {m.get('name', '')})"))
+    groups, cur = [], []
+    for tok in args:
+        if tok == "/":
+            if cur:
+                groups.append(cur); cur = []
+        else:
+            cur.append(tok.lower())
+    if cur or not groups:
+        groups.append(cur)
+    cap = 15 if len(groups) > 1 else 25
+    for gi, words in enumerate(groups):
+        if len(groups) > 1:
+            print(f"=== sfx query {gi + 1}: {' '.join(words) or '(all)'} ===")
+        hits = []
+        for code, rel in entries:
+            hay = (code + " " + rel).lower()
+            sc = sum(2 * (w in code.lower()) + (w in hay) for w in words) if words else 1
+            if sc:
+                hits.append((sc, code, rel))
+        for _, code, rel in sorted(hits, key=lambda h: (-h[0], h[1]))[:cap]:
+            print(f"  {code:<42}  {rel}")
+        print(f"{len(hits)} SFX matches (total indexed: {len(entries)})")
+
+
 def load(path, sr=48000):
+    if path.lower().endswith(".wav") and os.path.isfile(path):
+        try:
+            import soundfile as sf
+            info = sf.info(path)
+            if info.samplerate == sr and info.channels == 2:
+                x, _ = sf.read(path, dtype="float32", always_2d=True)
+                return x
+        except Exception:
+            pass
     raw = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", path, "-ac", "2", "-ar", str(sr), "-f", "f32le", "-"], capture_output=True, check=True).stdout
     return np.frombuffer(raw, np.float32).reshape(-1, 2).copy()
 
@@ -176,24 +254,35 @@ def coverage(P, plan):
 def mix(P, plan, sr=48000, final=False, stems=None):
     """final: 07_Audio/final_mix.wav; stems=<folder>: voice / music / sfx as separate wavs (ducked as in the mix, at the
     gain that brings their sum to audio.lufs), for the Resolve review timeline."""
+    from concurrent.futures import ThreadPoolExecutor
     A, OUT, TL = P.cfg["audio"], P.p("07_Audio"), P.timeline()
     n = int((TL["end"] + 2) * sr)
     voice, music, sfx = (np.zeros((n, 2), np.float32) for _ in range(3))
     for l in TL["lines"]:
-        place(voice, load(P.line(l["id"])), l["start"], None, 0, 0, 0.02, 0)
+        place(voice, load(P.line(l["id"]), sr), l["start"], None, 0, 0, 0.02, 0, sr)
+    uniq_paths = sorted({os.path.join(OUT, m["file"]) for m in plan["music"]} | {os.path.join(OUT, s["file"]) for s in plan["sfx"]})
+    decoded = {}
+    if uniq_paths:
+        with ThreadPoolExecutor(max_workers=min(6, len(uniq_paths))) as ex:
+            for p, arr in zip(uniq_paths, ex.map(lambda p: load(p, sr), uniq_paths)):
+                decoded[p] = arr
     for m in plan["music"]:
-        x = load(os.path.join(OUT, m["file"]))
+        x = decoded[os.path.join(OUT, m["file"])]
         off = m["offset"] if m["offset"] is not None else max(0, len(x) / sr - (m["t_out"] - m["t_in"]))
-        place(music, x, m["t_in"], min(m["t_out"], m["t_in"] + len(x) / sr - off), off, m["fade_in"], m["fade_out"], m["gain_db"])
+        place(music, x, m["t_in"], min(m["t_out"], m["t_in"] + len(x) / sr - off), off, m["fade_in"], m["fade_out"], m["gain_db"], sr)
+    rms_memo = {}
     for s in plan["sfx"]:
-        x = load(os.path.join(OUT, s["file"]))
-        loud = x[np.abs(x).max(1) > 10 ** (-50 / 20)]
-        rms = 20 * np.log10(np.sqrt(np.mean(loud ** 2)) + 1e-9)
+        sp = os.path.join(OUT, s["file"])
+        x = decoded[sp]
+        if sp not in rms_memo:
+            loud = x[np.abs(x).max(1) > 10 ** (-50 / 20)]
+            rms_memo[sp] = 20 * np.log10(np.sqrt(np.mean(loud ** 2)) + 1e-9)
+        rms = rms_memo[sp]
         if s["t_out"] is not None:
             need = int((s["t_out"] - s["t_in"] + s["offset"]) * sr) + 1
             if need > len(x):
                 x = np.tile(x, (need // len(x) + 1, 1))
-        place(sfx, x, s["t_in"], s["t_out"], s["offset"], s["fade_in"], s["fade_out"], s["level_db"] - rms)
+        place(sfx, x, s["t_in"], s["t_out"], s["offset"], s["fade_in"], s["fade_out"], s["level_db"] - rms, sr)
     w = int(0.4 * sr)
     c = np.concatenate([[0], np.cumsum((np.abs(voice[:, 0]) > 0.01).astype(np.float64))])
     i = np.arange(len(voice))
