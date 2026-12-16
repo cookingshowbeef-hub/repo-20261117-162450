@@ -22,7 +22,8 @@ const Cinematic = ({S, dur, at, title, subtitle, kicker, place}) => {
         {kicker && <Txt S={S} r="label" at={a} color={S.pal.accent_text} align="center">{kicker}</Txt>}
         <div style={{fontFamily: S.font.display, fontWeight: 800, fontSize: size, lineHeight: 1, color: S.pal.text,
           letterSpacing: `${0.34 - 0.27 * u}em`, paddingLeft: `${0.34 - 0.27 * u}em`, opacity: k(t, a, a + 0.9, 0, 1, S.ease.out),
-          filter: `blur(${(1 - u) * 10}px)`, textShadow: '0 6px 40px rgba(0,0,0,0.55)', margin: `${S.space.gap}px 0`}}>{title}</div>
+          filter: `blur(${(1 - u) * 10}px)`, textShadow: '0 6px 40px rgba(0,0,0,0.55)', margin: `${S.space.gap}px 0`,
+          whiteSpace: String(title ?? '').includes('\n') ? 'pre-line' : undefined}}>{title}</div>
         <Line S={S} at={a + 1.4} w={Math.min(520, size * 3)} len={1.4} style={{margin: '0 auto'}} />
         {subtitle && <In S={S} at={a + 1.9} len={1.1}><div style={{fontFamily: S.font.editorial, fontStyle: 'italic', fontSize: S.px('sub'),
           color: S.pal.dim, marginTop: S.space.gap * 1.1}}>{subtitle}</div></In>}
@@ -73,7 +74,8 @@ const Editorial = ({S, dur, at, title, subtitle, kicker}) => {
       <div style={{position: 'absolute', left: x, top: y - 150, width: W * 0.7}}>
         {kicker && <Txt S={S} r="label" at={a + 0.2} color={S.pal.accent_text}>{kicker}</Txt>}
         <In S={S} at={a + 0.5} len={1.4}><div style={{fontFamily: S.font.editorial, fontStyle: 'italic', fontWeight: 400, fontSize: Math.min(S.px('title') * 1.2, 170),
-          lineHeight: 1.02, color: S.pal.text, marginTop: S.space.gap}}>{title}</div></In>
+          lineHeight: 1.02, color: S.pal.text, marginTop: S.space.gap,
+          whiteSpace: String(title ?? '').includes('\n') ? 'pre-line' : undefined}}>{title}</div></In>
         {subtitle && <Txt S={S} r="sub" at={a + 1.3} color={S.pal.dim} maxWidth={W * 0.6} style={{marginTop: S.space.gap * 1.2, fontFamily: S.font.body}}>{subtitle}</Txt>}
       </div>
     </Env>
@@ -89,7 +91,9 @@ const DepthMasked = ({S, dur, at, title, subtitle, kicker, maskImage, titleY = 1
   const subIn = k(t, a + 1.5, a + 2.5, 0, 1, S.ease.out);
   const sh = `0 6px 34px ${rgba(S.pal.bg, 0.72)}, 0 2px 10px rgba(0,0,0,0.55)`;
   const rawSize = Math.min(S.px('title') * 1.68, 186);
-  const charEst = Math.max(1, [...String(title || '')].length) * (0.62 + trackEm);
+  const hasNl = String(title ?? '').includes('\n');
+  const maxLineChars = Math.max(1, ...String(title || '').split('\n').map((s) => [...s].length));
+  const charEst = maxLineChars * (0.62 + trackEm);
   const size = Math.max(54, Math.min(rawSize, Math.floor((W - 2 * S.safe.x) / charEst)));
 
   return (
@@ -110,7 +114,7 @@ const DepthMasked = ({S, dur, at, title, subtitle, kicker, maskImage, titleY = 1
         <div style={{
           fontFamily: S.font.display, fontWeight: 800, fontSize: size, lineHeight: 0.98,
           color: S.pal.text, letterSpacing: `${trackEm.toFixed(3)}em`, paddingLeft: `${trackEm.toFixed(3)}em`,
-          textShadow: sh, whiteSpace: 'nowrap',
+          textShadow: sh, whiteSpace: hasNl ? 'pre-line' : 'nowrap',
         }}>
           {title}
         </div>

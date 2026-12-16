@@ -19,6 +19,6 @@
 - [Fonts and gfx styles](fonts-and-gfx-styles.md) — named fonts auto-downloaded (doc.py fonts get, free only, VI glyphs); gfx looks from skill doc-gfx-styles (Lemo, not in repo)
 - [Graphics skill library](graphics-skill-library.md) — documentary-graphics router + 8 gfx-* skills; registry first; choice saved in gfx_skills.json
 - [V3 Native routing](v3-default-routing.md) — new films: V3 families/custom only, no legacy, role fonts, fingerprinted design QA
-- [Antigravity bridge](antigravity-bridge.md) — 08/12 two-agent bridge in documentary (AGENT_BRIDGE.md, _bridge\); Claude plans/reviews, Antigravity codes
-- [Antigravity draws, Claude reviews](antigravity-draws-claude-reviews.md) — 09/12 graphics: Antigravity makes, Claude Opus briefs/reviews; stage 3 = 3a gfx + 3b assembly
+- [Antigravity bridge](antigravity-bridge.md) — optional two-agent bridge in documentary (AGENT_BRIDGE.md, _bridge\); used only when user asks for Antigravity
+- [Autonomous Stage 3a graphics (v4.5)](antigravity-draws-claude-reviews.md) — 16/12 v4.5: Claude Opus runs 3a end-to-end (gfxpack subagents -> checkgfx -> visual QA on reviewpack -> runjob MOVs, unlocks 1->2->3a->3b overnight)
 - [Covered footage rule](covered-footage-rule.md) — 10/12: engine drops footage under opaque graphics (alpha scan), no cuts at graphic in/out; long opaque = review prompt, not quota

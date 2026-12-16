@@ -50,8 +50,21 @@ export const Txt = ({S, r = 'body', at = 0, children, maxWidth = W - 2 * S.space
   const text = String(children ?? '');
   const tr = parseFloat(st.letterSpacing) || 0;
   const shown = upper || st.textTransform === 'uppercase' ? text.toUpperCase() : text;
-  const fit = fitText(shown, {family: st.fontFamily, weight: st.fontWeight, style: st.fontStyle, tracking: tr, maxWidth, maxLines: maxLines ?? S.space.max_lines,
-    max: st.fontSize, min: Math.min(st.fontSize, minFor(S, r))});
+  const lim = maxLines ?? S.space.max_lines;
+  const minSz = Math.min(st.fontSize, minFor(S, r));
+  let fit;
+  if (shown.includes('\n')) {
+    const rawSegs = shown.split('\n');
+    const fits = rawSegs.map((seg) => fitText(seg, {family: st.fontFamily, weight: st.fontWeight, style: st.fontStyle, tracking: tr,
+      maxWidth, maxLines: Math.max(1, lim), max: st.fontSize, min: minSz}));
+    const sz = Math.min(...fits.map((f) => f.size));
+    const lines = rawSegs.flatMap((seg) => fitText(seg, {family: st.fontFamily, weight: st.fontWeight, style: st.fontStyle, tracking: tr,
+      maxWidth, maxLines: Math.max(1, lim), max: sz, min: Math.min(sz, minSz)}).lines);
+    fit = {size: sz, lines};
+  } else {
+    fit = fitText(shown, {family: st.fontFamily, weight: st.fontWeight, style: st.fontStyle, tracking: tr, maxWidth, maxLines: lim,
+      max: st.fontSize, min: minSz});
+  }
   const content = fit.lines.length <= 1 ? shown : fit.lines.flatMap((l, i) => (i ? [<br key={i} />, l] : [l]));
   return <In S={S} at={at} len={len} motion={motion} style={{...st, fontSize: fit.size, color: color ?? st.color ?? S.pal.text, textAlign: align, whiteSpace: 'nowrap', textTransform: undefined}}>{content}</In>;
 };

@@ -6,9 +6,8 @@ Tên chặng lấy từ `claude/skills/doc-pipeline/SKILL.md` (bảng "Một ch�
 flowchart LR
   I[0. Nhận kịch bản<br/>intake] --> S1[1. Kịch bản + giọng<br/>Opus]
   S1 --> S2[2. Hình<br/>Sonnet]
-  S1 --> S3a[3a. Đồ họa + nhạc<br/>song song được]
-  S2 --> S3b[3b. Kế hoạch hình, build, premiere]
-  S3a --> S3b
+  S2 --> S3a[3a. Đồ họa V3 tự hành<br/>Opus + subagent song song]
+  S3a --> S3b[3b. Dựng + nhạc + Premiere XML<br/>Sonnet]
   S3b --> S4[4. Góp ý<br/>mỗi vòng 1 session]
   S4 -->|timeline_vN| S4
 ```
@@ -43,22 +42,27 @@ flowchart LR
 | Ra | `02_B-Roll/candidates/<set>/`, `picks.json`, `02_B-Roll/pexels|pixabay/*`, `03_Images/commons/*`, `sheets/usable.md` |
 | Lệnh | `search <set>` (nền), `tools/mini_sheets.py`, `commons`, `pick`, `fetch`, `freesound` |
 | AI | subagent Sonnet nhìn mini sheet (≤48 ô) và chọn; phiên chính không xem ảnh |
-| Dự phòng | thiếu b-roll → clip AI Muse (MCP `muse`, chỉ trong app, tối đa 6/phim, 16:9→1080p); chạy đêm → `## Chờ người dùng` |
+| Dự phòng | thiếu b-roll → clip AI Muse qua REST API (`doc.py <prj> muse make`, dùng `HNMUSE_API_KEY` chạy được cả ban ngày lẫn chạy đêm, tối đa 6/phim, 16:9→1080p); thiếu key → `## Chờ người dùng` |
 | Xong khi | `picks.json` đủ hình cho mọi khối; `usable.md` |
 | Lỗi/resume | `seen.json` nhớ ứng viên đã xem; log ở `05_Renders/logs/` |
 
-## Chặng 3 — Dựng (QUY_TRINH §4–8) · Sonnet 5.5 (có thể tách 3a/3b)
+## Chặng 3a — Đồ họa V3 tự hành (`DO_HOA_V3.md` §0, 2, 3, 8) · Opus 5.5
 | Mục | Nội dung |
 |---|---|
-| Đọc | HANDOVER chặng 2, `narration.json`, `picks.json`, `docs/KE_HOACH_HINH.md`, `DO_HOA_V3.md`, style đồ họa trong `PHIEU_PHIM.md`, spec phim mẫu |
-| Skill | `documentary-graphics` (+ gfx-*), `doc-gfx-styles`, `remotion-*`, `hyperframes*` khi cần |
-| Lệnh (thứ tự) | `gen_template.py` → `script_template.md`; `lint` → `build` (timeline+overlays+edit); `overlays`; `gfx stills` (sheet `_review_N.jpg`) → `gfx`; `music make` / `music lib`; viết `audio_spec.py`; `audio final`; `premiere` (phim cũ: `review`) |
-| Ra | `edit.json`, `overlays.json`, `06_Graphics/render/ov/*.mov`, `07_Audio/final_mix.wav`, `05_Renders/premiere/timeline[_vN].xml` + `audio/ links/ plates/ grade.cube narration.srt` |
-| Đồ họa V3 (thêm) | chọn skill → `gfx_skills.json`; design planning (meta OV, `HERO_SPEC.md`, style frame); hero ở `src/custom/<Phim>.jsx`; QA khung; tùy chọn Job Manifest cho Lean Worker |
-| Xong khi | `timeline*.xml` mới nhất parse minidom OK, 0 file thiếu |
-| QA | `lint` gom mọi lỗi một lần; `gfxplan` mật độ (netflix-cold 1,8–3,0/phút, echo ≤0,15); `qa.js`/`qa_frames.mjs`; mix -14 LUFS |
+| Đọc | HANDOVER chặng 2, `FACT_CHECK.md`, `KE_HOACH_HINH.md`, `DO_HOA_V3.md`, `doc.py <prj> gfxbrief` |
+| Skill | `documentary-graphics` (+ gfx-*), `doc-gfx-styles`, `remotion-*` |
+| Lệnh (thứ tự) | `style lock gfx` → viết `overlay_spec.py` + `04_Scripts_Code/heroes/Gnn.md` → `overlays` → `gfxbrief` → `gfxpack --workers 4` (giao 3–4 subagent `Agent` code `src/custom/<GID>_<kind>.jsx` song song, 0 Chrome trong subagent) → 1 lệnh `checkgfx` → `reviewpack` (+ `runjob --draft` cho cảnh nhiều beat) → Opus mở xem `reviewpack/board_*.jpg` trên B-roll thật, sửa nếu chưa đạt → `job ... --design-qa PASS --checks all=pass` → `runjob` xuất đủ `.mov` |
+| Ra | `05_Renders/overlays.json`, `06_Graphics/styleframes/*.png`, `06_Graphics/jobs/*.design_qa.json`, `06_Graphics/render/ov/*.mov` |
+| Xong khi | `gfx_render DONE` và `gfx_quality DONE` (mọi đồ họa đã có `.mov` và `design QA PASS`; không dừng giữa chặng chờ người dùng) |
+
+## Chặng 3b — Dựng + Nhạc + Timeline (QUY_TRINH §4, 7, 8) · Sonnet 5.5
+| Mục | Nội dung |
+|---|---|
+| Đọc | HANDOVER chặng 3a, `narration.json`, `picks.json`, `docs/KE_HOACH_HINH.md`, spec phim mẫu |
+| Lệnh (thứ tự) | `visuals.py` + `gen_template.py` → `script_template.md`; `lint` → `build` (timeline+overlays+edit); `music make` / `music lib`; viết `audio_spec.py`; `audio final`; `premiere` (hoặc `resolve` / `review`) + `xmlcheck` |
+| Ra | `edit.json`, `07_Audio/final_mix.wav`, `05_Renders/premiere/timeline[_vN].xml` + `audio/ grade.cube narration.srt` |
+| Xong khi | `timeline*.xml` mới nhất parse minidom OK, `xmlcheck` 0 ERROR, 0 file thiếu |
 | Lỗi | `music make` bị chặn ngân sách (`BUDGET:`, exit 2, chưa trừ credit) → `music lib`; Suno bị lọc → ghi Chờ người dùng; render chạy nền một lần, không poll |
-| Resume | `gfx [ids]` chỉ render id cần; `gfx stills` chỉ still mới/đổi; output có hậu tố `.vN`, không ghi đè |
 
 ## Chặng 4 — Góp ý (QUY_TRINH §8–9, `TIMELINE_VA_BAI_HOC.md`) · Sonnet 5.5, mỗi vòng một session
 | Mục | Nội dung |
@@ -74,4 +78,4 @@ flowchart LR
 - Chạy tự động: session điều phối (`chain`) và `tools/overnight.py` (`08. Chạy đêm/queue.json`), mỗi lượt một chặng, dòng cuối `STAGE_DONE` / `STAGE_BLOCKED: <lý do>`.
 
 ## Model theo chặng (memory `usage-saving-models`)
-Chặng 1 + sửa engine: Opus 5.5. Chặng 2–4 + mọi subagent: Sonnet 5.5 (id đầy đủ; alias CLI `sonnet` = 5.0). Không đổi model giữa session (mất cache).
+Chặng 1, Chặng 3a (đạo diễn + điều phối subagent code đồ họa + tự duyệt) + sửa engine: Opus 5.5 (`claude-opus-5-5`). Chặng 2, 3b, 4 + mọi subagent: Sonnet 5.5 (`claude-sonnet-5-5`; id đầy đủ vì alias CLI `sonnet` = 5.0). Không đổi model giữa session (mất cache).

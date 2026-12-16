@@ -20,7 +20,7 @@ Engine nằm ở `D:\4. bot\documentary\06. Kịch bản & Công cụ Code - Scr
 | Chọn b-roll bằng agent; xác minh địa danh (Verified / Representative / Unverified, tên thư mục không phải căn cứ) | `docs/PICKER_SONNET.md` |
 | Vẫn thiếu b-roll: clip AI Muse (dự phòng) | `docs/QUY_TRINH.md` mục 3, "Thiếu b-roll" |
 | Chặng 3a/3b: kế hoạch hình | `docs/KE_HOACH_HINH.md` |
-| Chặng 3a: đồ họa V3 (Claude đạo diễn, viết lệnh, duyệt; Antigravity làm qua bridge) | `docs/DO_HOA_V3.md` mục 0, 2, 3, 8, rồi `docs/PRODUCTION_QUICKSTART.md` mục 2; bridge: `AGENT_BRIDGE.md` mục 2 |
+| Chặng 3a: đồ họa V3 (Claude Opus tự đạo diễn, chia subagent code song song, tự duyệt reviewpack & xuất MOV; bridge Antigravity tùy chọn) | `docs/DO_HOA_V3.md` mục 0, 2, 3, 8, rồi `docs/PRODUCTION_QUICKSTART.md` mục 2 (nếu người dùng yêu cầu dùng bridge: `AGENT_BRIDGE.md` mục 2) |
 | Bảo trì phim cũ (01–20, component legacy) | `docs/QUY_TRINH.md` mục "Phim cũ" |
 | Mở timeline, góp ý, lỗi Premiere/Resolve/engine | `docs/TIMELINE_VA_BAI_HOC.md` |
 | Duyệt phim | `docs/QC_CHECKLIST.md` |
@@ -62,9 +62,9 @@ python doc.py <prj> review         # = premiere nếu "editor": "premiere"; phim
 python doc.py <prj> notes <file.edl> | qc "<file>" | credits
 python doc.py <prj> status        # đầu mỗi chặng: trạng thái từng phần + việc kế tiếp (thay vì tự đọc nhiều thư mục)
 python doc.py <prj> gfxbrief [ids...] [--blocked|--stale|--l3]      # gói brief siêu gọn (~12 dòng/graphic: Art Direction + B-roll V1 + word@0.24 + brief; thay đọc JOB_*.json + edit.json)
-python doc.py <prj> gfxpack [ids...] [--workers 4] [--sync]         # chia lô đồ họa thành các file src/custom/<GID>_<kind>.jsx + shard_NN.md để Antigravity chạy 3-4 subagent code song song (tự gom custom/index.js)
+python doc.py <prj> gfxpack [ids...] [--workers 4] [--sync]         # chia lô đồ họa thành các file src/custom/<GID>_<kind>.jsx + shard_NN.md để chạy 3-4 subagent code song song (tự gom custom/index.js)
 python doc.py <prj> checkgfx <id...> [--draft] [--bg <file>]        # vòng lặp kiểm gộp ~3s/graphic: tự sync custom/index.js + bundle cache + 1 Chrome QA + styleframe + ghép trên B-roll thật
-python doc.py <prj> reviewpack [ids...] [--pending]                 # bảng duyệt 1568px cho Claude Vision (4 cột trên B-roll thật, không che kicker) + tiền kiểm tự động
+python doc.py <prj> reviewpack [ids...] [--pending]                 # bảng duyệt 1568px trên B-roll thật (4 cột, không che kicker) + tiền kiểm tự động để Opus duyệt khắt khe
 python doc.py <prj> job <id[,id2...]>                               # JOB_<id>.json tự sinh; hoặc gộp nhiều id
 python doc.py <prj> job G01,G02 --design-qa PASS|FAIL --checks all=pass,... [--note "..."]  # ghi design QA hàng loạt (all=pass tiết kiệm lệnh & token)
 python doc.py <prj> runjob <id...> [--dry-run|--preview|--draft|--force|--workers N]        # render + kiểm + QA + sheet; persistent bundle cache, --preview tự ghép trên B-roll V1
@@ -140,15 +140,16 @@ Phim 13 làm trọn trong một session tốn ~70–110% hạn mức 5 giờ c�
 |---|---|---|---|---|
 | **1. Kịch bản + giọng** | Opus | `PHIEU_PHIM.md`, kịch bản và file style của người dùng, `QUY_TRINH.md` mục 0–2, `film.json` của phim mẫu | Film Direction còn trống hoặc có brief → viết `style.json` (`NHAN_KICH_BAN.md`) + `style lock`, viết `Narration.md`, `film.json` (sections, `hold_after`), `FACT_CHECK.md`, `voice`, `timeline` | `01_Voice/narration.json`, `05_Renders/timeline.json` |
 | **2. Hình** | Sonnet | `media_spec.py`, `01_Voice/narration.json` (chỉ id + câu), `PICKER_SONNET.md` | `search` từng bộ, `mini_sheets.py`, `commons`, giao agent Sonnet chọn, `fetch`; sau `edit`, `muse gaps` liệt kê khối thiếu hình; tìm lại nguồn thật, vẫn không đủ tốt thì tạo clip Muse qua `doc.py <prj> muse make <tên> --block <K..> --prompt "..."` (`HNMUSE_API_KEY`), xem 3 khung `_check` rồi `muse keep/drop` | `02_B-Roll/candidates/picks.json` đủ hình; `03_Images/commons/sheets/usable.md`; tóm tắt của agent ghi vào bàn giao |
-| **3a. Đồ họa** (Antigravity làm, Claude duyệt) | Opus (duyệt) | bàn giao chặng 2, `FACT_CHECK.md`, `KE_HOACH_HINH.md`, `DO_HOA_V3.md` mục 0, 2, 3, 8; dùng `doc.py <prj> gfxbrief` thay vì mở `JOB_*.json` + `edit.json`; đọc bridge bằng `_bridge/scripts/read_bridge.ps1 -Last 2` | Claude: chốt Art Direction theo footage (`style lock gfx`), **đạo diễn đồ họa cả phim** trong `overlay_spec.py`, kiểm bằng `gfxbrief`, viết [LỆNH] bridge (vòng 1: mẫu chính → người dùng duyệt; vòng 2: phần còn lại), duyệt bảng `1568px` từ `doc.py <prj> reviewpack`, ghi batch `job G01,G02,... --design-qa PASS --checks all=pass,...`, duyệt cấp phim (`lint`). Antigravity: `gfxpack` → 3–4 subagent code JSX song song → 1 lệnh `checkgfx` → `reviewpack` → `runjob` | mọi MOV đồ họa đã render, design QA PASS do Claude ghi, người dùng đã duyệt vòng 1 |
+| **3a. Đồ họa** (Claude Opus tự tạo & tự duyệt thông suốt) | Opus | bàn giao chặng 2, `FACT_CHECK.md`, `KE_HOACH_HINH.md`, `DO_HOA_V3.md` mục 0, 2, 3, 8; dùng `doc.py <prj> gfxbrief` thay vì mở `JOB_*.json` + `edit.json` | Chốt Art Direction theo footage (`style lock gfx`), **đạo diễn đồ họa cả phim** trong `overlay_spec.py` + `04_Scripts_Code/heroes/Gnn.md`, chạy `overlays` + kiểm `gfxbrief`; chạy `gfxpack --workers 4` giao 3–4 subagent (`Agent`) viết JSX song song (`src/custom/<GID>_<kind>.jsx`, 0 Chrome trong subagent); chạy **1 lệnh** `checkgfx` + `reviewpack` (+ `runjob --draft` cho cảnh nhiều beat); **mở xem bảng `reviewpack` 1568px trên B-roll thật**, tự chấm khắt khe 10 mục Design QA (sửa tới khi đạt), ghi gộp `job ... --design-qa PASS --checks all=pass`, duyệt cấp phim (`lint`), rồi chạy `runjob` xuất trọn bộ `.mov` (không dừng giữa chặng) | mọi MOV đồ họa đã render (`gfx_render DONE`), `design QA PASS` đầy đủ (`gfx_quality DONE`) |
 | **3b. Dựng** | Sonnet | bàn giao chặng 3a, `narration.json`, `picks.json`, `KE_HOACH_HINH.md`, `audio_spec.py` của phim mẫu | `visuals.py` + `gen_template.py`, `lint` → `build`, `music make`/`music lib`, `audio_spec.py`, `audio final`, `premiere` (phim cũ: `review`). Không vẽ hay sửa đồ họa | `05_Renders/premiere/timeline*.xml` mới nhất đã parse bằng minidom, không thiếu file |
 | **4. Góp ý** (mỗi vòng một session) | Sonnet | `TIMELINE_VA_BAI_HOC.md`, file `.edl` hoặc lời góp ý, `REVIEW_NOTES.md` | `notes`, sửa spec, `build`, `review` | `timeline_vN` mới (bản cũ giữ nguyên) |
 
 - Cột Model là gợi ý khi mở session chặng: chạy đêm và session điều phối tự đặt model; session người dùng tự mở thì nhắc một dòng.
-- **Đồ họa: Antigravity làm, Claude duyệt bằng model cao hơn (người dùng chốt 09/12/2026).** Lý do: phim 22 Panama, session Sonnet tự vẽ và tự chấm design QA, ra 34 cảnh explainer phẳng; mẫu T010 do Antigravity code theo brief của Claude thì đạt.
-  - Claude ở chặng 3a không viết code đồ họa và không chấm thiết kế do chính mình vẽ. Người vẽ không tự duyệt.
-  - Antigravity không chạy hoặc cửa sổ không mở được: ghi `## Chờ người dùng` rồi dừng 3a. Không tự vẽ thay; `tools/lean_worker.py` chỉ dùng khi người dùng đồng ý.
-  - Nhạc (`music make` / `music lib`) không cần đồ họa: chặng 3b làm được trong lúc chờ Antigravity.
+- **Đồ họa v4.5: Claude Opus tự tạo và tự duyệt thông suốt ở chặng 3a (người dùng chốt 16/12/2026).**
+  - Để giữ chuẩn thẩm mỹ cao như T010/phim 24 và không lặp lại lỗi phim 22 Panama (1 session Sonnet vừa tự vẽ vừa tự chấm đại 34 cảnh explainer phẳng): session chặng 3a **bắt buộc dùng Opus** đóng vai trò **Graphics Director & Visual Reviewer**, tách bạch khâu code bằng cách dùng `gfxpack --workers 4` giao 3–4 subagent (`Agent`) viết các file `src/custom/<GID>_<kind>.jsx` song song (subagent không mở Chrome/Remotion và không chấm QA).
+  - Sau khi subagent viết xong, Opus chạy `checkgfx` + `reviewpack` (+ `runjob --draft` cho hero nhiều beat), **bắt buộc mở mắt xem các bảng `reviewpack/board_*.jpg` ghép trên B-roll thật** để kiểm tra độ hở footage, dấu tiếng Việt, số liệu, phối cảnh và 10 mục Design QA. Chưa đạt phải sửa và chạy lại `checkgfx` trước khi ghi `--design-qa PASS` và xuất `runjob` `.mov`.
+  - Chặng 3a chạy thẳng một mạch ra đủ `.mov` (không dừng chờ người dùng duyệt Vòng 1), mở khóa cả `chain` lẫn chạy đêm `overnight.py` đi trọn `1 → 2 → 3a → 3b`.
+  - **Chế độ Bridge Antigravity (`bridge/`, `AGENT_BRIDGE.md`)** vẫn được giữ nguyên làm **tùy chọn** khi người dùng yêu cầu rõ muốn giao Antigravity code đồ họa.
 
 **Bàn giao**
 - Cuối mỗi chặng, ghi `05_Renders/HANDOVER.md` trong dự án, tối đa ~20 dòng. Nội dung:
@@ -175,17 +176,19 @@ Phim 13 làm trọn trong một session tốn ~70–110% hạn mức 5 giờ c�
   - trả lời cuối ≤ 10 dòng: đã xong gì, file ra, mục `Chờ người dùng`;
   - dừng.
 - Session người dùng tự mở thì để lại thẻ "New task" dạng `own_initiative` cho chặng sau. Session do session điều phối mở thì không đề xuất gì.
+- **Tự chuyển chặng** (`docs/CHAY_TU_DONG.md`): app chỉ cho session điều phối tự mở chặng khi chính người dùng đã nói muốn mỗi chặng một session riêng, ví dụ "Làm phim N, tự chuyển chặng, mỗi chặng một session riêng, đừng hỏi lại." Chưa có lời đó thì nhắc người dùng gửi, đúng một lần, trước khi mở chặng đầu.
 - **Lượt chạy đêm** (brief nói `tools/overnight.py`): làm đúng một chặng, không hỏi gì. Dòng cuối phải là `STAGE_DONE` hoặc `STAGE_BLOCKED: <lý do>`.
 
 ## Tiết kiệm token
 
-- Opus cho chặng 1, chặng 3a (viết lệnh và duyệt đồ họa) và sửa engine; chặng 2, 3b, 4 và subagent dùng Sonnet 5.5 (`CLAUDE_CODE_SUBAGENT_MODEL`), chọn model khi mở session, không đổi giữa chừng.
+- Opus cho chặng 1, chặng 3a (đạo diễn, điều phối subagent code đồ họa & tự duyệt bảng reviewpack) và sửa engine; chặng 2, 3b, 4 và subagent dùng Sonnet 5.5 (`CLAUDE_CODE_SUBAGENT_MODEL`), chọn model khi mở session, không đổi giữa chừng.
 - Subagent mỗi con một việc, trả ≤ 10 dòng. Trả lời ngắn, không dán lại file, output hay lời dẫn.
 - Đọc ít: `tail` / `grep` / `wc -l`, không `ls` thư mục ứng viên, không tự mở bảng ảnh lớn (agent Sonnet theo `docs/PICKER_SONNET.md`, `tools/mini_sheets.py`).
-- **Tối ưu token Chặng 3a & Bridge (~85% tiết kiệm):**
-  - Đọc `AGENT_BRIDGE.md` bằng `powershell -ExecutionPolicy Bypass -File "D:\4. bot\documentary\_bridge\scripts\read_bridge.ps1" -Last 2` (~60 dòng thay vì 285+ KB).
+- **Tối ưu token & tốc độ Chặng 3a (~85% tiết kiệm):**
   - Dùng `doc.py <prj> gfxbrief [ids...] [--blocked|--stale]` thay vì mở từng `JOB_<id>.json` (470 dòng/file) hay `edit.json` (1.400 dòng).
+  - Dùng `doc.py <prj> gfxpack [ids...] --workers 4` chia gói không đụng file cho 3–4 subagent code JSX song song (0 MB Chrome RAM), rồi chạy **1 lệnh gộp** `doc.py <prj> checkgfx <ids>`.
   - Duyệt đồ họa bằng `doc.py <prj> reviewpack [ids...] [--pending]` (1 bảng `1568px` cho mỗi 6 graphic ghép sẵn trên B-roll thật + tiền kiểm tự động) thay vì mở hàng chục ảnh 1080p lẻ, rồi chấm gộp bằng `doc.py <prj> job G02,G04,G18 --design-qa PASS --checks all=pass --note "..."`.
+  - *(Nếu người dùng bật chế độ tùy chọn qua bridge Antigravity: đọc `AGENT_BRIDGE.md` bằng `powershell -ExecutionPolicy Bypass -File "D:\4. bot\documentary\_bridge\scripts\read_bridge.ps1" -Last 2`.)*
 - Lệnh lâu (`commons`, `search`, `fetch`, `gfx`, `review`) chạy nền, không poll. `lint` gom mọi lỗi trước `build`.
 
 ## Sửa engine

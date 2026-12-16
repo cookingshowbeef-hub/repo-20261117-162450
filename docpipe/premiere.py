@@ -17,10 +17,11 @@ Tracks (film clock, 30 fps)
   A1  the voice lines; A2+ the music cues, then the sound effects, each baked with the mix's level, fades and ducking
   markers  one per V.O. block with its narration; subtitles: narration.srt (File > Import)
 """
-import glob, json, os, re, shutil, sys
+import glob, hashlib, json, os, re, shutil, struct, subprocess, sys, unicodedata
 from urllib.parse import quote
 
 import numpy as np, cv2
+from PIL import Image
 
 from .resolve import (ov_file, escape as _escape, fr, safe_name, src_info, clip_timing, photo_views, hud_clip, srt, grade_lut,
                       vignette_png, bake_audio, duration_s)
@@ -35,6 +36,139 @@ def escape(x):
 
 def pathurl(path):
     return "file://localhost/" + quote(os.path.abspath(path).replace("\\", "/"), safe="/")
+
+
+_CLEAN_WIN_PATH_RE = re.compile(r"^[A-Za-z]:\\[A-Za-z0-9_.\-\\ ]+$")
+_CLEAN_BASENAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+
+
+def _clean_stem(name, limit=36):
+    s = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+    return re.sub(r"[^A-Za-z0-9_-]+", "_", s)[:limit].strip("_-") or "media"
+
+
+def _ascii_junction(target_dir):
+    """On Windows, Premiere's FCP7 xmeml importer marks media offline when <pathurl> runs long or contains folder-level
+    apostrophes (%27) / heavy multi-byte UTF-8 paths. Return a short, pure-ASCII NTFS directory junction (0-byte, live)
+    in the nearest clean ASCII ancestor's `_premiere_links` folder, or `target_dir` unchanged when already short & clean."""
+    target_dir = os.path.abspath(target_dir)
+    if os.name != "nt" or (_CLEAN_WIN_PATH_RE.match(target_dir) and len(target_dir) <= 115):
+        return target_dir
+    anc = os.path.dirname(target_dir)
+    while anc and os.path.dirname(anc) != anc:
+        if _CLEAN_WIN_PATH_RE.match(anc) and len(anc) <= 90:
+            break
+        anc = os.path.dirname(anc)
+    if not anc or not (_CLEAN_WIN_PATH_RE.match(anc) or re.match(r"^[A-Za-z]:\\$", anc)):
+        return target_dir
+    bn = os.path.basename(target_dir)
+    m_num = re.match(r"^(\d+)\.\s*", bn)
+    tail = bn.rsplit(" - ", 1)[-1] if " - " in bn else bn
+    ct = re.sub(r"[^A-Za-z0-9_]+", "_", _clean_stem(tail, 28)).strip("_") or "prj"
+    slug = f"{m_num.group(1)}_{ct}" if m_num and not ct.startswith(m_num.group(1) + "_") else ct
+    h6 = hashlib.md5(os.path.normcase(target_dir).encode("utf-8")).hexdigest()[:6]
+    base_dir = os.path.join(anc, "_premiere_links")
+    for cand in (os.path.join(base_dir, slug), os.path.join(base_dir, f"{slug}_{h6}")):
+        try:
+            if os.path.isdir(cand):
+                if os.path.samefile(cand, target_dir):
+                    return cand
+                continue
+            os.makedirs(base_dir, exist_ok=True)
+            subprocess.run(["cmd", "/c", "mklink", "/J", cand, target_dir], capture_output=True, text=True)
+            if os.path.isdir(cand) and os.path.samefile(cand, target_dir):
+                return cand
+        except OSError:
+            continue
+    return target_dir
+
+
+def _is_fragmented_mp4(path):
+    """True when an MP4/M4V uses DASH/fMP4 fragments (`iso5`/`iso6`/`moof`), which Premiere often imports as Media Offline."""
+    try:
+        total = os.path.getsize(path)
+        with open(path, "rb") as fp:
+            pos = 0
+            for _ in range(16):
+                if pos + 8 > total:
+                    break
+                fp.seek(pos)
+                hdr = fp.read(16)
+                if len(hdr) < 8:
+                    break
+                sz, typ = struct.unpack(">I4s", hdr[:8])
+                if typ == b"ftyp" and len(hdr) >= 12 and hdr[8:12] in (b"iso5", b"iso6", b"dash", b"msdh"):
+                    return True
+                if typ == b"moof":
+                    return True
+                if sz == 1 and len(hdr) >= 16:
+                    sz = struct.unpack(">Q", hdr[8:16])[0]
+                elif sz == 0 or sz < 8:
+                    break
+                pos += sz
+    except OSError:
+        return False
+    return False
+
+
+def _hardlink_or_copy(src, dst):
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    if os.path.exists(dst):
+        try:
+            if os.path.samefile(src, dst):
+                return dst
+            st_s, st_d = os.stat(src), os.stat(dst)
+            if st_s.st_size == st_d.st_size and st_s.st_mtime <= st_d.st_mtime + 1:
+                return dst
+            os.remove(dst)
+        except OSError:
+            pass
+    try:
+        os.link(src, dst)
+    except OSError:
+        shutil.copy2(src, dst)
+    return dst
+
+
+def premiere_media(path, D):
+    """Normalize media into a Premiere-safe container/pixel format before probing or linking:
+    - drop-frame timecode videos -> lossless remux without tmcd (via safe_name)
+    - DASH fragmented MP4s (iso5 / moof) -> lossless faststart remux with full moov sample table
+    - non-RGB (e.g. grayscale mode=L or CMYK) JPEGs & .jpeg/.webp stills -> 24-bit sRGB Baseline .jpg
+    - filenames with apostrophes, parentheses or spaces -> clean ASCII link in D/links."""
+    p = safe_name(path, D)
+    if not os.path.exists(p):
+        return p
+    st = os.stat(p)
+    h8 = hashlib.md5(f"{p}|{st.st_size}|{int(st.st_mtime)}".encode("utf-8")).hexdigest()[:8]
+    base, ext = os.path.splitext(os.path.basename(path))
+    stem = _clean_stem(base, 36)
+    low = p.lower()
+    if low.endswith((".mp4", ".m4v")) and _is_fragmented_mp4(p):
+        dst = os.path.join(D, "links", f"{stem}_std_{h8}.mp4")
+        if not os.path.exists(dst) or os.path.getsize(dst) == 0:
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            tmp = dst + ".tmp.mp4"
+            subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", p, "-map", "0:v:0", "-map", "0:a?",
+                            "-c", "copy", "-movflags", "+faststart", "-write_tmcd", "0", tmp], check=True)
+            os.replace(tmp, dst)
+        p = dst
+    elif low.endswith((".jpg", ".jpeg", ".webp")):
+        try:
+            with Image.open(p) as im:
+                need_rgb = im.mode != "RGB" or low.endswith((".jpeg", ".webp"))
+                if need_rgb:
+                    dst = os.path.join(D, "links", f"{stem}_rgb_{h8}.jpg")
+                    if not os.path.exists(dst) or os.path.getsize(dst) == 0:
+                        os.makedirs(os.path.dirname(dst), exist_ok=True)
+                        im.convert("RGB").save(dst, "JPEG", quality=96, subsampling=0)
+                    p = dst
+        except Exception:
+            pass
+    if not _CLEAN_BASENAME_RE.match(os.path.basename(p)):
+        _, p_ext = os.path.splitext(p)
+        p = _hardlink_or_copy(p, os.path.join(D, "links", f"{stem}_{h8}{p_ext.lower()}"))
+    return p
 
 
 def rate(num, den=1):
@@ -68,6 +202,24 @@ def premiere(P, args):
     vignette_png(P, vig, W, H)
 
     files, ids, masters = {}, [0], {}
+    root_norm = os.path.normcase(os.path.abspath(P.root))
+    d_norm = os.path.normcase(os.path.abspath(D))
+    root_alias = _ascii_junction(P.root)
+    d_alias = os.path.join(root_alias, os.path.relpath(os.path.abspath(D), os.path.abspath(P.root))) \
+        if (d_norm == root_norm or d_norm.startswith(root_norm + os.sep)) else _ascii_junction(D)
+
+    def alias_path(p):
+        ap = os.path.abspath(p)
+        np_ = os.path.normcase(ap)
+        if np_ == root_norm or np_.startswith(root_norm + os.sep):
+            cand = os.path.join(root_alias, os.path.relpath(ap, os.path.abspath(P.root)))
+            if os.path.exists(cand):
+                return cand
+        if np_ == d_norm or np_.startswith(d_norm + os.sep):
+            cand = os.path.join(d_alias, os.path.relpath(ap, os.path.abspath(D)))
+            if os.path.exists(cand):
+                return cand
+        return ap
 
     def nid():
         ids[0] += 1
@@ -79,7 +231,13 @@ def premiere(P, args):
         if path in files:
             return f'<file id="{files[path]}"/>'
         fid = files[path] = f"file-{len(files) + 1}"
-        real = safe_name(path, D)
+        work = premiere_media(path, D)
+        real = alias_path(work)
+        if os.name == "nt" and os.path.exists(work) and (not _CLEAN_WIN_PATH_RE.match(real) or len(real) >= 195):
+            st = os.stat(work)
+            h8 = hashlib.md5(f"{work}|{st.st_size}|{int(st.st_mtime)}".encode("utf-8")).hexdigest()[:8]
+            b0, e0 = os.path.splitext(os.path.basename(work))
+            real = alias_path(_hardlink_or_copy(work, os.path.join(D, "links", f"{_clean_stem(b0, 36)}_{h8}{e0.lower()}")))
         media = ""
         if kind in ("video", "still"):
             media += (f"<video><samplecharacteristics>{rate(num, den)}<width>{w}</width><height>{h}</height>"
@@ -137,9 +295,10 @@ def premiere(P, args):
         kind, ref = s["src"].split(":", 1)
         name = f"{s['id']} {s['src']}"
         if kind == "plate":
-            pp = os.path.join(D, "plates", f"plate_{ref}_solid.png")
+            hx = ref.lstrip("#")
+            pp = os.path.join(D, "plates", f"plate_{hx}_solid.png")
             if not os.path.exists(pp):
-                im = np.empty((H, W, 3), np.uint8); im[:] = [int(ref[4:6], 16), int(ref[2:4], 16), int(ref[0:2], 16)]
+                im = np.empty((H, W, 3), np.uint8); im[:] = [int(hx[4:6], 16), int(hx[2:4], 16), int(hx[0:2], 16)]
                 cv2.imencode(".png", im)[1].tofile(pp)
             tracks["V1"].append(vclip(f"{s['id']} plate", a, n, file_el(pp, "still", W, H, frames=end, bin="Render"), 0, end, motion(100)))
             continue
@@ -158,10 +317,11 @@ def premiere(P, args):
                 sys.exit(f"missing footage {s['src']} (shot {s['id']}): run `python doc.py \"{os.path.basename(P.root)}\" fetch`")
             path = hits[0]
         if path.lower().endswith((".mp4", ".mov", ".webm", ".mkv")):
-            t0, speed, cdur = clip_timing(path, n, FPS, uses)
-            si = src_info(path)
+            mpath = premiere_media(path, D)
+            t0, speed, cdur = clip_timing(mpath, n, FPS, uses)
+            si = src_info(mpath)
             sc = max(W / si["w"], H / si["h"]) * 100
-            fx = file_el(path, "video", si["w"], si["h"], si["num"], si["den"], si["frames"], bin="Footage")
+            fx = file_el(mpath, "video", si["w"], si["h"], si["num"], si["den"], si["frames"], bin="Footage", name=os.path.basename(path))
             # in/out on the sequence clock; with Time Remap they count the remapped (slowed) media
             cin = round(t0 * FPS / speed)
             length = round(si["frames"] * si["den"] / si["num"] * FPS / speed)
@@ -172,7 +332,8 @@ def premiere(P, args):
                 filt = speed_filter(speed * 100) + filt
             tracks["V1"].append(vclip(name, a, n, fx, cin, length, filt))
             continue
-        im = cv2.imdecode(np.fromfile(path, np.uint8), cv2.IMREAD_REDUCED_GRAYSCALE_2)
+        mpath = premiere_media(path, D)
+        im = cv2.imdecode(np.fromfile(mpath, np.uint8), cv2.IMREAD_REDUCED_GRAYSCALE_2)
         ih, iw = im.shape[0] * 2, im.shape[1] * 2
         move = s["treatment"] if kind == "photo" else (s["treatment"] or "in")
         va, vb, cw0, ch0 = photo_views(iw, ih, W, H, move, s.get("focus"), R.SHOTS.index(s))
@@ -182,7 +343,7 @@ def premiere(P, args):
             u = j / 4; e = u * u * (3 - 2 * u)
             cx, cy, z = (va[q] + (vb[q] - va[q]) * e for q in range(3))
             keys.append((min(round(n * u), n - 1), cover * z * 100, (0.5 - cx) * cw0 * z / W, (0.5 - cy) * ch0 * z / H))
-        tracks["V1"].append(vclip(name, a, n, file_el(path, "still", iw, ih, frames=end, bin="Footage"), 0, end, motion(0, keys=keys)))
+        tracks["V1"].append(vclip(name, a, n, file_el(mpath, "still", iw, ih, frames=end, bin="Footage", name=os.path.basename(path)), 0, end, motion(0, keys=keys)))
     # ---------------------------------------------------------------- V3 vignette, V4 graphics, V5 HUD
     tracks["V3"].append(vclip("vignette", 0, end, file_el(vig, "still", W, H, frames=end, bin="Render"), 0, end, motion(100)))
     missing_gfx, ov_ready = [], []

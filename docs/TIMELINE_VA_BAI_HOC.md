@@ -43,6 +43,7 @@ Phim cũ vẫn ở Resolve và không xuất lại.
 | Import xong không có track âm thanh nào (phim 12) | Track stereo thiếu `currentExplodedTrackIndex`/`totalExplodedTrackCount`, nên Premiere bỏ cả phần audio | `premiere.py` ghi đủ thuộc tính như khi Premiere tự xuất |
 | Premiere không mở được FCPXML | Premiere chỉ đọc XML FCP7 (xmeml) | `premiere.py` ghi xmeml riêng, dùng chung tính toán với `resolve.py` |
 | Người dùng dán đường dẫn rút gọn (`12. ...born_in_north_korea\...`) | Premiere báo "Path does not exist" | Luôn đưa đường dẫn đầy đủ |
+| Footage bị Media Offline khi thư mục dự án dài, có dấu nháy đơn `'` (`%27`) + tiếng Việt, hoặc clip stock là MP4 phân mảnh (`iso5`/`moof`) / ảnh JPEG xám `mode=L` (phim 23) | Trình đọc FCP7 `xmeml` cũ của Premiere trên Windows vấp URL dài/`%27`, từ chối fMP4 `iso5` thiếu bảng mẫu `moov` và ảnh JPEG đơn kênh kèm ICC | `premiere.py` tự tạo NTFS junction ASCII ngắn trong `_premiere_links/<num>_<slug>`, remux lossless fMP4 sang `isom +faststart` và chuẩn hóa JPEG sang 24-bit RGB |
 
 Premiere không tự fit clip khi import:
 - Scale tính theo kích thước gốc: cover = max(W/w, H/h)·100.
@@ -60,6 +61,7 @@ Premiere không tự fit clip khi import:
 | Ghi PNG thất bại không báo lỗi trên đường dẫn tiếng Việt | `cv2.imwrite` không ghi được đường dẫn Unicode | `cv2.imencode(...)[1].tofile(path)` |
 | Tên file có chữ Nga hoặc dấu, đường dẫn ≥ 240 byte | Resolve có thể không tìm thấy file | Hardlink tên ASCII trong `review/links` |
 | "DOM parser error. Line N" khi import | Câu thoại có dấu `"` ghi thẳng vào `note=` của marker | `escape()` trong `resolve.py` escape cả `"` (sửa ở phim 12) |
+| Màn hình viewer đen suốt phim dù thumbnail các shot vẫn hiện và có tiếng (phim 23) | Clip `vignette.png` (`RGBA` nền `[0,0,0]`) phủ toàn phim trên track giữa bị Resolve bỏ kênh alpha (lỗi FCPXML PNG alpha / hoặc bị dính LUT khi Ctrl+A ở trang Color) | `resolve.py` bỏ mặc định lớp `vignette.png` khỏi FCPXML (chỉ bật khi có `--vignette` kèm scale `1.002`) |
 
 **Muốn biết Resolve không tìm thấy file nào:** quét các `src=` trong FCPXML, rồi so với file thật và quy tắc đặt tên. Đừng thử từng clip một trong Resolve. Không dò lỗi bằng cách đẩy hàng loạt file thử: parse FCPXML bằng Python (`xml.dom.minidom`) trước khi giao.
 

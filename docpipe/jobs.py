@@ -286,7 +286,7 @@ def build(P, gid):
     plan = dict(p.get("v3") or {}, **(row.get("meta") or {}))          # the overlay row's 6th element (overlays.py)
     meta = {k: row.get(k, p.get(k, plan.get(k))) for k in META}
     meta = {k: v for k, v in meta.items() if v is not None}
-    level = meta.get("level", level)
+    level = meta.get("level", plan.get("design_level", level))
     skills = _read(os.path.join(P.code, "gfx_skills.json"), {}) or {}
     per = (skills.get("per_graphic") or {}).get(gid, {})
     new_film = is_direction(P) or art_direction(P) is not None          # V3 Native: fonts by role from the Art Direction
@@ -318,9 +318,16 @@ def build(P, gid):
         if det.get("locked") and det.get("drift_s") not in (None, 0, 0.0) and abs(det["drift_s"]) > 0.05:
             det["warning"] = f"locked at {t} s, the words now put it at {round(t - det['drift_s'], 2)} s (kept; change it in the creative file if meant)"
         cues[label], cue_detail[label] = t, det
+    dir_info = directing(P, row) if "start" in row and "end" in row else None
     design_gate = list(style_gate)                   # blocks the production render only, never the manifest or the style frame
-    if level == 3 and not cre.get("animation"):
-        design_gate.append(f"custom hero (level 3) without creative.animation: Claude writes {os.path.relpath(cre_p, P.root)} (animation, cues, fixes); the engine does not invent it")
+    has_anim_spec = bool(
+        cre.get("animation")
+        or (dir_info or {}).get("visual_beats_s")
+        or plan.get("animation_beats")
+        or p.get("at")
+    )
+    if level >= 3 and not has_anim_spec:
+        design_gate.append(f"custom hero (level {level}) without creative.animation or overlay_spec animation_beats: write {os.path.relpath(cre_p, P.root)} or add animation_beats in overlay_spec.py")
     q, qblock, qwarn = quality(P, gid, row, cre)
     design_gate += qblock
     if design_gate:                                  # NEEDS_DESIGN / no style frame / no design QA -> a design task, not a dead end
@@ -348,7 +355,7 @@ def build(P, gid):
             "skill": {"primary": skills.get("primary"), "secondary": skills.get("secondary"), "this_graphic": per or None,
                       "film_fonts_note": skills.get("fonts"), "style_note": skills.get("style")},
             "meta": meta, "level": level,
-            "directing": directing(P, row) if "start" in row and "end" in row else None,
+            "directing": dir_info,
             "component": os.path.relpath(entry, P.root) if entry else None,
             "sources": [os.path.relpath(f, P.root) for f in deps],
             "assets": found, "assets_registry": registry_info(found),

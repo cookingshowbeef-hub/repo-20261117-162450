@@ -1,26 +1,21 @@
 ---
 name: antigravity-draws-claude-reviews
-description: "From 09/12/2026, film graphics are made by Antigravity via the bridge; Claude (Opus) writes the brief and reviews; the maker never self-approves"
+description: "Updated 16/12/2026 (v4.5): Claude Opus now runs Stage 3a autonomously end-to-end (parallel subagent JSX coding via gfxpack -> checkgfx -> visual QA on reviewpack -> runjob MOVs, no mid-stage pause); Antigravity bridge kept as optional mode"
 metadata:
   node_type: memory
   type: feedback
   originSessionId: c07ccbe7-c4d4-4903-9d2e-9e5170324e6a
-  modified: 2026-12-09T15:04:19.250Z
+  modified: 2026-12-16T07:45:00.000Z
 ---
 
-On 09/12/2026 the user decided that film graphics follow this split:
-- **Antigravity** makes the graphics (code, render, QA).
-- **Claude** writes the [LỆNH] brief and reviews, using a higher model (Opus) than the Sonnet stage sessions.
-- Stage 3 is split into **3a Đồ họa** (Opus session, bridge) and **3b Dựng** (Sonnet: build, music, audio, premiere; it draws nothing).
+On 16/12/2026 (**v4.5**), the user upgraded Stage 3a from the V4 bridge split (09/12/2026) to **100% Claude-autonomous Stage 3a by default**:
+- **Claude Opus (`claude-opus-5-5`)** owns **3a Đồ họa** end-to-end without calling Antigravity or pausing mid-stage for Round-1 user approval.
+- **3b Dựng** remains a separate **Sonnet (`claude-sonnet-5-5`)** session (build, music, audio, premiere; draws nothing).
 
-**Why:** on film 22 Panama, a Sonnet stage-3 session drew 34 flat, full-frame explainer scenes and marked its own design QA PASS. The user called them "minimalist". The T010 samples, which Antigravity coded from Claude's brief over 3 review rounds, were "thực ra rất ổn".
-
-**How to apply:**
-- Claude never codes or self-grades graphics in 3a. Design QA is recorded by the reviewer.
-- Round 1 is 5–8 key samples on real Location Verified footage. The user approves them before round 2 and production MOVs.
-- If Antigravity is unavailable, write it under `## Chờ người dùng`. Use lean_worker only with the user's OK.
-- New films run only stages 1–2 overnight; `queue.json defaults.stages` = [1,2].
-- Docs: `docs/DO_HOA_V3.md` §0 (brief checklist), the doc-pipeline SKILL stage table, `CHAY_TU_DONG.md`.
-- Brief templates: `_bridge/entries/T010_lenh.md` and `T013_lenh.md`.
+**How to preserve T010 / Film 24 quality (and never repeat Film 22 Panama's flat Sonnet self-pass):**
+- Keep internal role separation inside Stage 3a: the main **Opus** session acts as **Graphics Director & Visual Reviewer** (`style lock gfx`, `overlay_spec.py`, `04_Scripts_Code/heroes/Gnn.md`, `overlays`, `gfxbrief`), then runs `doc.py <prj> gfxpack --workers 4` and dispatches **3–4 parallel Claude subagents (`Agent` tool)** to code `src/custom/<GID>_<kind>.jsx` (0 Chrome/Webpack inside subagents).
+- Opus runs one unified `doc.py <prj> checkgfx <ids>` + `reviewpack` (+ `runjob <id> --draft` for multi-beat scenes) and **visually inspects every `reviewpack/board_*.jpg` composited on real B-roll** against all 10 Design QA checks, Vietnamese diacritics, and factual/location rules. Anything flat or flawed is fixed and re-checked before Opus records batch `job ... --design-qa PASS --checks all=pass` and renders all production `.mov` files via `runjob`.
+- **Full automation unlocked:** Both `chain` and `tools/overnight.py` now run all four stages `["1", "2", "3a", "3b"]` seamlessly through to `05_Renders/premiere/timeline.xml`.
+- **Optional Antigravity bridge:** `bridge/` and `AGENT_BRIDGE.md` remain intact as an optional mode when the user explicitly asks to delegate graphics coding to Antigravity.
 
 Related: [[antigravity-bridge]], [[usage-saving-models]], [[stage-per-session]], [[v3-default-routing]].

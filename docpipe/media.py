@@ -13,7 +13,7 @@ stand for. Verified (file name / source metadata names the place AND the frame f
 or unverified -> "generic" (unverified also " ~ (unverified: why)"); a folder name is never evidence; footage from another
 country never stands for a named place. "generic" clips are never captioned as a named place (docs/PICKER_SONNET.md).
 """
-import json, os, re, sys, time
+import json, os, re, subprocess, sys, time
 import numpy as np, cv2, requests
 from .ctx import key
 
@@ -126,6 +126,12 @@ def fetch(P, args):
                 for chunk in r.iter_content(1 << 20):
                     fh.write(chunk)
         os.replace(dst + ".part", dst)
+
+    def height(path):
+        o = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=height",
+                            "-of", "csv=p=0", path], capture_output=True, text=True).stdout.split()
+        o = o[0].strip(",") if o else ""                                # some files print the line twice
+        return int(o) if o.isdigit() else 0
     for kind in ("pexels", "pixabay"):
         out = P.p("02_B-Roll", kind)
         os.makedirs(out, exist_ok=True)
@@ -147,6 +153,12 @@ def fetch(P, args):
                     slug = re.sub(r"[^a-z0-9]+", "-", h["tags"].lower())[:40].strip("-")
                 name = f"{vid}_{slug[:50]}.mp4"
                 stream(url, os.path.join(out, name))
+                if kind == "pexels":                                    # some "1920x1080" links serve a 720p file
+                    for f in files[1:]:
+                        if height(os.path.join(out, name)) >= 1080:
+                            break
+                        stream(f["link"], os.path.join(out, name))
+                        w = f["width"]
                 man[vid] = dict(file=name, user=user, url=page, width=w, use=use, where=where,
                                 licence="Pexels License" if kind == "pexels" else "Pixabay Content License")
                 json.dump(man, open(mpath, "w", encoding="utf-8"), ensure_ascii=False, indent=1)

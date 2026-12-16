@@ -108,7 +108,7 @@ def resolve_shot_code(P, code, lv=None):
                 cand = P.p("02_B-Roll", "muse", v if v.endswith(".mp4") else v + ".mp4")
                 path = cand if os.path.isfile(cand) else None
             where = "muse"
-        elif k == "cm":
+        elif k in ("cm", "photo"):
             idx = _read(P.p("03_Images", "commons", "sheets", "index.json"), {}) or {}
             man = _read(P.p("03_Images", "commons", "manifest.json"), {}) or {}
             title = idx.get(v, v)
@@ -1014,6 +1014,7 @@ def gfxpack(P, args):
     fact_txt = _fact_text(P)
 
     items = []
+    kind_target = {}
     for gid in gids:
         job, probs = jobs.build(P, gid)
         e = job["engine"]
@@ -1042,7 +1043,9 @@ def gfxpack(P, args):
             target_file = entry
         else:
             safe_k = re.sub(r"[^A-Za-z0-9_]+", "_", job["kind"]).strip("_")
-            target_file = os.path.join(rem, "src", "custom", f"{gid}_{safe_k}.jsx")
+            target_file = kind_target.setdefault(
+                job["kind"], os.path.join(rem, "src", "custom", f"{gid}_{safe_k}.jsx")
+            )
 
         items.append({
             "id": gid,
@@ -1129,8 +1132,15 @@ def gfxpack(P, args):
             e = jb["engine"]
             q = jb.get("quality") or {}
             p_clean = _compact_val({k: v for k, v in (e.get("props") or {}).items() if k not in ("v3", "at", "dur", "kind", "qa")})
-            dir_b = (e.get("directing") or {}).get("brief") or {}
-            gaps = (e.get("directing") or {}).get("to_decide") or []
+            raw_dir = e.get("directing") or {}
+            dir_b = raw_dir.get("brief") if isinstance(raw_dir.get("brief"), dict) else {k: v for k, v in raw_dir.items() if k != "to_decide" and v is not None}
+            gaps = raw_dir.get("to_decide") or []
+            hero_md = ""
+            for hdir in (os.path.join(P.code, "heroes"), P.p("06_Graphics", "heroes")):
+                hp = os.path.join(hdir, f"{x['id']}.md")
+                if os.path.isfile(hp):
+                    hero_md = open(hp, encoding="utf-8", errors="ignore").read().strip()
+                    break
             words_s = " ".join(f"{w}@{t:.2f}" for w, t, _ in (e.get("words") or []))
             md += [
                 f"\n### {x['id']} — kind `{x['kind']}` (L{x['level']} {q.get('level_name')}) | `{e.get('start')}..{e.get('end')}s` (`dur={e.get('duration_s')}s`)",
@@ -1146,6 +1156,8 @@ def gfxpack(P, args):
             md.append(f"- Beats `at`: `{e.get('beats_s')}`" + (f" | Cues: `{json.dumps(e.get('cues_s'), ensure_ascii=False)}`" if e.get("cues_s") else ""))
             md.append(f"- Props: `{json.dumps(p_clean, ensure_ascii=False)}`")
             md.append(f"- Directing brief: `{json.dumps(dir_b, ensure_ascii=False)}`")
+            if hero_md:
+                md.append(f"- Hero storyboard (`heroes/{x['id']}.md`):\n```markdown\n{hero_md}\n```")
             if gaps:
                 md.append(f"- **STOP / ASK DIRECTOR (`to_decide` open):** `{gaps}`")
 
@@ -1166,7 +1178,7 @@ def gfxpack(P, args):
     for ms in manifest_shards:
         print(f"  [Shard {ms['shard']}] IDs={','.join(ms['ids']):<18} files={', '.join(ms['owned_files'])}")
         print(f"            brief -> {ms['brief_file']}")
-    print("next (parallel coding -> single-Chrome batch verify):")
-    print(f"  1. Spawn {len(manifest_shards)} parallel subagents (1 per shard_*.md; coding ONLY, 0 Chrome RAM)")
+    print("next (parallel coding -> single-Chrome batch verify -> Director visual QA):")
+    print(f"  1. Spawn {len(manifest_shards)} parallel Agent subagents (1 per shard_*.md; JSX coding ONLY, 0 Chrome RAM)")
     print(f"  2. Verify & composite all at once:  python doc.py \"{os.path.basename(P.root)}\" checkgfx {','.join(all_assigned_ids)}")
-    print(f"  3. Build Claude review board:       python doc.py \"{os.path.basename(P.root)}\" reviewpack {','.join(all_assigned_ids)}")
+    print(f"  3. Build 1568px review board(s):    python doc.py \"{os.path.basename(P.root)}\" reviewpack {','.join(all_assigned_ids)}")

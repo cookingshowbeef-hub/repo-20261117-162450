@@ -25,6 +25,7 @@ Steps, in order (see docs/QUY_TRINH.md):
   render [a b]       the film, or a section                                      (05_Renders/<output>, tests/section_a_b.mp4)
   patch a b [a b]    re-render sections into the existing film (~10 min, not a full render)
   review [--rendered]  DaVinci Resolve review timeline from the source files, no render (05_Renders/review/timeline.fcpxml)
+  resolve [--rendered] always build the DaVinci Resolve timeline (.fcpxml), even when film.json sets "editor": "premiere"
   premiere [--no-hud]  Adobe Premiere Pro timeline, built in full (05_Renders/premiere/timeline.xml); film.json "editor": "premiere" makes `review` do this
   notes <file.edl>   Resolve's exported markers -> 05_Renders/review/REVIEW_NOTES.md (each note mapped to shot, graphic, line)
   push               put it into the running Resolve: shots, graphics, audio on named tracks, block markers (needs the bridge)
@@ -207,7 +208,7 @@ def main():
     steps = {"voice": voice.run, "voicetrack": voice.track, "timeline": timeline.run, "script": timeline.script, "overlays": overlays.run,
              "gfx": gfx, "edit": edit.run, "music": music.run, "audio": audio.run, "render": render.run, "patch": render.patch, "credits": qc.credits, "qc": qc.qc,
              "search": media.search, "pick": media.pick, "fetch": media.fetch, "commons": media.commons, "sheets": media.sheets,
-             "freesound": media.freesound, "muse": lambda P, a: __import__("docpipe.muse", fromlist=["run"]).run(P, a), "review": premiere.premiere if P.cfg.get("editor") == "premiere" else resolve.review, "premiere": premiere.premiere, "notes": resolve.notes, "push": resolve.push, "pull": resolve.pull, "style": style.run,
+             "freesound": media.freesound, "muse": lambda P, a: __import__("docpipe.muse", fromlist=["run"]).run(P, a), "review": premiere.premiere if P.cfg.get("editor") == "premiere" else resolve.review, "resolve": resolve.review, "premiere": premiere.premiere, "notes": resolve.notes, "push": resolve.push, "pull": resolve.pull, "style": style.run,
              "fonts": lambda P, a: __import__("docpipe.fonts", fromlist=["run"]).run(P, a)}
     if step in ("status", "job", "runjob", "xmlcheck"):
         from docpipe import status as st, jobs, xmlcheck

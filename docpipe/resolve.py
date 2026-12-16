@@ -615,17 +615,43 @@ def review(P, args):
     vig = os.path.join(D, "vignette.png")
     vignette_png(P, vig, W, H)
     assets, res = {}, []
-
     formats = {}
+    from .premiere import _ascii_junction, _CLEAN_WIN_PATH_RE, _clean_stem, _hardlink_or_copy, premiere_media
+    import hashlib
+    root_norm = os.path.normcase(os.path.abspath(P.root))
+    d_norm = os.path.normcase(os.path.abspath(D))
+    root_alias = _ascii_junction(P.root)
+    d_alias = os.path.join(root_alias, os.path.relpath(os.path.abspath(D), os.path.abspath(P.root))) \
+        if (d_norm == root_norm or d_norm.startswith(root_norm + os.sep)) else _ascii_junction(D)
 
-    def asset(path, video=True, audio_=False, seconds=None, still=False, src=None):
+    def alias_path(p):
+        ap = os.path.abspath(p)
+        np_ = os.path.normcase(ap)
+        if np_ == root_norm or np_.startswith(root_norm + os.sep):
+            cand = os.path.join(root_alias, os.path.relpath(ap, os.path.abspath(P.root)))
+            if os.path.exists(cand):
+                return cand
+        if np_ == d_norm or np_.startswith(d_norm + os.sep):
+            cand = os.path.join(d_alias, os.path.relpath(ap, os.path.abspath(D)))
+            if os.path.exists(cand):
+                return cand
+        return ap
+
+    def asset(path, video=True, audio_=False, seconds=None, still=False, src=None, name=None):
         """src (a stock clip's src_info): the asset declares the file's own frame rate, size, start timecode and length, as
         Resolve checks every clip's in-point against them (a 25 fps or timecoded clip declared as 30 fps from 0 is refused)."""
         if path in assets:
             return assets[path]
         aid = f"a{len(assets) + 1}"
         assets[path] = aid
-        path = safe_name(path, D)
+        disp_name = name or os.path.basename(path)
+        work = premiere_media(path, D)
+        real = alias_path(work)
+        if os.name == "nt" and os.path.exists(work) and (not _CLEAN_WIN_PATH_RE.match(real) or len(real) >= 195):
+            st_ = os.stat(work)
+            h8 = hashlib.md5(f"{work}|{st_.st_size}|{int(st_.st_mtime)}".encode("utf-8")).hexdigest()[:8]
+            b0, e0 = os.path.splitext(os.path.basename(work))
+            real = alias_path(_hardlink_or_copy(work, os.path.join(D, "links", f"{_clean_stem(b0, 36)}_{h8}{e0.lower()}")))
         fmt = "r1"
         if src:
             key = (src["num"], src["den"], src["w"], src["h"])
@@ -634,11 +660,11 @@ def review(P, args):
             fmt = formats[key]
             dur, start = f"{src['frames'] * src['den']}/{src['num']}s", f"{src['tc'] * src['den']}/{src['num']}s" if src["tc"] else "0s"
         else:
-            dur, start = ("0s" if still else rt(int((seconds if seconds is not None else duration_s(path)) * FPS), FPS)), "0s"
-        attrs = f'id="{aid}" name="{escape(os.path.basename(path))}" start="{start}" duration="{dur}"'
+            dur, start = ("0s" if still else rt(int((seconds if seconds is not None else duration_s(work)) * FPS), FPS)), "0s"
+        attrs = f'id="{aid}" name="{escape(disp_name)}" start="{start}" duration="{dur}"'
         attrs += f' hasVideo="1" format="{fmt}" videoSources="1"' if video else ""
         attrs += ' hasAudio="1" audioSources="1" audioChannels="2" audioRate="48000"' if audio_ else ""
-        res.append(f'  <asset {attrs}>\n   <media-rep kind="original-media" src="{url(path)}"/>\n  </asset>')
+        res.append(f'  <asset {attrs}>\n   <media-rep kind="original-media" src="{url(real)}"/>\n  </asset>')
         return aid
     clips = []
     blocks = {b["id"]: b for b in R.TL["blocks"]}
@@ -678,9 +704,10 @@ def review(P, args):
             kind, ref = s["src"].split(":", 1)
             name = escape(f"{s['id']} {s['src']}")
             if kind == "plate":
-                pp = os.path.join(D, "plates", f"plate_{ref}_solid.png")   # an all-digit name is read by Resolve as an image sequence and goes missing
+                hx = ref.lstrip("#")
+                pp = os.path.join(D, "plates", f"plate_{hx}_solid.png")   # an all-digit name is read by Resolve as an image sequence and goes missing
                 if not os.path.exists(pp):
-                    im = np.empty((H, W, 3), np.uint8); im[:] = [int(ref[4:6], 16), int(ref[2:4], 16), int(ref[0:2], 16)]
+                    im = np.empty((H, W, 3), np.uint8); im[:] = [int(hx[4:6], 16), int(hx[2:4], 16), int(hx[0:2], 16)]
                     cv2.imencode(".png", im)[1].tofile(pp)
                 clips.append(f'   <asset-clip ref="{asset(pp, still=True)}" lane="1" offset="{rt(a, FPS)}" start="0s" duration="{rt(n, FPS)}" '
                              f'name="{escape(s["id"])} plate">{marker(s, "0s")}\n   </asset-clip>')
@@ -700,8 +727,9 @@ def review(P, args):
                     sys.exit(f"missing footage {s['src']} (shot {s['id']}): run `python doc.py \"{os.path.basename(P.root)}\" fetch`")
                 path = hits[0]
             if path.lower().endswith((".mp4", ".mov", ".webm", ".mkv")):
-                t0, speed, cdur = clip_timing(path, n, FPS, uses)
-                si = src_info(path)
+                mpath = premiere_media(path, D)
+                t0, speed, cdur = clip_timing(mpath, n, FPS, uses)
+                si = src_info(mpath)
                 vw, vh = si["w"], si["h"]
                 f_cov = max(W / vw, H / vh) / min(W / vw, H / vh)
                 sc = f'\n    <adjust-transform scale="{f_cov:.4f} {f_cov:.4f}"/>' if f_cov > 1.001 else ""
@@ -712,10 +740,11 @@ def review(P, args):
                     slowed += 1
                     tm = (f'\n    <timeMap><timept time="0s" value="{st}" interp="linear"/>'
                           f'<timept time="{rt(n, FPS)}" value="{sf(t0 + n / FPS * speed) * si["den"]}/{si["num"]}s" interp="linear"/></timeMap>')
-                clips.append(f'   <asset-clip ref="{asset(path, src=si)}" lane="1" offset="{rt(a, FPS)}" start="{st}" duration="{rt(n, FPS)}" name="{name}">'
+                clips.append(f'   <asset-clip ref="{asset(mpath, src=si, name=os.path.basename(path))}" lane="1" offset="{rt(a, FPS)}" start="{st}" duration="{rt(n, FPS)}" name="{name}">'
                              f'{tm}{sc}{marker(s, st)}\n   </asset-clip>')
                 continue
-            im = cv2.imdecode(np.fromfile(path, np.uint8), cv2.IMREAD_REDUCED_GRAYSCALE_2)
+            mpath = premiere_media(path, D)
+            im = cv2.imdecode(np.fromfile(mpath, np.uint8), cv2.IMREAD_REDUCED_GRAYSCALE_2)
             ih, iw = im.shape[0] * 2, im.shape[1] * 2
             move = s["treatment"] if kind == "photo" else (s["treatment"] or "in")
             va, vb, cw0, ch0 = photo_views(iw, ih, W, H, move, s.get("focus"), R.SHOTS.index(s))
@@ -728,12 +757,16 @@ def review(P, args):
                 dx, dy = (0.5 - cx) * cw0 * z, (cy - 0.5) * ch0 * z  # frame pixels; FCPXML y points up
                 kp.append(f'<keyframe time="{t}" value="{dx / H * 100:.3f} {dy / H * 100:.3f}"/>')
                 ks.append(f'<keyframe time="{t}" value="{z * cover:.4f} {z * cover:.4f}"/>')
-            clips.append(f'   <asset-clip ref="{asset(path, still=True)}" lane="1" offset="{rt(a, FPS)}" start="0s" duration="{rt(n, FPS)}" name="{name}">'
+            clips.append(f'   <asset-clip ref="{asset(mpath, still=True, name=os.path.basename(path))}" lane="1" offset="{rt(a, FPS)}" start="0s" duration="{rt(n, FPS)}" name="{name}">'
                          f'\n    <adjust-transform><param name="position"><keyframeAnimation>{"".join(kp)}</keyframeAnimation></param>'
                          f'<param name="scale"><keyframeAnimation>{"".join(ks)}</keyframeAnimation></param></adjust-transform>{marker(s, "0s")}\n   </asset-clip>')
-    # ---------------------------------------------------------------- V2 vignette, V3 graphics, V4 HUD
-    if not rendered:                                                 # (the rendered picture already carries the grade and vignette)
-        clips.append(f'   <asset-clip ref="{asset(vig, still=True)}" lane="2" offset="0s" start="0s" duration="{rt(end, FPS)}" name="vignette"/>')
+    # ---------------------------------------------------------------- graphics (and optional --vignette), HUD
+    with_vig = "--vignette" in args and not rendered                 # Resolve FCPXML often renders 1:1 RGBA black PNGs (or LUT-graded PNGs) opaque black
+    if with_vig:
+        clips.append(f'   <asset-clip ref="{asset(vig, still=True)}" lane="2" offset="0s" start="0s" duration="{rt(end, FPS)}" name="vignette">'
+                     f'\n    <adjust-transform scale="1.0020 1.0020"/>\n   </asset-clip>')
+    gfx_lane = 3 if with_vig else 2
+    hud_lane = 4 if with_vig else 3
 
     ov_ready = []
     for o in sorted(R.OVS, key=lambda x: x["start"]):
@@ -746,13 +779,13 @@ def review(P, args):
         if idx_o + 1 < len(ov_ready) and ov_ready[idx_o + 1][0]["start"] >= o["end"]:
             n = max(1, min(n, fr(ov_ready[idx_o + 1][0]["start"], FPS) - a))
         label = o["p"].get("text") or o["p"].get("title") or o["p"].get("big") or o["p"].get("head") or ""
-        clips.append(f'   <asset-clip ref="{asset(f, seconds=n / FPS)}" lane="3" offset="{rt(a, FPS)}" start="0s" duration="{rt(n, FPS)}" '
+        clips.append(f'   <asset-clip ref="{asset(f, seconds=n / FPS)}" lane="{gfx_lane}" offset="{rt(a, FPS)}" start="0s" duration="{rt(n, FPS)}" '
                      f'name="{escape(o["id"] + " " + o["kind"] + (" · " + str(label) if label else ""))}"/>')
     if os.path.exists(hudp) and P.cfg.get("hud") and not no_hud:
         hp = json.load(open(hudp + ".json", encoding="utf-8")) if os.path.exists(hudp + ".json") else dict(k=1, cx=W / 2, cy=H / 2)
         tf = (f'<adjust-transform position="{(hp["cx"] - W / 2) / H * 100:.3f} {(H / 2 - hp["cy"]) / H * 100:.3f}" '
               f'scale="{1 / hp["k"]:.5f} {1 / hp["k"]:.5f}"/>')                # Resolve fits the small clip to the frame: undo, then place
-        clips.append(f'   <asset-clip ref="{asset(hudp, seconds=end / FPS)}" lane="4" offset="0s" start="0s" duration="{rt(end, FPS)}" name="HUD">{tf}</asset-clip>')
+        clips.append(f'   <asset-clip ref="{asset(hudp, seconds=end / FPS)}" lane="{hud_lane}" offset="0s" start="0s" duration="{rt(end, FPS)}" name="HUD">{tf}</asset-clip>')
     # ---------------------------------------------------------------- audio
     nl = nmus = nsfx = 0
     if rendered:

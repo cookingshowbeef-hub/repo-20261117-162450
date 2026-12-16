@@ -21,26 +21,31 @@ const Head = ({S, title, at}) => title ? (
     <Line S={S} at={at + 0.15} w={160} style={{marginTop: S.space.gap * 0.6}} />
   </div>) : null;
 
-const Standard = ({S, dur, at, title, items = [], marker}) => {
+const Standard = ({S, dur, at, title, items, steps, marker, v3, side}) => {
   const t = useT(), a = at[0] ?? 0, M = S.space;
-  const act = activeIdx(t, at, items.length, a);
+  const rows = (Array.isArray(items) && items.length) ? items : (Array.isArray(steps) ? steps : []);
+  const isPartial = v3?.presentation_mode === 'partial' || side === 'left';
+  const boxW = isPartial ? 540 : 980;
+  const maxTxtW = isPartial ? 430 : 860;
+  const numW = isPartial ? 68 : 90;
+  const act = activeIdx(t, at, rows.length, a);
   return (
     <Env S={S} dur={dur}>
-      <Backdrop S={S} side="left" box={{x: M.margin_x - M.pad, y: H * 0.2, w: 1000, h: H * 0.62}} />
+      <Backdrop S={S} side="left" box={{x: M.margin_x - M.pad, y: H * 0.2, w: boxW + 20, h: H * 0.62}} />
       <Head S={S} title={title} at={a} />
-      <div style={{position: 'absolute', left: M.margin_x, top: H * 0.26, width: 980}}>
-        {items.map((it, i) => (
+      <div style={{position: 'absolute', left: M.margin_x, top: H * 0.26, width: boxW}}>
+        {rows.map((it, i) => (
           <div key={i} style={{display: 'flex', alignItems: 'baseline', gap: M.gap, marginBottom: M.gap,
             opacity: i < act ? 1 - (1 - S.opacity.dim_item) * k(t, beat(at, i + 1, a), beat(at, i + 1, a) + 0.4) : 1}}>
             {marker === 'check'   /* a drawn tick: display fonts rarely have the check glyph */
-              ? <svg width={90} height={S.px('head') * 0.6} viewBox="0 0 90 56" style={{flex: 'none', alignSelf: 'center'}}>
+              ? <svg width={numW} height={S.px('head') * 0.6} viewBox="0 0 90 56" style={{flex: 'none', alignSelf: 'center'}}>
                   <path d="M10 30 L32 50 L78 6" fill="none" stroke={S.pal.accent_text} strokeWidth={S.stroke.bold * 1.6} strokeLinecap="round" strokeLinejoin="round"
                     strokeDasharray="110" strokeDashoffset={110 * (1 - k(t, beat(at, i, a), beat(at, i, a) + 0.5, 0, 1, S.ease.out))} /></svg>
-              : <Txt S={S} r="number" at={beat(at, i, a)} style={{fontSize: S.px('head') * 0.7, minWidth: 90, color: S.pal.accent_text}}>{String(i + 1).padStart(2, '0')}</Txt>}
+              : <Txt S={S} r="number" at={beat(at, i, a)} style={{fontSize: S.px('head') * (isPartial ? 0.58 : 0.7), minWidth: numW, color: S.pal.accent_text}}>{String(i + 1).padStart(2, '0')}</Txt>}
             {Array.isArray(it)
               ? <div><Txt S={S} r="label" at={beat(at, i, a) + 0.05} color={S.pal.accent_text}>{it[0]}</Txt>
-                  <Txt S={S} r="sub" at={beat(at, i, a) + 0.2} maxWidth={860} maxLines={2} style={{marginTop: 6}}>{it[1]}</Txt></div>
-              : <Txt S={S} r="body" at={beat(at, i, a) + 0.1} maxWidth={860} maxLines={2}>{it}</Txt>}
+                  <Txt S={S} r="sub" at={beat(at, i, a) + 0.2} maxWidth={maxTxtW} maxLines={2} style={{marginTop: 6}}>{it[1]}</Txt></div>
+              : <Txt S={S} r="body" at={beat(at, i, a) + 0.1} maxWidth={maxTxtW} maxLines={isPartial ? 3 : 2}>{it}</Txt>}
           </div>))}
       </div>
     </Env>

@@ -1,4 +1,4 @@
-"""Overnight run: take films from a queue, one after another, through stages 1-3, each stage a separate `claude -p` session.
+"""Overnight run: take films from a queue, one after another, through stages 1 -> 2 -> 3a -> 3b, each stage a separate `claude -p` session.
 
   python tools/overnight.py                 run the queue (default: <documentary>/08. Chạy đêm - Overnight/queue.json)
   python tools/overnight.py <queue.json>    run another queue
@@ -6,13 +6,13 @@
 
 Fill queue.json before bed (a first run with no queue writes a template there). Every decision goes in the queue, so nothing has
 to be asked at night: `claude -p` cannot stop to ask anyway. Per film, per stage:
-  - stage 1 of a new film: `doc.py new` (folder, title, --script, --style) first, then the stage session;
+  - stage 1 of a new film: `doc.py new --intake` first, then the stage session;
   - the session follows the doc-pipeline skill for that one stage and ends with STAGE_DONE or STAGE_BLOCKED: <why>;
   - done = STAGE_DONE and the stage's output files written during this run; blocked or missing outputs -> the film stops there,
     the next film starts;
   - usage limit -> wait until it resets (from the message, else 30 min) and resume the same session; API hiccup -> wait 5 min, resume.
-Model per stage (saves usage: Sonnet costs ~2.5x less than Opus): stage 1 writes and fact-checks -> opus; stages 2-3 mostly run
-engine commands -> sonnet. "model" in the queue: one name for every stage, or {"1": ..., "2": ..., "3": ...}; missing -> STAGE_MODEL.
+Model per stage (saves usage: Sonnet costs ~2.5x less than Opus): stages 1 and 3a (graphics directing, parallel subagent coding & visual QA) -> opus;
+stages 2 and 3b mostly run engine commands -> sonnet. "model" in the queue: one name for every stage, or {"1": ..., "2": ..., "3a": ..., "3b": ...}; missing -> STAGE_MODEL.
 Progress is kept in state.json beside the queue, so running the script again skips stages already done.
 The machine is kept awake while it runs (SetThreadExecutionState, no change to Windows power settings).
 Morning: overnight_report.md beside the queue (per film: stage reached, time, "## Chờ người dùng" from its HANDOVER.md);
@@ -25,9 +25,19 @@ sys.path.insert(0, ENGINE)
 from docpipe.ctx import PROJECTS, DOC_ROOT, setting  # noqa: E402
 
 QUEUE_DIR = setting("DOCPIPE_OVERNIGHT") or os.path.join(DOC_ROOT, "08. Chạy đêm - Overnight")
-STAGES = {1: "Kịch bản + giọng", 2: "Hình", 3: "Dựng"}
-STAGE_MODEL = {1: "claude-opus-5-5", 2: "claude-sonnet-5-5", 3: "claude-sonnet-5-5"}  # full ids: the CLI aliases opus/sonnet still mean the 5.0 models   # stage 1 writes/fact-checks; 2-3 mostly run doc.py
-OUTPUTS = {1: ["01_Voice/narration.json", "05_Renders/timeline.json"], 2: ["02_B-Roll/candidates/picks.json"]}
+STAGES = {"1": "Kịch bản + giọng", "2": "Hình", "3a": "Đồ họa", "3b": "Dựng", "3": "Dựng (gộp)"}
+STAGE_MODEL = {
+    "1": "claude-opus-5-5",
+    "2": "claude-sonnet-5-5",
+    "3a": "claude-opus-5-5",
+    "3b": "claude-sonnet-5-5",
+    "3": "claude-sonnet-5-5",
+}  # full ids: CLI aliases opus/sonnet still point to 5.0
+OUTPUTS = {
+    "1": ["01_Voice/narration.json", "05_Renders/timeline.json"],
+    "2": ["02_B-Roll/candidates/picks.json"],
+    "3a": ["05_Renders/overlays.json", "06_Graphics/render/ov/*.mov"],
+}
 ALLOWED = ["Bash", "PowerShell", "Read", "Write", "Edit", "MultiEdit", "Glob", "Grep", "Agent", "Task", "Skill",
            "WebSearch", "WebFetch", "TodoWrite", "NotebookEdit"]
 LIMIT = re.compile(r"usage limit|limit reached|hit your limit|reached your limit|out of (extra )?usage", re.I)
@@ -41,8 +51,8 @@ TEMPLATE = {
              "Phim đã có: project (số hoặc tên thư mục) + stages (ví dụ [2, 3]). note: lời dặn thêm cho Claude. "
              "model: một tên cho mọi chặng (claude-opus-5-5 / claude-sonnet-5-5 / claude-haiku-5-5) hoặc theo chặng {\"1\": ..., \"2\": ..., \"3\": ...}. "
              "Chạy: python tools/overnight.py --dry-run, rồi python tools/overnight.py",
-    "defaults": {"style": None, "paid_stock": False, "stages": [1, 2, 3],
-                 "model": {"1": "claude-opus-5-5", "2": "claude-sonnet-5-5", "3": "claude-sonnet-5-5"}, "stage_timeout_h": 4, "use_mcp": False},
+    "defaults": {"style": None, "paid_stock": False, "stages": ["1", "2", "3a", "3b"],
+                 "model": {"1": "claude-opus-5-5", "2": "claude-sonnet-5-5", "3a": "claude-opus-5-5", "3b": "claude-sonnet-5-5"}, "stage_timeout_h": 4, "use_mcp": False},
     "films": [
         {"intake": os.path.join(QUEUE_DIR, "phieu", "ten_phim.json")},
         {"script": os.path.join(DOC_ROOT, "ten_kich_ban.txt"), "title": "", "voice": "", "speed": None, "language": "", "note": ""},
@@ -70,7 +80,7 @@ def keep_awake(on):
 
 
 def load_json(path, default):
-    return json.load(open(path, encoding="utf-8")) if os.path.exists(path) else default
+    return json.load(open(path, encoding="utf-8-sig")) if os.path.exists(path) else default
 
 
 def save_json(path, data):
@@ -100,15 +110,28 @@ def find_project(name):
 
 
 def outputs(project, stage):
+    stage = str(stage).lower()
     if stage in OUTPUTS:
         return OUTPUTS[stage]
     cfg = load_json(os.path.join(project, "04_Scripts_Code", "film.json"), {})
     # the engine never replaces a timeline: a rebuild writes timeline_v2.xml etc., so any version counts
-    return ["05_Renders/premiere/timeline*.xml"] if cfg.get("editor") == "premiere" else ["05_Renders/review/timeline*.fcpxml"]
+    return ["05_Renders/premiere/timeline*.xml"] if cfg.get("editor", "premiere") == "premiere" else ["05_Renders/review/timeline*.fcpxml"]
 
 
 def fresh_outputs(project, stage, since):
     """the stage's output files that are missing or older than `since` (empty list = all written in this run)."""
+    stage = str(stage).lower()
+    if stage == "3a":
+        ov_p = os.path.join(project, "05_Renders", "overlays.json")
+        if not os.path.isfile(ov_p) or os.path.getmtime(ov_p) < since - 60:
+            return ["05_Renders/overlays.json"]
+        ovs = load_json(ov_p, []) or []
+        ov_dir = os.path.join(project, "06_Graphics", "render", "ov")
+        miss_ids = [
+            o["id"] for o in ovs if o.get("id")
+            and not glob.glob(os.path.join(glob.escape(ov_dir), f"{o['id']}_*.mov"))
+        ]
+        return [f"06_Graphics/render/ov/{gid}_*.mov" for gid in miss_ids]
     bad = []
     for rel in outputs(project, stage):
         hits = glob.glob(os.path.join(glob.escape(project), *rel.split("/")))
@@ -171,7 +194,7 @@ def films(queue):
         card, err = {}, ""
         if f.get("intake"):
             try:
-                card = json.load(open(f["intake"], encoding="utf-8"))
+                card = json.load(open(f["intake"], encoding="utf-8-sig"))
             except (OSError, ValueError) as e:
                 err = f"intake {f['intake']!r}: {type(e).__name__}"
         f = {**{k: v for k, v in card.items() if k != "voice"},
@@ -182,7 +205,7 @@ def films(queue):
                     project=str(f.get("project") or ""), style=g("style"), language=g("language"),
                     voice=g("voice"), speed=g("speed"), music_budget=g("music_budget"), narration=g("narration", "keep"),
                     visual_notes=g("visual_notes"), gfx_styles=g("gfx_styles"), art_direction=f.get("art_direction"), film_direction=f.get("film_direction"), paid_stock=bool(g("paid_stock", False)),
-                    stages=[int(s) for s in g("stages", [1, 2, 3])], model=g("model"),
+                    stages=[str(s).strip().lower() for s in g("stages", ["1", "2", "3a", "3b"])], model=g("model"),
                     timeout=float(g("stage_timeout_h", 4)) * 3600, use_mcp=bool(g("use_mcp", False)),
                     note=f.get("note") or "", intake=f.get("intake") or "", error=err)
         # state key: the same script may be queued twice (another language or title), so those are part of it
@@ -202,10 +225,10 @@ def check(film):
             p.append(f"script {film['script']!r}: không có file")
         if film["title"] == "FILM TITLE":
             p.append("title: còn chữ mẫu FILM TITLE (bỏ trống để engine lấy dòng đầu kịch bản)")
-        if 1 not in film["stages"]:
+        if "1" not in film["stages"]:
             p.append("phim mới phải có chặng 1 trong stages")
     if [s for s in film["stages"] if s not in STAGES]:
-        p.append(f"stages {film['stages']}: chỉ chạy được 1, 2, 3 (chặng 4 cần người dùng xem phim)")
+        p.append(f"stages {film['stages']}: chỉ chạy được 1, 2, 3a, 3b (hoặc 3 cho phim cũ; chặng 4 cần người dùng xem phim)")
     if not shutil.which("claude"):
         p.append("không thấy lệnh claude (Claude Code CLI) trong PATH")
     return p
@@ -229,15 +252,18 @@ def brief(film, project, stage):
         f"Làm CHẶNG {stage} ({STAGES[stage]}) theo bảng \"Một chặng = một session\" trong skill, rồi dừng; không làm chặng sau.",
         "Chỉ đọc 05_Renders/HANDOVER.md (nếu có) và các file ở cột \"Đọc\" của chặng này.",
     ]
-    if stage == 1 and not film["project"]:
+    stage = str(stage).lower()
+    if stage == "1" and not film["project"]:
         lines += [f"Dự án vừa được tạo bằng `doc.py new --intake` từ kịch bản: {film['script']}",
                   "Quyết định của người dùng (ngôn ngữ, giọng, Film Direction, lời dẫn giữ nguyên hay sửa nhẹ, chỉ dẫn hình, stock, ngân sách nhạc) "
                   "đã ghi trong 04_Scripts_Code/PHIEU_PHIM.md và 05_Renders/HANDOVER.md; làm đúng theo đó, không đổi.",
                   "Film Direction: nếu 04_Scripts_Code/style.json còn trống (doc.py <prj> style báo FILM_DIRECTION_INCOMPLETE), viết nó từ kịch bản "
                   "trước voice/timeline (docs/NHAN_KICH_BAN.md), rồi doc.py <prj> style lock --note \"overnight: Claude tự chốt, người dùng xem lại\"; "
                   "ghi vào mục Chờ người dùng để người dùng duyệt."]
-    elif film["project"] or stage > 1:
+    elif film["project"] or stage != "1":
         lines.append("Phong cách phim (Film Direction hoặc preset) và Art Direction: đọc bằng doc.py <prj> style; giữ phong cách tổng thể, chỉ thích nghi theo từng chương trong notes.chapters (nếu có).")
+    if stage == "3a":
+        lines.append("Chặng 3a tự hành (v4.5 — không gọi Antigravity/bridge, không dừng chờ người dùng): chốt Art Direction (`style lock gfx`), đạo diễn `overlay_spec.py` + `04_Scripts_Code/heroes/Gnn.md`, chạy `overlays`, dùng `gfxpack --workers 4` giao 3–4 subagent (`Agent`) code `src/custom/<GID>_<kind>.jsx` song song (0 Chrome trong subagent), chạy 1 lệnh `checkgfx` + `reviewpack` (+ `runjob --draft` cho cảnh chuyển động nhiều beat), tự mở xem `reviewpack/board_*.jpg` trên B-roll thật để chấm khắt khe 10 mục Design QA (sửa tới khi đạt), ghi gộp `job ... --design-qa PASS --checks all=pass`, rồi chạy `runjob` xuất đủ toàn bộ `.mov` trước khi báo STAGE_DONE.")
     if film["note"]:
         lines.append(f"Lời dặn của người dùng: {film['note']}")
     lines += ["",
@@ -250,10 +276,11 @@ def brief(film, project, stage):
 
 
 def model_for(film, stage):
+    s = str(stage).lower()
     m = film["model"]
     if isinstance(m, dict):
-        m = m.get(str(stage)) or m.get(stage)
-    return m or STAGE_MODEL[stage]
+        m = m.get(s) or (m.get(int(s)) if s.isdigit() else None)
+    return m or STAGE_MODEL[s]
 
 
 def claude(film, project, stage, prompt, sid, resume, logfile):

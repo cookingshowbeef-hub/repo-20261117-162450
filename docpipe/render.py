@@ -124,7 +124,8 @@ class Renderer:
         kind, ref = s["src"].split(":", 1)
         imread = lambda p: cv2.imdecode(np.fromfile(p, np.uint8), cv2.IMREAD_COLOR)
         if kind == "plate":
-            f = np.empty((self.H, self.W, 3), np.uint8); f[:] = [int(ref[4:6], 16), int(ref[2:4], 16), int(ref[0:2], 16)]
+            hx = ref.lstrip("#")
+            f = np.empty((self.H, self.W, 3), np.uint8); f[:] = [int(hx[4:6], 16), int(hx[2:4], 16), int(hx[0:2], 16)]
             return (f for _ in range(n))
         if kind == "photo":
             return self.photo(imread(self.P.p("03_Images", "commons", self.MAN[self.IDX[ref]]["file"])), n, k, s["treatment"], s.get("focus"))

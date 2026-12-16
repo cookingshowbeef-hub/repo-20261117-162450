@@ -2,36 +2,28 @@
 
 Áp dụng cho phim mới có `06_Graphics/remotion/src/lib/resolve.js` (template V3). Phim cũ giữ nguyên cách cũ.
 
-## 0. Ai làm gì (người dùng chốt 09/12/2026)
+## 0. Ai làm gì (v4.5 — người dùng chốt 16/12/2026)
 
-**Antigravity làm đồ họa, Claude (Opus) duyệt.** Người vẽ không tự duyệt. Lý do: ở phim 22 Panama, session Sonnet tự vẽ và tự chấm design QA PASS, kết quả là 34 cảnh explainer phẳng phủ kín khung. Mẫu T010 do Antigravity code theo brief của Claude, qua 3 vòng duyệt, thì đạt.
+**Mặc định: Claude (Opus) ở chặng 3a tự đạo diễn, chia subagent code song song, tự duyệt trên B-roll thật và render trọn bộ `.mov` thông suốt.** Không cần chờ mở cửa sổ Antigravity và không dừng giữa chặng 3a chờ người dùng duyệt Vòng 1 (mở khóa cả `chain` lẫn `overnight.py` chạy thẳng `1 → 2 → 3a → 3b`).
 
-| Ai | Làm |
+Để giữ chất lượng chuẩn T010 / phim 24 và **không bao giờ lặp lại lỗi phim 22 Panama** (1 session Sonnet vừa vẽ vừa tự chấm đại 34 cảnh explainer phẳng), chặng 3a tách rõ vai trò ngay trong phiên Claude:
+
+| Vai trò trong Chặng 3a | Làm |
 |---|---|
-| Claude (Opus, chặng 3a) | Chốt Art Direction theo footage (`style lock gfx`, tự đồng bộ `src/style.json`); **đạo diễn đồ họa** (mục 2: footage trước, visual beat, cách trình bày, brief trong `overlay_spec.py`, hero spec mục 4); dùng `doc.py <prj> gfxbrief` kiểm brief + cảnh B-roll V1 nằm dưới; viết [LỆNH] bridge (đọc bridge bằng `_bridge/scripts/read_bridge.ps1 -Last 2`); duyệt hình qua `doc.py <prj> reviewpack` (bảng `1568px` ghép sẵn trên B-roll thật + tiền kiểm DOM/số liệu); viết [REVIEW]; ghi gộp `job G01,G02,... --design-qa PASS --checks all=pass,...` với tư cách người duyệt |
-| Antigravity | Khi làm ≥ 3 graphic: chạy `doc.py <prj> gfxpack <id...> [--workers 4]` chia thành các file độc lập `src/custom/<GID>_<kind>.jsx` (`export const EXTRA = {...}`) và mở 3–4 subagent code JSX song song (subagent không sửa `src/custom/index.js` và không gọi Chrome/Webpack); gom kiểm cả lô trong **1 lệnh** `doc.py <prj> checkgfx <id1,id2,...>` (tự đồng bộ `custom/index.js` + bundle cache + 1 Chrome session + styleframe + ghép trên B-roll thật); xuất `doc.py <prj> reviewpack <id...>` trước khi trả lượt; khi design QA PASS thì batch `doc.py <prj> runjob <id...>` |
-| Người dùng | Duyệt bằng mắt vòng 1 (mẫu chính). Đây là điểm dừng duy nhất của chặng 3a trong chuỗi tự động |
+| **Claude Opus (phiên chính — Graphics Director & Visual Reviewer)** | Chốt Art Direction theo footage (`style lock gfx`, tự đồng bộ `src/style.json`); **đạo diễn đồ họa cả phim** (mục 2: footage trước, visual beat, cách trình bày, brief trong `overlay_spec.py`, storyboard `04_Scripts_Code/heroes/Gnn.md`); chạy `overlays` và kiểm bằng `doc.py <prj> gfxbrief`; chia lô `doc.py <prj> gfxpack --workers 4` cho 3–4 subagent code JSX; gom kiểm bằng **1 lệnh** `doc.py <prj> checkgfx <ids>` + `reviewpack` (+ `runjob <id> --draft` cho cảnh chuyển động nhiều beat); **mở xem trực tiếp các bảng `reviewpack/board_*.jpg` trên B-roll thật**, chấm khắt khe 10 mục Design QA (mục 8), bắt sửa tới khi đạt rồi mới ghi gộp `job G01,G02,... --design-qa PASS --checks all=pass --note "..."`, kiểm `lint`, và chạy `doc.py <prj> runjob <ids>` xuất đủ toàn bộ `.mov` |
+| **Subagent của Claude (`Agent` tool, 3–4 luồng song song)** | Mỗi subagent nhận đúng 1 file `06_Graphics/jobs/_packs/shard_NN_*.md`, chỉ viết file riêng `src/custom/<GID>_<kind>.jsx` (`export const EXTRA = {...}`), **không sửa `src/custom/index.js`**, **không gọi Chrome/Webpack/Remotion** (0 MB RAM Chrome), và không tự chấm Design QA |
+| **Người dùng** | Không phải duyệt cắt ngang ở giữa chặng 3a; xem và tinh chỉnh tổng thể một lần trên timeline Premiere (`timeline.xml`) sau chặng 3b |
 
-**Hai vòng:**
-1. **Vòng 1:** 5–8 mẫu đại diện cho các loại đồ họa dùng nhiều nhất, cộng title, chapter và lower third. Mỗi mẫu có style frame, ảnh ghép trên footage thật và sheet 6 khung. Claude duyệt trước, rồi người dùng duyệt.
-2. **Vòng 2:** phần còn lại theo cùng chuẩn, rồi `doc.py <prj> gfx` render MOV production. Claude kiểm theo mẫu (mỗi loại một graphic và mọi graphic có số liệu hoặc địa danh), rồi ghi design QA.
+**Quy trình thực thi chuẩn trong Chặng 3a (tự hành 100%):**
+1. **Đạo diễn & Chia gói:** Viết `overlay_spec.py` + `04_Scripts_Code/heroes/Gnn.md` → `python doc.py <prj> overlays` → `python doc.py <prj> gfxbrief` kiểm tra B-roll V1 nằm dưới và số liệu đối chiếu `FACT_CHECK.md`. Nếu có ≥ 2 custom graphic, chạy `python doc.py <prj> gfxpack --workers 4` (tự gom các graphic cùng `kind` vào chung 1 shard và nhúng sẵn brief + `heroes/<id>.md`).
+2. **Code JSX song song:** Mở 3–4 `Agent` subagent trong cùng một lượt, mỗi con code đúng các file `.jsx` của shard mình (nếu graphic gắn footage chuyển động thì trích 2–3 khung ffmpeg ra xem tọa độ thật trước khi đặt nút/vùng; nếu bản đồ/địa cầu thì chiếu từ dữ liệu thật Natural Earth / DEM / ảnh vệ tinh, không vẽ tay bờ biển).
+3. **Kiểm định gộp & Duyệt bằng mắt thật (không duyệt hình thức):**
+   - Chạy **một lệnh** `python doc.py <prj> checkgfx <tất_cả_ids>` → sửa ngay mọi lỗi probe (`TEXT_CLIPPED`, `SAFE_AREA`, `FONT_MISSING`, `FIT_OVERFLOW`, `MISSING_ASSET`) hoặc `CHECK_NUMBERS`.
+   - Với các cảnh cơ chế chuyển động phức tạp nhiều beat: chạy `python doc.py <prj> runjob <ids> --draft` để kiểm chuyển động.
+   - Chạy `python doc.py <prj> reviewpack` và **mở đọc toàn bộ các bảng `board_*.jpg` (1568px ghép trên B-roll thật)**: kiểm tra không che chủ thể, dấu tiếng Việt không cắt, độ hở nền hợp lý, đúng 10 tiêu chí mục 8 và xem tổng thể cả phim (mục 3.3). Mẫu nào phẳng hoặc lỗi bố cục phải sửa `.jsx` rồi `checkgfx` + `reviewpack` lại.
+4. **Chốt QA & Xuất MOV Production:** Ghi `python doc.py <prj> job <ids> --design-qa PASS --checks all=pass --note "..."`, rồi chạy batch `python doc.py <prj> runjob <all_ids>` (dùng chung persistent bundle cache) xuất đủ 100% `.mov` vào `06_Graphics/render/ov/` trước khi ghi `HANDOVER.md` kết thúc chặng 3a.
 
-**Mỗi [LỆNH] đồ họa phải có** (mẫu: `_bridge/entries/T010_lenh.md`, `T013_lenh.md`):
-- Bối cảnh phim, Art Direction đã khoá (palette, font theo vai trò). Token cản thiết kế thì Antigravity đề xuất, Claude khoá lại bằng `--note`.
-- Chuẩn tham chiếu bằng hình (mẫu đã duyệt như `_bridge/tests/T010/out/`), kèm lỗi cần tránh nếu có.
-- Từng graphic: trỏ tới `06_Graphics/jobs/JOB_<id>.json` (mục `directing`: người xem cần thấy gì, quan hệ với footage, cách trình bày, beat theo chữ; mục `narration`, `cues`), không chép lại. Trong [LỆNH] chỉ thêm điều manifest không có: plate **Location Verified** đã được Claude xem khung, điểm bám/che khuất trong cảnh, dữ liệu thật dùng được (DEM/OSM/S2 qua `tools/geo_assets.py`, ảnh Commons [LV]). Không giao việc chỉ bằng tên kind, chữ và thời lượng. Antigravity không phải đọc lại toàn bộ dự án.
-- Số liệu chỉ lấy từ lời dẫn và `FACT_CHECK.md`. Ghi rõ những gì không được hàm ý.
-- Nơi được ghi: kind mới (`<phim>2_*`) khi làm lại, không sửa kind mà timeline cũ đang dùng. Render thử vào `_bridge/tests/T0nn/out/` qua `DOC_OUT` / `OV_OUT`.
-- Đầu ra và 5 câu tự đánh giá như T008. Danh sách không được làm.
-
-**Claude duyệt thật, không duyệt hình thức:**
-- mở khung hình và ảnh ghép;
-- so với mẫu chuẩn;
-- trả lời 10 mục Design QA (mục 8), trên ảnh ghép có footage **chuyển động** nếu graphic nằm trên cảnh quay;
-- kiểm số liệu và địa danh;
-- xem cả phim một lượt (mục 3.3): từng cái đạt chưa chắc cả phim đạt.
-
-FAIL thì [REVIEW] ghi rõ việc cần sửa cho từng graphic. Tối giản có chủ đích thì được ở mọi cấp (mục 2.4); tối giản vì thiếu thiết kế thì FAIL.
+> **Chế độ tùy chọn qua Bridge Antigravity (`bridge/`, `AGENT_BRIDGE.md`):** Khi người dùng yêu cầu rõ muốn giao Antigravity làm đồ họa để tiết kiệm thêm quota Claude, phiên Opus chặng 3a chuyển sang viết `[LỆNH]` vào `AGENT_BRIDGE.md` (trỏ tới `JOB_<id>.json` mục `directing` + `heroes/Gnn.md`, đọc bridge bằng `_bridge/scripts/read_bridge.ps1 -Last 2`, đánh thức bằng `wake_antigravity.ps1 -Once -Force`) và duyệt bảng `reviewpack` do Antigravity trả về.
 
 ## 1. Ba nhóm, ba mức sản xuất
 
