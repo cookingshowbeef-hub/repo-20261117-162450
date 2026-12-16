@@ -21,4 +21,5 @@
 - [V3 Native routing](v3-default-routing.md) — new films: V3 families/custom only, no legacy, role fonts, fingerprinted design QA
 - [Antigravity bridge](antigravity-bridge.md) — optional two-agent bridge in documentary (AGENT_BRIDGE.md, _bridge\); used only when user asks for Antigravity
 - [Autonomous Stage 3a graphics (v4.5)](antigravity-draws-claude-reviews.md) — 16/12 v4.5: Claude Opus runs 3a end-to-end (gfxpack subagents -> checkgfx -> visual QA on reviewpack -> runjob MOVs, unlocks 1->2->3a->3b overnight)
+- [NAS-first B-roll & missing report](nas-first-broll.md) — 16/12 v4.5: user sends NAS folder(s); Stage 2 runs `nas scan` -> Sonnet `pick lk:*` -> `nas gaps --handover` (`02_B-Roll/MISSING_NAS_BROLL.md` for user download; overnight fills gaps temporarily with Pexels/Pixabay)
 - [Covered footage rule](covered-footage-rule.md) — 10/12: engine drops footage under opaque graphics (alpha scan), no cuts at graphic in/out; long opaque = review prompt, not quota

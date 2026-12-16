@@ -368,7 +368,7 @@ def card(path):
     c = dict(script=a["script"], language=lang, title=a.get("title", ""), folder=folder_name(a.get("title", "Film"), a.get("minutes")),
              voice=dict(id=sug[0]["id"], speed=sug[0]["speed"], name=sug[0]["name"]) if sug else None,
              film_direction=empty_fd(), art_direction=empty_ad(), gfx_styles=[], narration="keep", visual_notes=bool(a.get("visual_notes")),
-             paid_stock=False, music_budget=None, run="now", note="", confirmed=False)
+             nas_folders=[], paid_stock=False, music_budget=None, run="now", note="", confirmed=False)
     return c, a, sug
 
 
@@ -388,6 +388,7 @@ def show(c, a, sug):
             ("Tham khảo đồ họa", ", ".join(c.get("gfx_styles") or []) or "Claude chọn 0–3, chỉ mẫu thật sự hợp (ứng viên bên dưới)"),
             ("Lời dẫn", "giữ nguyên chữ, chỉ tách câu (keep)"),
             ("Chỉ dẫn hình", f"{a.get('visual_notes', 0)} khối [..] → gợi ý chọn b-roll, không đọc thành lời" if a.get("visual_notes") else "không có"),
+            ("Thư mục NAS B-Roll", ", ".join(c.get("nas_folders") or []) or "người dùng tự gửi đường dẫn folder (nếu có)"),
             ("Stock trả phí", "không"), ("Ngân sách nhạc AI33", "theo Film Direction (rules.suno_cues)"), ("Cách chạy", "ngay, từng chặng")]
     for k, v in rows:
         print(f"  {k:20} {v}")
@@ -665,6 +666,9 @@ def apply(root, c):
     cfg = json.load(open(fp, encoding="utf-8"))
     v = dict(id=c["voice"]["id"], speed=float(c["voice"].get("speed") or 0.95), language=c["language"], file_words=3)
     cfg["voice"] = v
+    raw_nas = c.get("nas_folders")
+    nas_list = [str(p).strip().strip('"').strip("'") for p in (raw_nas if isinstance(raw_nas, list) else re.split(r"[;\r\n]+", str(raw_nas or ""))) if str(p).strip()]
+    cfg["nas_folders"] = nas_list
     if c.get("music_budget"):
         cfg["budget"] = {"ai33_credits": int(c["music_budget"])}
     json.dump(cfg, open(fp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
@@ -684,6 +688,7 @@ def apply(root, c):
            art + "\n  - Tách khỏi Film Direction: palette, design token, font của đồ họa do Art Direction quyết định. Phim mới chỉ dùng V3, không legacy.",
            f"- Tham khảo đồ họa: {', '.join(c.get('gfx_styles') or []) or 'router tự chọn'} (skill doc-gfx-styles)",
            f"- Chỉ dẫn hình trong kịch bản: {'dùng làm gợi ý b-roll' if c.get('visual_notes') else 'không dùng'}",
+           f"- Thư mục nguồn NAS B-Roll: {', '.join(f'`{p}`' for p in nas_list) if nas_list else 'chưa gửi folder NAS riêng (nếu người dùng gửi bổ sung ở chặng 2 thì quét bằng `doc.py <prj> nas scan`)'}",
            f"- Stock trả phí: {'có' if c.get('paid_stock') else 'không'}; ngân sách nhạc AI33: {c.get('music_budget') or 'theo Film Direction (rules.suno_cues)'}",
            f"- Cách chạy: {run_txt.get(c.get('run'), c.get('run'))}"] + ([f"- Lời dặn: {c['note']}"] if c.get("note") else [])
     open(os.path.join(code, "PHIEU_PHIM.md"), "w", encoding="utf-8").write(

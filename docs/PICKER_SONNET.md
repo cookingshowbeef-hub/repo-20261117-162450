@@ -3,7 +3,8 @@
 Phiên chính không mở bảng ảnh. Mỗi agent nhận **2–3 bộ b-roll** (khoảng 30–45 từ khóa; mỗi agent tốn một khoản cố định khoảng 60–80k token Sonnet nên gộp bộ thì rẻ hơn) hoặc một nhóm chủ đề ảnh Commons. Agent chạy với `model: "sonnet"`, `subagent_type: "general-purpose"`. Agent xem ảnh, chạy `pick`, ghi danh sách ảnh dùng được, rồi trả về **tối đa 10 dòng**. Ảnh không bao giờ vào hội thoại chính.
 
 Chuẩn bị trước khi giao:
-- `python doc.py <prj> search <set>` rồi `python tools/mini_sheets.py "<dự án>" <set> 4` để có `02_B-Roll/candidates/<set>/mini_N.jpg`.
+- **Nếu dự án có `nas_folders` (bước đầu tiên bắt buộc của Chặng 2):** chạy `python doc.py <prj> nas scan` để sinh `02_B-Roll/local/clips.tsv` và các bảng `02_B-Roll/local/sheets/<group>_mini_N.jpg` (`lk:<id>`). Giao agent Sonnet duyệt kho NAS trước, xong chạy `python doc.py <prj> nas gaps --handover` để lập danh sách cảnh còn thiếu (`02_B-Roll/MISSING_NAS_BROLL.md`) cho người dùng tải bổ sung.
+- **Khi tìm trên Pexels/Pixabay (không có NAS, người dùng yêu cầu bù stock, hoặc chạy đêm `overnight.py` lấp tạm):** `python doc.py <prj> search <set>` rồi `python tools/mini_sheets.py "<dự án>" <set> 4` để có `02_B-Roll/candidates/<set>/mini_N.jpg`.
 - `python doc.py <prj> commons` để có `03_Images/commons/sheets/<topic>.jpg`.
 - Có thể giao nhiều agent cùng lúc, mỗi agent một bộ; chúng chỉ ghi vào `picks.json` qua lệnh `pick`, mỗi lệnh ghi thêm, không xóa.
 
@@ -54,6 +55,28 @@ The film needs about one picture every 3.6 s, so most queries need 2-3 usable cl
 6. Write 02_B-Roll/candidates/<set>/picker_notes.md per set: one line per query (picked codes, ~ marks, or "none: <why>"), plus every rejection with its reason.
 7. Reply in at most 10 lines: per set the number of picks and of "~" picks, the queries left empty (list them), anything the director should look at.
    No image descriptions beyond that.
+```
+
+## Mẫu yêu cầu: b-roll từ thư mục NAS (`lk:*`)
+
+```
+You vet local/NAS footage for a Netflix-style documentary, "<FILM TITLE>", about <one-line subject>.
+Project: <full project path>
+Engine: D:\4. bot\documentary\06. Kịch bản & Công cụ Code - Scripts & Engine\03. Doc Pipeline - Quy trình Phim tài liệu
+NAS groups to inspect: <group1, group2, ...>
+Target sets/queries from media_spec.BROLL: <paste the sets & queries this agent should match>
+
+1. Read 02_B-Roll/local/clips.tsv (rows for your groups: code lk:<id>, subfolder, dur_s, res, original file name) and read every
+   02_B-Roll/local/sheets/<group>_mini_N.jpg with the Read tool.
+2. Pick every clean 16:9 clip that matches any subject/query of the film. Include relevant English query keywords in your 3-8 word
+   description so `doc.py <prj> nas gaps` accurately sees which queries are covered.
+3. Reject: watermarks/logos, wrong-country signs/flags, blurred/broken frames, close-up faces of children.
+4. Place rule (3 levels): subfolder name alone is NEVER evidence of location. Use --where "<Place>" ONLY when the file name AND visual
+   landmark/terrain confirm that exact place; otherwise leave default `generic` (add " ~" if unverified look-alike).
+5. Save picks via the engine:
+   cd "<engine>" && python doc.py "<project>" pick lk:grp_001="english description matching query" lk:grp_004="..."
+   cd "<engine>" && python doc.py "<project>" pick lk:grp_009="verified landmark description" --where "<Place>"
+6. Reply in at most 10 lines: picked count per group, which media_spec queries got 2+ clips, 1 clip, or 0 clips from NAS.
 ```
 
 ## Mẫu yêu cầu: ảnh Commons

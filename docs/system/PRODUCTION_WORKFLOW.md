@@ -39,8 +39,8 @@ flowchart LR
 | Mục | Nội dung |
 |---|---|
 | Đọc | HANDOVER, `media_spec.py`, `narration.json` (id + câu), `docs/PICKER_SONNET.md` |
-| Ra | `02_B-Roll/candidates/<set>/`, `picks.json`, `02_B-Roll/pexels|pixabay/*`, `03_Images/commons/*`, `sheets/usable.md` |
-| Lệnh | `search <set>` (nền), `tools/mini_sheets.py`, `commons`, `pick`, `fetch`, `freesound` |
+| Ra | `02_B-Roll/local/{index.json,clips.tsv,sheets/*}`, `02_B-Roll/MISSING_NAS_BROLL.md`, `02_B-Roll/candidates/<set>/`, `picks.json`, `02_B-Roll/pexels|pixabay/*`, `03_Images/commons/*`, `sheets/usable.md` |
+| Lệnh | **(1) Quét NAS trước:** `nas scan ["<folder>"...]` → agent Sonnet `pick lk:<id>="mô tả"` → `nas gaps --handover` (xuất `MISSING_NAS_BROLL.md` cho người dùng tải bổ sung); **(2) Stock miễn phí (chạy đêm lấp tạm / không dùng NAS / người dùng yêu cầu bù):** `search <set>` (nền), `tools/mini_sheets.py`, `commons`, `pick`, `fetch`, `freesound` |
 | AI | subagent Sonnet nhìn mini sheet (≤48 ô) và chọn; phiên chính không xem ảnh |
 | Dự phòng | thiếu b-roll → clip AI Muse qua REST API (`doc.py <prj> muse make`, dùng `HNMUSE_API_KEY` chạy được cả ban ngày lẫn chạy đêm, tối đa 6/phim, 16:9→1080p); thiếu key → `## Chờ người dùng` |
 | Xong khi | `picks.json` đủ hình cho mọi khối; `usable.md` |

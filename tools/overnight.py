@@ -204,7 +204,8 @@ def films(queue):
         film = dict(n=i, script=f.get("script") or "", title=f.get("title") or "", folder=f.get("folder") or "",
                     project=str(f.get("project") or ""), style=g("style"), language=g("language"),
                     voice=g("voice"), speed=g("speed"), music_budget=g("music_budget"), narration=g("narration", "keep"),
-                    visual_notes=g("visual_notes"), gfx_styles=g("gfx_styles"), art_direction=f.get("art_direction"), film_direction=f.get("film_direction"), paid_stock=bool(g("paid_stock", False)),
+                    visual_notes=g("visual_notes"), gfx_styles=g("gfx_styles"), art_direction=f.get("art_direction"), film_direction=f.get("film_direction"),
+                    nas_folders=g("nas_folders"), paid_stock=bool(g("paid_stock", False)),
                     stages=[str(s).strip().lower() for s in g("stages", ["1", "2", "3a", "3b"])], model=g("model"),
                     timeout=float(g("stage_timeout_h", 4)) * 3600, use_mcp=bool(g("use_mcp", False)),
                     note=f.get("note") or "", intake=f.get("intake") or "", error=err)
@@ -262,6 +263,8 @@ def brief(film, project, stage):
                   "ghi vào mục Chờ người dùng để người dùng duyệt."]
     elif film["project"] or stage != "1":
         lines.append("Phong cách phim (Film Direction hoặc preset) và Art Direction: đọc bằng doc.py <prj> style; giữ phong cách tổng thể, chỉ thích nghi theo từng chương trong notes.chapters (nếu có).")
+    if stage == "2":
+        lines.append("Chặng 2 ưu tiên nguồn NAS trước: viết media_spec.py trước, rồi nếu film.json có `nas_folders` thì chạy `doc.py <prj> nas scan`, giao agent Sonnet xem các bảng mini `02_B-Roll/local/sheets/*_mini_*.jpg` để lưu `pick lk:<id>=\"mô tả\"`, sau đó chạy `doc.py <prj> nas gaps --handover` để xuất `02_B-Roll/MISSING_NAS_BROLL.md` (và ghi vào mục Chờ người dùng để sáng người dùng tải bổ sung). Vì đây là lượt chạy đêm, sau khi lấy hết clip khớp trên NAS vẫn chạy tiếp `search` → `mini_sheets.py` → agent Sonnet `pick` → `fetch` trên Pexels/Pixabay (+ `commons` và `muse` nếu cần) để lấp tạm phần thiếu cho chuỗi 3a -> 3b không bị dừng.")
     if stage == "3a":
         lines.append("Chặng 3a tự hành (v4.5 — không gọi Antigravity/bridge, không dừng chờ người dùng): chốt Art Direction (`style lock gfx`), đạo diễn `overlay_spec.py` + `04_Scripts_Code/heroes/Gnn.md`, chạy `overlays`, dùng `gfxpack --workers 4` giao 3–4 subagent (`Agent`) code `src/custom/<GID>_<kind>.jsx` song song (0 Chrome trong subagent), chạy 1 lệnh `checkgfx` + `reviewpack` (+ `runjob --draft` cho cảnh chuyển động nhiều beat), tự mở xem `reviewpack/board_*.jpg` trên B-roll thật để chấm khắt khe 10 mục Design QA (sửa tới khi đạt), ghi gộp `job ... --design-qa PASS --checks all=pass`, rồi chạy `runjob` xuất đủ toàn bộ `.mov` trước khi báo STAGE_DONE.")
     if film["note"]:
@@ -426,6 +429,8 @@ def film_card(film):
         c["gfx_styles"] = film["gfx_styles"]
     if film.get("art_direction"):                      # the art direction Claude wrote in the queued card (docs/NHAN_KICH_BAN.md)
         c["art_direction"] = film["art_direction"]
+    if film.get("nas_folders"):
+        c["nas_folders"] = film["nas_folders"]
     if film["visual_notes"] is not None:
         c["visual_notes"] = bool(film["visual_notes"])
     return c

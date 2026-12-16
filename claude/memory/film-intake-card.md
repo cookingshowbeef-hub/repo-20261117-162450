@@ -21,7 +21,7 @@ When the user sends a script, do not create the project yet. Follow docs/NHAN_KI
 4. Show the card, the preview `phieu_art_direction.md` and the reference posters.
 5. Ask two rounds:
    - round 1: language, Film Direction (approve / edit / a preset), Art Direction (approve all, or let stage 3 choose; edits typed in Other), run mode;
-   - round 2: voice, title/folder, narration, cost.
+   - round 2: voice, title/folder + narration (keep/light), NAS B-Roll folder path (`nas_folders`, user pastes folder path in Other or chooses no NAS), cost.
 6. Run `doc.py new --intake`. It writes the art direction into `gfx_skills.json` with `"status": "proposal"`. Stage 3 checks it against the footage, records changes, gets the fonts and runs `doc.py <prj> fonts check` (0 errors), then sets `locked`.
 
 The lock covers identity (palette, fonts, the spirit of title / lower third / chapter, motion), not each graphic's layout. Primary and secondary skills set the direction but do not cap it: a graphic may load another skill (per_graphic). Title, lower third and chapter share the identity without repeating one composition. Long films need variety (data, maps, infographic, timeline, scientific visualization). The Sri Lanka direction approved on 09/12/2026 (docs/examples/ART_DIRECTION_SRI_LANKA.md) is an example only, never a preset.

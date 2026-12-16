@@ -91,7 +91,24 @@ python doc.py 12 script           # xuất kịch bản đọc được, có l�
 
 ## 3. Tìm tư liệu
 
-**Nguyên tắc chính: tìm hình theo nội dung câu nói, không chỉ theo tên địa danh.** Câu nhắc cái xe cút kít thì tìm "wheelbarrow". Câu nói nước sôi hắt lên hóa băng thì tìm "boiling water thrown in freezing air".
+**Nguyên tắc chính: ưu tiên quét thư mục NAS người dùng gửi trước, lập danh sách cảnh còn thiếu để người dùng tự tải bổ sung, và luôn tìm hình theo nội dung câu nói chứ không chỉ theo tên địa danh.** Câu nhắc cái xe cút kít thì tìm "wheelbarrow". Câu nói nước sôi hắt lên hóa băng thì tìm "boiling water thrown in freezing air".
+
+### Bước 3.0. Quét nguồn B-Roll trong NAS trước & xuất danh sách thiếu (người dùng chốt 16/12/2026)
+
+Người dùng tự gửi đường dẫn thư mục NAS (ở phiếu phim `nas_folders` hoặc gửi trực tiếp ở đầu Chặng 2). Ngay khi vào Chặng 2 (sau khi viết `media_spec.py` đầy đủ các bộ `BROLL` và `TOPICS` bám kịch bản), Claude làm bước này **trước tiên**:
+
+```
+python doc.py 12 nas scan "Z:\4K Piano\17. Iceland"     # quét đệ quy clip 16:9 >=720p, lưu vào film.json + 02_B-Roll/local/{index.json,clips.tsv,sheets/*_mini_N.jpg}
+python doc.py 12 pick lk:ella_001="nine arch bridge aerial" --where "Ella"   # agent Sonnet xem bảng mini NAS rồi lưu mã lk:*
+python doc.py 12 nas gaps --handover                     # đối chiếu media_spec.BROLL -> xuất 02_B-Roll/MISSING_NAS_BROLL.md + ghi mục ## Chờ người dùng
+```
+
+- **Giữ mã ổn định khi tải thêm:** Khi người dùng tải thêm video thả vào thư mục NAS rồi chạy lại `doc.py <prj> nas scan`, mọi mã `lk:*` cũ được giữ nguyên, chỉ đánh số nối tiếp cho các file mới.
+- **Xử lý phần nguồn còn thiếu sau `nas gaps --handover`:**
+  - **Ban ngày (`now` / `chain`):** Xuất ngay bảng **`02_B-Roll/MISSING_NAS_BROLL.md`** liệt kê từng chủ đề/cảnh NAS chưa có (`0` clip) hoặc còn mỏng (`1` clip) kèm từ khóa tìm kiếm để người dùng tự tải bổ sung (vẫn chạy `commons` lấy ảnh tư liệu). Mục `## Chờ người dùng` trong `HANDOVER.md` sẽ tạm dừng chuỗi `chain` sau Chặng 2 chờ người dùng tải thêm — trừ khi người dùng không gửi folder NAS hoặc yêu cầu rõ lấy Pexels/Pixabay lấp luôn.
+  - **Chạy đêm (`overnight.py`):** Vẫn quét và lấy tối đa clip khớp từ NAS + xuất `02_B-Roll/MISSING_NAS_BROLL.md` vào `overnight_report.md` để sáng người dùng tải bổ sung, **đồng thời tự động chạy tiếp Pexels/Pixabay (`search` → `pick` → `fetch`) lấp tạm các mục thiếu** để chuỗi chạy đêm `1 → 2 → 3a → 3b` về đích trọn vẹn.
+
+### Bước 3.1. Tìm trên kho miễn phí Pexels, Pixabay, Wikimedia Commons & Freesound
 
 ```
 python doc.py 12 search intro                 # tìm trên Pexels + Pixabay -> 02_B-Roll/candidates/intro/sheet_N.jpg

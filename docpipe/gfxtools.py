@@ -97,8 +97,11 @@ def resolve_shot_code(P, code, lv=None):
             elif isinstance(ent, str):
                 where = ent
             try:
-                path = P.broll(code)
-            except Exception:
+                cand_lk = P.local(v)
+                path = cand_lk if cand_lk and os.path.isfile(cand_lk) else None
+            except BaseException:
+                path = None
+            if not path:
                 cand = P.p("02_B-Roll", "local", v)
                 path = cand if os.path.isfile(cand) else None
         elif k == "muse":

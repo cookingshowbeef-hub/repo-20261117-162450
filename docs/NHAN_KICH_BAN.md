@@ -84,8 +84,10 @@
        - Nhãn ghi tên giọng và tốc độ. Mô tả ghi id và "đã dùng ở phim X".
        - Người dùng gõ Other để dán id khác.
        - Nếu ngôn ngữ chốt ở lượt 1 khác ngôn ngữ phiếu đoán, chạy lại `doc.py voices <ngôn ngữ>` trước khi hỏi.
-     - **Tựa và thư mục:** giữ như phiếu, hoặc người dùng gõ tên khác.
-     - **Lời dẫn:** `keep` = giữ nguyên chữ, chỉ tách câu; `light` = sửa nhẹ cho dễ đọc (viết số thành chữ, tách câu quá dài).
+     - **Tựa, thư mục và lời dẫn** (gộp một câu): "Giữ tựa + thư mục như phiếu, giữ nguyên chữ lời dẫn — keep (Recommended)" / "Giữ tựa + thư mục, sửa nhẹ lời dẫn cho dễ đọc — light" (muốn đổi tựa hay tên thư mục thì gõ vào Other).
+     - **Thư mục nguồn B-Roll trên NAS (`nas_folders`):**
+       - Nếu người dùng đã gửi kèm đường dẫn folder NAS cùng kịch bản: đặt `"(Recommended) Quét folder NAS: <đường dẫn>"` lên đầu.
+       - Nếu chưa gửi: `"Dán đường dẫn folder NAS vào Other (Claude sẽ quét NAS đầu Chặng 2 và lập danh sách cảnh còn thiếu để tải bổ sung)"` và `"Không có folder NAS riêng — tìm trực tiếp trên Pexels/Pixabay/Commons"`.
      - **Chi phí** (gộp một câu): "Không stock trả phí, nhạc AI33 theo Film Direction (Recommended)" / "Có stock trả phí, nhạc mặc định" / "Không stock, ngân sách nhạc khác" (người dùng gõ số credit vào Other).
    - Chỉ dẫn hình mặc định được dùng làm gợi ý b-roll, ghi sẵn trên phiếu. Người dùng muốn khác thì tự nói; không hỏi thêm câu riêng.
    - Mỗi câu chỉ hỏi một lần. Người dùng bỏ qua hoặc nói "mặc định" thì dùng đề xuất của Claude.

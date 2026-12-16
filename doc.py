@@ -42,7 +42,7 @@ Steps, in order (see docs/QUY_TRINH.md):
   xmlcheck [file]    check the Premiere XML (paths, in/out, tracks, overlaps, gaps, rate); never edits it
   lint               check timeline + overlays + edit + media in a scratch folder, print only the problems (before build)
   build              timeline + overlays + edit (after any change to the template or the specs)
-Media: search <set> | pick px:1=desc ... [--where X] | fetch | commons [topics] | sheets | freesound list "q" | freesound get name id
+Media: nas [scan ["<dir>"...]|gaps [--handover]|list] | search <set> | pick px:1=desc lk:id=desc [--where X] | fetch | commons [topics] | sheets | freesound list "q" | freesound get name id
 Muse (stage 2 last fallback): muse gaps [--handover] | muse make <name> --block K.. --prompt "..." [--image f] | muse get <name> <job_id> --block K.. | muse jobs | muse add <raw.mp4> <name> --block K.. --prompt "..." | muse keep|drop <name> | muse list
 <project> may be a full path or the folder name (or its number, e.g. 11) inside the projects folder (DOCPIPE_PROJECTS, default ../../04. Dự án đang Edit - Active Projects).
 """
@@ -208,6 +208,7 @@ def main():
     steps = {"voice": voice.run, "voicetrack": voice.track, "timeline": timeline.run, "script": timeline.script, "overlays": overlays.run,
              "gfx": gfx, "edit": edit.run, "music": music.run, "audio": audio.run, "render": render.run, "patch": render.patch, "credits": qc.credits, "qc": qc.qc,
              "search": media.search, "pick": media.pick, "fetch": media.fetch, "commons": media.commons, "sheets": media.sheets,
+             "nas": lambda P, a: __import__("docpipe.nas", fromlist=["run"]).run(P, a),
              "freesound": media.freesound, "muse": lambda P, a: __import__("docpipe.muse", fromlist=["run"]).run(P, a), "review": premiere.premiere if P.cfg.get("editor") == "premiere" else resolve.review, "resolve": resolve.review, "premiere": premiere.premiere, "notes": resolve.notes, "push": resolve.push, "pull": resolve.pull, "style": style.run,
              "fonts": lambda P, a: __import__("docpipe.fonts", fromlist=["run"]).run(P, a)}
     if step in ("status", "job", "runjob", "xmlcheck"):
