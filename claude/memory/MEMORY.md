@@ -1,25 +1,25 @@
-- [No OpenAI image generation](no-openai-image-generation.md) — user forbids using the OpenAI key to make images
-- [Documentary style direction](documentary-style-direction.md) — Netflix-doc craft with AI voice-over, no filmed interviews (now the netflix-cold default style)
-- [Music and motion tool choices](music-and-motion-tool-choices.md) — Suno via AI33 + BGM library (no vidIQ music); Remotion/HyperFrames graphics; vet b-roll
-- [Render 1080p by default](render-1080-default.md) — 1080p only; 4K only when the user asks
-- [Graphics density & 12-22 cap](graphics-density.md) — 18/12: footage first, 12-22 graphics/film (max 6-10 custom L3/L4 heroes); never 40-50 MOVs (blows 5h quota); old 2.5-3/min retired
-- [Music coverage](music-coverage.md) — netflix-cold default: near-continuous score ~15 dB under narration; 65% at -21 dB was 'lacking'
-- [Doc pipeline engine](doc-pipeline-engine.md) — shared doc.py engine + Vietnamese workflow guide for new films
-- [Stage per session](stage-per-session.md) — one stage per session via HANDOVER.md; no blocking questions mid-stage; orchestrator session chains stages
-- [Sonnet picks b-roll](sonnet-picks-broll.md) — contact sheets go to a Sonnet subagent (PICKER_SONNET.md); CLIP removed, don't re-propose
-- [Engine GitHub repo](engine-github-repo.md) — public repo of the engine (no secrets in it); new machines set up from its link; keys/settings in ~/.docpipe
-- [DaVinci Resolve default NLE](premiere-for-new-films.md) — 16/12 v4.5: new films default to DaVinci Resolve (`"editor": "resolve"`, `review` -> `05_Renders/review/timeline.fcpxml`); Premiere XML kept as optional (`"editor": "premiere"` / `doc.py premiere`)
-- [Premiere editable text](premiere-editable-text.md) — XML Text generators editable, keyframes ignored; text_spec.py → V6+ text (film 17, no-Remotion films)
-- [Edit style presets](edit-style-presets.md) — new films: Film Direction Claude designs (style.json, proposal→locked); 4 presets = reference/compat; graphics follow Art Direction
-- [Muse b-roll fallback](muse-broll-fallback.md) — stage 2 last resort via HN Muse API (`HNMUSE_API_KEY`, `doc.py <prj> muse make`): generic AI clips, 16:9→1080p, max 6/film
-- [Voice "mr cu"](voice-mr-cu.md) — "giọng mr cu" = Vbee Sizo Nguyễn (vbee_n_hanoi_male_sizonguyen_education_vc)
-- [Film intake card](film-intake-card.md) — new script → doc.py intake, Claude writes the Art Direction (semantic), --check, 2 AskUserQuestion rounds, then new --intake
-- [Usage-saving models & 3a-1/3a-2 split](usage-saving-models.md) — 18/12 v4.5: Orchestrator + Stages 1, 2, 3b, 4 + subagents + 3a-2 review = Sonnet 5.5; ONLY 3a/3a-1 director = Opus 5.5; split 3a-1/3a-2 for Antigravity bridge to avoid 5-min cache expiry
-- [New timeline, no direct edit](new-timeline-not-direct-edit.md) — never edit inside Premiere/Resolve; rebuild writes timeline_vN, old ones kept
-- [Fonts and gfx styles](fonts-and-gfx-styles.md) — named fonts auto-downloaded (doc.py fonts get, free only, VI glyphs); gfx looks from skill doc-gfx-styles (Lemo, not in repo)
-- [Graphics skill library](graphics-skill-library.md) — documentary-graphics router + 8 gfx-* skills; registry first; choice saved in gfx_skills.json
-- [V3 Native routing](v3-default-routing.md) — new films: V3 families/custom only, no legacy, role fonts, fingerprinted design QA
-- [Antigravity bridge](antigravity-bridge.md) — optional two-agent bridge in documentary (AGENT_BRIDGE.md, _bridge\); used only when user asks for Antigravity
-- [Autonomous Stage 3a graphics (v4.5)](antigravity-draws-claude-reviews.md) — 16/12 v4.5: Claude Opus runs 3a end-to-end (gfxpack subagents -> checkgfx -> visual QA on reviewpack -> runjob MOVs, unlocks 1->2->3a->3b overnight)
-- [NAS-first B-roll & missing report](nas-first-broll.md) — 16/12 v4.5: user sends NAS folder(s); Stage 2 runs `nas scan` -> Sonnet `pick lk:*` -> `nas gaps --handover` (`02_B-Roll/MISSING_NAS_BROLL.md` for user download; overnight fills gaps temporarily with Pexels/Pixabay)
-- [Covered footage rule](covered-footage-rule.md) — 10/12: engine drops footage under opaque graphics (alpha scan), no cuts at graphic in/out; long opaque = review prompt, not quota
+- [Engine & GitHub repo](engine-github-repo.md) — shared `doc.py` engine; no secrets in repo; keys/settings in `~/.docpipe`
+- [Stage per session](stage-per-session.md) — 1 stage = 1 session via `HANDOVER.md`; no mid-stage questions; `chain` orchestrator
+- [Usage-saving models & 3a-1/3a-2](usage-saving-models.md) — Orchestrator + Stages 1, 2, 3b, 4 + subagents + `3a-2` = Sonnet 5.5; ONLY `3a`/`3a-1` = Opus 5.5; split `3a-1`/`3a-2` for Antigravity bridge (no 5-min cache expiry)
+- [Autonomous Stage 3a (v4.5)](antigravity-draws-claude-reviews.md) — default: Opus directs/reviews `reviewpack`, Sonnet subagents code `gfxpack`, `runjob` renders MOVs; Antigravity bridge optional (`3a-1`/`3a-2`)
+- [DaVinci Resolve default NLE](premiere-for-new-films.md) — default `"editor": "resolve"` (`review` → `timeline.fcpxml`); Premiere XML optional
+- [New timeline, no direct edit](new-timeline-not-direct-edit.md) — never edit inside Resolve/Premiere; rebuild writes `timeline_vN`
+- [NAS-first B-roll & missing report](nas-first-broll.md) — Stage 2 runs `nas scan` → Sonnet `pick lk:*` → `nas gaps --handover` (`MISSING_NAS_BROLL.md`); overnight fills gaps temporarily
+- [Sonnet picks b-roll](sonnet-picks-broll.md) — mini-sheets go to Sonnet subagent (`PICKER_SONNET.md`); no CLIP
+- [Muse b-roll fallback](muse-broll-fallback.md) — Stage 2 last resort via HN Muse API (`HNMUSE_API_KEY`, max 6/film)
+- [Graphics density & 12-22 cap](graphics-density.md) — footage first, 12–22 graphics/film (max 6–10 custom L3/L4 heroes); never 40–50 MOVs
+- [Covered footage rule](covered-footage-rule.md) — drop footage under opaque graphics; no cuts on graphic fades
+- [V3 Native routing](v3-default-routing.md) — V3 families/custom only, role fonts, fingerprinted design QA
+- [Graphics skill library](graphics-skill-library.md) — `documentary-graphics` router + 8 `gfx-*` skills (`gfx_skills.json`)
+- [Fonts & gfx styles](fonts-and-gfx-styles.md) — auto-download free fonts (`fonts sync`/`get`, VI glyphs); Lemo refs (`doc-gfx-styles`)
+- [Film intake card](film-intake-card.md) — new script → `doc.py intake`, write Film+Art Direction, `--check`, 2 `AskUserQuestion` rounds, `new --intake`
+- [Edit style presets](edit-style-presets.md) — Adaptive Film Direction (`style.json`); 4 presets = ref/compat only
+- [Music & motion tools](music-and-motion-tool-choices.md) — Suno via AI33 + BGM library (no vidIQ); Remotion/HyperFrames
+- [Music coverage](music-coverage.md) — near-continuous score ~15 dB under narration
+- [Render 1080p](render-1080-default.md) — 1080p default; 4K only on request
+- [No OpenAI images](no-openai-image-generation.md) — never use OpenAI key for images
+- [Voice "mr cu"](voice-mr-cu.md) — Vbee Sizo Nguyễn (`vbee_n_hanoi_male_sizonguyen_education_vc`)
+- [Premiere editable text](premiere-editable-text.md) — `text_spec.py` → V6+ text (no-Remotion Premiere films only)
+- [Antigravity bridge](antigravity-bridge.md) — optional `AGENT_BRIDGE.md` / `_bridge\`; only when user asks (`agy_3a`)
+- [Doc pipeline engine](doc-pipeline-engine.md) — shared `doc.py` engine + Vietnamese workflow guide
+- [Documentary style direction](documentary-style-direction.md) — Netflix-doc craft, AI VO, no filmed interviews

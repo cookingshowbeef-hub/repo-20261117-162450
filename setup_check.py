@@ -61,10 +61,15 @@ for k, use in [("AI33_API_KEY", "voice"), ("PEXELS_API_KEY", "b-roll"), ("PIXABA
 
 print("Claude skills (~/.claude/skills = copies of claude/skills in this repo)")
 for sk in sorted(os.listdir(os.path.join(HERE, "claude", "skills"))):
-    src, dst = (os.path.join(d, sk, "SKILL.md") for d in (os.path.join(HERE, "claude", "skills"), os.path.join(os.path.expanduser("~"), ".claude", "skills")))
-    same = os.path.isfile(dst) and open(src, encoding="utf-8").read() == open(dst, encoding="utf-8").read()
-    row(same, f"skill {sk}" + ("" if same or not os.path.isfile(dst) else " (older copy)"),
-        f'xcopy /E /I /Y "{os.path.dirname(src)}" "{os.path.dirname(dst)}"')
+    sdir, ddir = (os.path.join(d, sk) for d in (os.path.join(HERE, "claude", "skills"), os.path.join(os.path.expanduser("~"), ".claude", "skills")))
+    src_files = [os.path.relpath(os.path.join(r, f), sdir) for r, _, fs in os.walk(sdir) for f in fs if f.endswith(".md")]
+    same = bool(src_files) and all(
+        os.path.isfile(os.path.join(ddir, rf))
+        and open(os.path.join(sdir, rf), encoding="utf-8").read() == open(os.path.join(ddir, rf), encoding="utf-8").read()
+        for rf in src_files
+    )
+    row(same, f"skill {sk}" + ("" if same or not os.path.isfile(os.path.join(ddir, "SKILL.md")) else " (older copy)"),
+        f'xcopy /E /I /Y "{sdir}" "{ddir}"')
 lemo = os.path.join(os.path.expanduser("~"), ".docpipe", "lemo-styles")
 sys.path.insert(0, os.path.join(HERE, "tools"))
 from lemo_styles import DOC_SET  # noqa: E402
