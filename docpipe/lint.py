@@ -123,6 +123,13 @@ def directing_review(P, tmp):
     if ovs is None or not os.path.exists(os.path.join(tmp, "timeline.json")):
         return 0
     line, pts = film_review(P, ovs, (read("coverage.json") or {}).get("summary"))
+    pts = list(pts)
+    n_tot = len(ovs)
+    n_l3 = sum(1 for o in ovs if ((o.get("route") or {}).get("level") or 1) >= 3)
+    if n_tot > 24:
+        pts.append(f"tổng số đồ họa = {n_tot} (ngưỡng khuyến nghị v4.5 là 12–22 đồ họa/phim để giữ nhịp footage trước & tránh cháy hạn mức 5h; cân nhắc gộp/bỏ các thẻ thừa)")
+    if n_l3 > 10:
+        pts.append(f"số custom hero L3/L4 = {n_l3} (ngưỡng khuyến nghị 6–10 hero/phim; chuyển bớt các cảnh số liệu/chữ đơn giản sang L1/L2 family hoặc để footage sạch)")
     print(f"directing {line}")
     for x in pts:
         print(f"  review: {x}")

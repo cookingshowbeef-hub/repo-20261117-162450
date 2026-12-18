@@ -77,7 +77,7 @@
        - "Để chặng 3 tự chọn theo footage" (`art_direction` = `"auto"`).
 
        Mô tả câu hỏi ghi: muốn chỉnh riêng phần nào (skill, tham khảo, palette, font, title, lower third, chapter, motion) thì gõ vào Other. Không hỏi từng thông số.
-     - **Cách chạy:** `now` = từng chặng trong app; `chain` = session điều phối tự chuyển chặng (mô tả lựa chọn ghi rõ: chạy liền các chặng, mỗi chặng một session riêng, tự mở, không hỏi lại; nhắc người dùng gửi thêm câu "Làm phim N, tự chuyển chặng, mỗi chặng một session riêng, đừng hỏi lại.", vì app chỉ tự mở session khi chính người dùng nói vậy); `overnight` = vào hàng đợi chạy đêm.
+     - **Cách chạy:** `now` = từng chặng trong app (mặc định Claude tự làm Chặng 3a); `chain` = session điều phối (chạy Sonnet) tự chuyển chặng `1 → 2 → 3a → 3b`; `overnight` = vào hàng đợi chạy đêm; `agy_3a` = dùng **Antigravity cho Chặng 3a** (tách 2 phiên siêu nhẹ `3a-1` giao việc rồi đóng phiên → `3a-2` mở phiên mới duyệt `reviewpack` để tránh hết hạn cache 5 phút). Khi chọn `chain`, nhắc người dùng gửi câu "Làm phim N, tự chuyển chặng, mỗi chặng một session riêng, đừng hỏi lại.".
    - **Lượt 2:**
      - **Giọng (id AI33):**
        - Lựa chọn lấy từ `doc.py voices <ngôn ngữ đã chốt>`, hoặc từ phần gợi ý của phiếu.

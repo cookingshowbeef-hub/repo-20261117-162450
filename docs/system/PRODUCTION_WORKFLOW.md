@@ -4,9 +4,9 @@ Tên chặng lấy từ `claude/skills/doc-pipeline/SKILL.md` (bảng "Một ch�
 
 ```mermaid
 flowchart LR
-  I[0. Nhận kịch bản<br/>intake] --> S1[1. Kịch bản + giọng<br/>Opus]
+  I[0. Nhận kịch bản<br/>intake] --> S1[1. Kịch bản + giọng<br/>Sonnet]
   S1 --> S2[2. Hình<br/>Sonnet]
-  S2 --> S3a[3a. Đồ họa V3 tự hành<br/>Opus + subagent song song]
+  S2 --> S3a[3a. Đồ họa V3<br/>Opus + subagent Sonnet<br/>hoặc 3a-1/3a-2 Antigravity]
   S3a --> S3b[3b. Dựng + nhạc + DaVinci FCPXML<br/>Sonnet]
   S3b --> S4[4. Góp ý<br/>mỗi vòng 1 session]
   S4 -->|timeline_vN| S4
@@ -23,7 +23,7 @@ flowchart LR
 | Xong khi | thư mục phim có đủ file template, style đặt |
 | Lỗi | thiếu font → `doc.py fonts get`; giọng → `doc.py voices check <id>` |
 
-## Chặng 1 — Kịch bản + giọng (QUY_TRINH §1–2) · Opus 5.5
+## Chặng 1 — Kịch bản + giọng (QUY_TRINH §1–2) · Sonnet 5.5
 | Mục | Nội dung |
 |---|---|
 | Đọc | `PHIEU_PHIM.md`, kịch bản, style, QUY_TRINH §0–2, `film.json` phim mẫu |

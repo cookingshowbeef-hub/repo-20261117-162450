@@ -4,7 +4,7 @@
 
 ## Session điều phối (tự chuyển chặng, `chain`)
 
-Khi người dùng muốn chạy liền các chặng ("làm phim N, tự chuyển chặng", "chạy hết các chặng"), session đang nói chuyện với người dùng là **session điều phối**. Nó không tự làm chặng nào.
+Khi người dùng muốn chạy liền các chặng ("làm phim N, tự chuyển chặng", "chạy hết các chặng"), session đang nói chuyện với người dùng là **session điều phối**. Nó không tự làm chặng nào. **Session điều phối nên chạy bằng `Sonnet 5.5` (`claude-sonnet-5-5`), không dùng Opus** (chờ các chặng con >5 phút trên Opus sẽ hết hạn cache và đốt oan 30–40% hạn mức 5 giờ).
 
 **App chỉ cho tự mở session chặng khi chính người dùng đã nói muốn chạy các chặng thành session riêng.** Thiếu lời đó, mỗi lần mở chặng chỉ hiện thẻ "New task" chờ người dùng bấm (máy khác gặp 15/12/2026). Vì vậy:
 - Người dùng mở chuỗi bằng một câu của chính họ, gửi cho session điều phối, ví dụ: **"Làm phim N, tự chuyển chặng, mỗi chặng một session riêng, đừng hỏi lại."** Câu này phải có trước khi mở chặng đầu tiên và phủ mọi chặng định chạy.
@@ -15,7 +15,7 @@ Khi người dùng muốn chạy liền các chặng ("làm phim N, tự chuyể
 2. Mở chặng kế tiếp bằng `start_session` với:
    - `initiation: "user_asked"`, `context: "fresh"`;
    - **`use_worktree: false`**: engine tìm thư mục dự án theo đường dẫn tương đối, nên worktree sẽ làm hỏng đường dẫn;
-   - `model: "claude-sonnet-5-5"` cho chặng 2 và 3b; chặng 1 và 3a dùng `claude-opus-5-5` (3a v4.5: Claude Opus tự đạo diễn, chia subagent code song song, tự duyệt `reviewpack` và xuất đủ `.mov`);
+   - `model: "claude-sonnet-5-5"` cho chặng **1, 2 và 3b** (và cả phiên duyệt **3a-2** nếu dùng Bridge Antigravity); chỉ chặng **3a** (hoặc **3a-1** đạo diễn đồ họa) dùng `claude-opus-5-5`;
    - một brief ngắn gồm: đường dẫn dự án, số chặng, và câu "dùng skill doc-pipeline, chỉ đọc `05_Renders/HANDOVER.md` và cột Đọc của chặng này, không hỏi người dùng, hết chặng ghi bàn giao rồi dừng; session này do session điều phối mở nên không đề xuất thẻ New task cho chặng sau".
 3. Khi app báo session chặng đã xong (`<side-sessions-event>`), session điều phối chỉ đọc `HANDOVER.md` (khoảng 20 dòng) và kiểm tra các file ở cột "Xong khi có" đã tồn tại. Đủ thì mở chặng sau theo bước 2.
 4. Dừng chuỗi và báo người dùng khi:
@@ -26,7 +26,7 @@ Khi người dùng muốn chạy liền các chặng ("làm phim N, tự chuyể
 Ghi chú:
 - Session điều phối không đọc kịch bản, spec hay ảnh, nên tốn rất ít token.
 - Nếu app giữ báo cáo lại (chuỗi tự động quá dài mà người dùng không nhắn gì), người dùng nhắn một câu bất kỳ ("tiếp") là chuỗi chạy tiếp.
-- Thứ tự chuẩn v4.5: `1 → 2 → 3a → 3b` chạy thông suốt không cần Antigravity hay dừng giữa chặng 3a. Chặng 3a cần `picks.json` của chặng 2 để ghép kiểm đồ họa lên đúng cảnh B-roll thật (`checkgfx` / `reviewpack`). *(Chỉ khi người dùng yêu cầu bật chế độ bridge Antigravity thì 3a mới cần cửa sổ Antigravity đang mở.)*
+- Thứ tự chuẩn v4.5: `1 → 2 → 3a → 3b` chạy thông suốt không cần Antigravity hay dừng giữa chặng 3a. *(Nếu người dùng chọn chế độ Bridge Antigravity cho Chặng 3a: session điều phối mở **3a-1** bằng Opus viết `overlay_spec.py` + ghi 1 `[LỆNH]` xong **đóng hẳn 3a-1**; khi Antigravity hoàn thành, mở **3a-2 mới tinh** bằng Sonnet/Opus chỉ đọc `reviewpack/board_*.jpg` để chấm `PASS`, tuyệt đối không treo 1 phiên Opus chờ Antigravity quá 5 phút.)*
 
 ## Chạy đêm nhiều kịch bản (`tools/overnight.py`, người dùng chọn 02/12/2026)
 
@@ -41,7 +41,7 @@ Với phim mới, script tự tạo dự án bằng `new --intake` và giữ phi
 
 **Phim mới chạy đêm trọn 4 chặng `["1", "2", "3a", "3b"]`** (v4.5 — từ 16/12/2026). Vì Chặng 3a nay do Claude Opus tự tạo bằng subagent song song, tự duyệt trên `reviewpack` và xuất đủ `.mov` không cần Antigravity hay dừng chờ người dùng, `defaults.stages` trong hàng đợi mặc định là `["1", "2", "3a", "3b"]` — sáng dậy có sẵn `05_Renders/review/timeline.fcpxml` để mở trong DaVinci Resolve (hoặc `premiere/timeline.xml` nếu đặt `"editor": "premiere"`).
 
-**Model:** `model` theo chặng, mặc định `{"1": "claude-opus-5-5", "2": "claude-sonnet-5-5", "3a": "claude-opus-5-5", "3b": "claude-sonnet-5-5"}` (ghi id đầy đủ: alias `opus`/`sonnet` của CLI vẫn trỏ về bản 5.0). Có thể ghi một tên duy nhất cho mọi chặng. Sonnet tốn ít hơn Opus khoảng 2,5 lần; chặng 1 và 3a dùng Opus để đảm bảo chất lượng kịch bản, đạo diễn và thẩm định thị giác đồ họa, còn chặng 2 và 3b chủ yếu chạy lệnh engine bằng Sonnet.
+**Model:** `model` theo chặng, mặc định `{"1": "claude-sonnet-5-5", "2": "claude-sonnet-5-5", "3a": "claude-opus-5-5", "3b": "claude-sonnet-5-5"}` (ghi id đầy đủ: alias `opus`/`sonnet` của CLI vẫn trỏ về bản 5.0). Sonnet tốn ít hơn Opus khoảng 2,5–5 lần; chặng 1, 2, 3b đều chạy Sonnet, chỉ riêng phiên chính chặng 3a dùng Opus để đạo diễn & thẩm định thị giác đồ họa (subagent viết code JSX bên trong 3a cũng chạy Sonnet).
 
 **Chạy:**
 1. `python tools/overnight.py --dry-run` để kiểm tra hàng đợi.

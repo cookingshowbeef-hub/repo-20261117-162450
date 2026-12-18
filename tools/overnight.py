@@ -11,8 +11,8 @@ to be asked at night: `claude -p` cannot stop to ask anyway. Per film, per stage
   - done = STAGE_DONE and the stage's output files written during this run; blocked or missing outputs -> the film stops there,
     the next film starts;
   - usage limit -> wait until it resets (from the message, else 30 min) and resume the same session; API hiccup -> wait 5 min, resume.
-Model per stage (saves usage: Sonnet costs ~2.5x less than Opus): stages 1 and 3a (graphics directing, parallel subagent coding & visual QA) -> opus;
-stages 2 and 3b mostly run engine commands -> sonnet. "model" in the queue: one name for every stage, or {"1": ..., "2": ..., "3a": ..., "3b": ...}; missing -> STAGE_MODEL.
+Model per stage (saves usage: Sonnet costs ~2.5-5x less than Opus): stage 3a (graphics directing, parallel subagent coding & visual QA) -> opus;
+stages 1, 2 and 3b -> sonnet (Stage 1 writes Narration/voice/timeline from an already-approved Film Direction). "model" in the queue: one name for every stage, or {"1": ..., "2": ..., "3a": ..., "3b": ...}; missing -> STAGE_MODEL.
 Progress is kept in state.json beside the queue, so running the script again skips stages already done.
 The machine is kept awake while it runs (SetThreadExecutionState, no change to Windows power settings).
 Morning: overnight_report.md beside the queue (per film: stage reached, time, "## Chờ người dùng" from its HANDOVER.md);
@@ -27,7 +27,7 @@ from docpipe.ctx import PROJECTS, DOC_ROOT, setting  # noqa: E402
 QUEUE_DIR = setting("DOCPIPE_OVERNIGHT") or os.path.join(DOC_ROOT, "08. Chạy đêm - Overnight")
 STAGES = {"1": "Kịch bản + giọng", "2": "Hình", "3a": "Đồ họa", "3b": "Dựng", "3": "Dựng (gộp)"}
 STAGE_MODEL = {
-    "1": "claude-opus-5-5",
+    "1": "claude-sonnet-5-5",
     "2": "claude-sonnet-5-5",
     "3a": "claude-opus-5-5",
     "3b": "claude-sonnet-5-5",
@@ -52,7 +52,7 @@ TEMPLATE = {
              "model: một tên cho mọi chặng (claude-opus-5-5 / claude-sonnet-5-5 / claude-haiku-5-5) hoặc theo chặng {\"1\": ..., \"2\": ..., \"3\": ...}. "
              "Chạy: python tools/overnight.py --dry-run, rồi python tools/overnight.py",
     "defaults": {"style": None, "paid_stock": False, "stages": ["1", "2", "3a", "3b"],
-                 "model": {"1": "claude-opus-5-5", "2": "claude-sonnet-5-5", "3a": "claude-opus-5-5", "3b": "claude-sonnet-5-5"}, "stage_timeout_h": 4, "use_mcp": False},
+                 "model": {"1": "claude-sonnet-5-5", "2": "claude-sonnet-5-5", "3a": "claude-opus-5-5", "3b": "claude-sonnet-5-5"}, "stage_timeout_h": 4, "use_mcp": False},
     "films": [
         {"intake": os.path.join(QUEUE_DIR, "phieu", "ten_phim.json")},
         {"script": os.path.join(DOC_ROOT, "ten_kich_ban.txt"), "title": "", "voice": "", "speed": None, "language": "", "note": ""},

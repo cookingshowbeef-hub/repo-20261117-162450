@@ -2,7 +2,7 @@
 - [Documentary style direction](documentary-style-direction.md) — Netflix-doc craft with AI voice-over, no filmed interviews (now the netflix-cold default style)
 - [Music and motion tool choices](music-and-motion-tool-choices.md) — Suno via AI33 + BGM library (no vidIQ music); Remotion/HyperFrames graphics; vet b-roll
 - [Render 1080p by default](render-1080-default.md) — 1080p only; 4K only when the user asks
-- [Graphics density](graphics-density.md) — 11/12: footage first; a graphic only for what footage can't show, visual beats, no density/duration quotas
+- [Graphics density & 12-22 cap](graphics-density.md) — 18/12: footage first, 12-22 graphics/film (max 6-10 custom L3/L4 heroes); never 40-50 MOVs (blows 5h quota); old 2.5-3/min retired
 - [Music coverage](music-coverage.md) — netflix-cold default: near-continuous score ~15 dB under narration; 65% at -21 dB was 'lacking'
 - [Doc pipeline engine](doc-pipeline-engine.md) — shared doc.py engine + Vietnamese workflow guide for new films
 - [Stage per session](stage-per-session.md) — one stage per session via HANDOVER.md; no blocking questions mid-stage; orchestrator session chains stages
@@ -14,7 +14,7 @@
 - [Muse b-roll fallback](muse-broll-fallback.md) — stage 2 last resort via HN Muse API (`HNMUSE_API_KEY`, `doc.py <prj> muse make`): generic AI clips, 16:9→1080p, max 6/film
 - [Voice "mr cu"](voice-mr-cu.md) — "giọng mr cu" = Vbee Sizo Nguyễn (vbee_n_hanoi_male_sizonguyen_education_vc)
 - [Film intake card](film-intake-card.md) — new script → doc.py intake, Claude writes the Art Direction (semantic), --check, 2 AskUserQuestion rounds, then new --intake
-- [Usage-saving models](usage-saving-models.md) — stage 1 + 3a Opus 5.5, stages 2, 3b, 4 + subagents Sonnet 5.5 (full ids: CLI aliases = 5.0); SKILL.md kept short
+- [Usage-saving models & 3a-1/3a-2 split](usage-saving-models.md) — 18/12 v4.5: Orchestrator + Stages 1, 2, 3b, 4 + subagents + 3a-2 review = Sonnet 5.5; ONLY 3a/3a-1 director = Opus 5.5; split 3a-1/3a-2 for Antigravity bridge to avoid 5-min cache expiry
 - [New timeline, no direct edit](new-timeline-not-direct-edit.md) — never edit inside Premiere/Resolve; rebuild writes timeline_vN, old ones kept
 - [Fonts and gfx styles](fonts-and-gfx-styles.md) — named fonts auto-downloaded (doc.py fonts get, free only, VI glyphs); gfx looks from skill doc-gfx-styles (Lemo, not in repo)
 - [Graphics skill library](graphics-skill-library.md) — documentary-graphics router + 8 gfx-* skills; registry first; choice saved in gfx_skills.json
